@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 445,
+    "commands": 454,
     "menuEntries": 245,
     "withShortcut": 130,
     "localShortcuts": 131,
-    "commandSearchOnly": 208,
+    "commandSearchOnly": 217,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -4461,6 +4461,407 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "DocumentsTiming.insertTimecode",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.toggleBacklinks",
+      "label": "Toggle document backlinks",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsGraph.toggleBacklinks",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.toggleTasks",
+      "label": "Toggle document tasks",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsGraph.toggleTasks",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.toggleVersions",
+      "label": "Toggle document versions",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsGraph.toggleVersions",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.saveVersion",
+      "label": "Save document version",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsGraph.saveVersion",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.insertTask",
+      "label": "Insert document task",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsGraph.insertTask",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.toggleChordTrack",
+      "label": "Toggle document chord track",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsChord.toggleChordTrack",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.insertSectionLink",
+      "label": "Insert document section link",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsChord.insertSection",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.insertChordLink",
+      "label": "Insert document chord link",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsChord.insertChord",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.syncChordMarkers",
+      "label": "Sync document chords to arrangement",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DocumentsChord.syncMarkers",
       "owner": "shared",
       "tiers": {
         "video": "advanced",

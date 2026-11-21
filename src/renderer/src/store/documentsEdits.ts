@@ -18,7 +18,10 @@ import {
   type ProjectDocumentsBlock
 } from '../../../shared/documents/projectDocuments'
 import type { TextFormat } from '../../../shared/documents/textDocument'
+import { planMarkerSyncCommand } from '../../../shared/documents/chords'
+import { readMusic } from '../../../shared/music/model'
 import * as store from './project'
+import { musicCommand } from './musicEdits'
 
 function legacyMeta(): { id: string; name: string; profileId: string } {
   const s = store.getState()
@@ -151,6 +154,65 @@ export function replaceInDocument(id: string, query: string, replacement: string
   return runDocumentOp({ type: 'documents.replace', id, query, replacement })
 }
 
+export function saveDocumentVersionTip(id: string): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.saveVersion', id })
+}
+
+export function restoreDocumentVersionTip(id: string, version: number): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.restoreVersion', id, version })
+}
+
+export function toggleDocumentTask(id: string, taskIndex: number): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.toggleTask', id, taskIndex })
+}
+
+export function insertDocumentTask(id: string, title: string, atOffset?: number): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.insertTask', id, title, atOffset })
+}
+
+export function syncDocumentWikiLinks(id: string): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.syncWikiLinks', id })
+}
+
+export function syncDocumentChordLinks(id: string, arrangementTarget?: string): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.syncChordLinks', id, arrangementTarget })
+}
+
+export function insertDocumentSectionLink(
+  id: string,
+  ms: number,
+  name: string,
+  atOffset?: number
+): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.insertSectionLink', id, ms, name, atOffset })
+}
+
+export function insertDocumentChordLink(
+  id: string,
+  ms: number,
+  label: string,
+  atOffset?: number
+): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.insertChordLink', id, ms, label, atOffset })
+}
+
+/**
+ * Apply planned marker sync from document tokens onto Project.music (edit/undo path only).
+ * Uses existing musicCommand — never touches the RT audio thread or Documents IPC from audio.
+ */
+export function syncDocumentMarkersFromChords(id: string): { ok: true } | { refused: string } {
+  const block = documentsOf()
+  const body = block.bodies[id]
+  if (!body) return { refused: 'missing-document' }
+  const music = store.getState().project.music
+  const read = readMusic(music)
+  if (read.status !== 'ok') return { refused: 'no-music' }
+  const plan = planMarkerSyncCommand(read.section, body.text, id)
+  if ('refused' in plan) return plan
+  const refused = musicCommand(plan)
+  return refused ? { refused } : { ok: true }
+}
+
 /** Plant or refresh a recovery draft (also used by harness). */
 export function plantRecoveryDraft(documentId: string, text: string): void {
   const block = documentsOf()
@@ -199,6 +261,21 @@ if (typeof window !== 'undefined') {
     lastJumpMs: () => (window as unknown as { __mmDocumentsLastJumpMs?: number }).__mmDocumentsLastJumpMs,
     timing: (action: 'toggleOutline' | 'toggleLyrics' | 'jumpTimecode' | 'insertTimecode') => {
       window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: action }))
+    },
+    saveVersion: saveDocumentVersionTip,
+    restoreVersion: restoreDocumentVersionTip,
+    toggleTask: toggleDocumentTask,
+    insertTask: insertDocumentTask,
+    syncWikiLinks: syncDocumentWikiLinks,
+    graph: (action: 'toggleBacklinks' | 'toggleTasks' | 'toggleVersions' | 'saveVersion' | 'insertTask') => {
+      window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: action }))
+    },
+    syncChordLinks: syncDocumentChordLinks,
+    insertSectionLink: insertDocumentSectionLink,
+    insertChordLink: insertDocumentChordLink,
+    syncMarkers: syncDocumentMarkersFromChords,
+    chord: (action: 'toggleChordTrack' | 'insertSection' | 'insertChord' | 'syncMarkers') => {
+      window.dispatchEvent(new CustomEvent('mm-documents-chord', { detail: action }))
     }
   }
 }

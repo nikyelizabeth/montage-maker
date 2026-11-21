@@ -4,6 +4,8 @@
  * Persistence via documentsEdits → project history. Video ScriptDialog / captions stay separate.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { DocumentsChordAside } from './DocumentsChordAside'
+import { DocumentsGraphAside } from './DocumentsGraphAside'
 import { DocumentsTimingAside } from './DocumentsTimingAside'
 import { DOCUMENTS_EMPTY } from '../../../../shared/emptyStates'
 import { TEXT_DOCUMENT_MAX } from '../../../../shared/documents/textDocument'
@@ -57,6 +59,10 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const [caret, setCaret] = useState(0)
   const [showOutline, setShowOutline] = useState(true)
   const [showLyrics, setShowLyrics] = useState(false)
+  const [showBacklinks, setShowBacklinks] = useState(true)
+  const [showTasks, setShowTasks] = useState(true)
+  const [showVersions, setShowVersions] = useState(true)
+  const [showChordTrack, setShowChordTrack] = useState(true)
 
   useEffect(() => {
     setWs((s) => reconcileTabs({ ...s, readOnly }, block))
@@ -338,6 +344,33 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                       showLyrics={showLyrics}
                       onShowOutline={setShowOutline}
                       onShowLyrics={setShowLyrics}
+                    />
+
+                    <DocumentsGraphAside
+                      block={block}
+                      documentId={doc.id}
+                      text={body.text}
+                      editable={editableText}
+                      caret={caret}
+                      onOpenDocument={openDoc}
+                      onStatus={setStatus}
+                      showBacklinks={showBacklinks}
+                      showTasks={showTasks}
+                      showVersions={showVersions}
+                      onShowBacklinks={setShowBacklinks}
+                      onShowTasks={setShowTasks}
+                      onShowVersions={setShowVersions}
+                    />
+
+                    <DocumentsChordAside
+                      block={block}
+                      documentId={doc.id}
+                      text={body.text}
+                      editable={editableText}
+                      caret={caret}
+                      onStatus={setStatus}
+                      showChordTrack={showChordTrack}
+                      onShowChordTrack={setShowChordTrack}
                     />
 
                     {body.format === 'markdown' && (

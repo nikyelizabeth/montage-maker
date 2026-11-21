@@ -23,8 +23,15 @@ import {
   defaultMindMapBoard,
   type ProjectDocumentsBlock
 } from './projectDocuments'
+import {
+  insertChordLinkInText,
+  insertSectionLinkInText,
+  syncChordArrangementLinks
+} from './chords'
+import { syncWikiLinks, toggleTaskInText, insertTaskInText } from './graph'
 import { cleanScriptBody } from './scriptDocument'
 import { cleanTextBody, replaceInText, type TextDocumentBody, type TextFormat } from './textDocument'
+import { restoreDocumentVersion, saveDocumentVersion } from './versions'
 
 export type DocumentOp =
   | {
@@ -65,6 +72,15 @@ export type DocumentOp =
   | { type: 'documents.mindMap.removeCard'; id: string; cardId: string }
   | { type: 'documents.mindMap.addLink'; id: string; link: BoardLink }
   | { type: 'documents.mindMap.removeLink'; id: string; linkId: string }
+  | { type: 'documents.saveVersion'; id: string; at?: number }
+  | { type: 'documents.restoreVersion'; id: string; version: number; at?: number }
+  | { type: 'documents.syncWikiLinks'; id: string }
+  | { type: 'documents.toggleTask'; id: string; taskIndex: number }
+  | { type: 'documents.insertTask'; id: string; title: string; atOffset?: number }
+  /** SA4 link from this text/script doc to a music-arrangement document (DOC-chord). */
+  | { type: 'documents.syncChordLinks'; id: string; arrangementTarget?: string }
+  | { type: 'documents.insertSectionLink'; id: string; ms: number; name: string; atOffset?: number }
+  | { type: 'documents.insertChordLink'; id: string; ms: number; label: string; atOffset?: number }
 
 export interface DocumentOpResult {
   block: ProjectDocumentsBlock
@@ -145,8 +161,9 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
           ? cleanScriptBody({ format: 'script', text: op.text, attachments: prev.attachments })
           : cleanTextBody({ format, text: op.text, attachments: prev.attachments })
       const next = withBody(block, op.id, body)
+      const synced = syncWikiLinks(next, op.id)
       return {
-        block: next,
+        block: synced.block,
         undoLabel: 'Edit document',
         undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
       }
@@ -190,13 +207,16 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
       delete restBoards[op.id]
       const restMath = { ...(block.mathBodies ?? {}) }
       delete restMath[op.id]
+      const restHistory = { ...(block.versionHistory ?? {}) }
+      delete restHistory[op.id]
       const next: ProjectDocumentsBlock = {
         ...block,
         set: { ...block.set, documents: block.set.documents.filter((d) => d.id !== op.id) },
         bodies: restBodies,
         boards: Object.keys(restBoards).length ? restBoards : undefined,
         mathBodies: Object.keys(restMath).length ? restMath : undefined,
-        recoveryDrafts: (block.recoveryDrafts ?? []).filter((d) => d.documentId !== op.id)
+        recoveryDrafts: (block.recoveryDrafts ?? []).filter((d) => d.documentId !== op.id),
+        versionHistory: Object.keys(restHistory).length ? restHistory : undefined
       }
       if ((doc.kind === 'text-document' || doc.kind === 'script-document') && prevBody) {
         return {
@@ -335,11 +355,127 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.mindMap.addLink', id: op.id, link: prev }
       }
     }
+    case 'documents.saveVersion': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc) return { refused: 'missing-document' }
+      const next = saveDocumentVersion(block, op.id, op.at)
+      if ('refused' in next) return next
+      return {
+        block: next,
+        undoLabel: 'Save document version',
+        // Undo restores prior tip body + version fields via setText + a follow-up is thin; full tip undo uses restore of captured tip.
+        undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
+      }
+    }
+    case 'documents.restoreVersion': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc) return { refused: 'missing-document' }
+      const next = restoreDocumentVersion(block, op.id, op.version, op.at)
+      if ('refused' in next) return next
+      return {
+        block: next,
+        undoLabel: `Restore document version ${op.version}`,
+        undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
+      }
+    }
+    case 'documents.syncWikiLinks': {
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!doc) return { refused: 'missing-document' }
+      const r = syncWikiLinks(block, op.id)
+      if (r.refused.includes('missing-document')) return { refused: 'missing-document' }
+      // Link-graph sync is derived from text; undo of the text edit is the user-facing reverse.
+      return { block: r.block, undoLabel: 'Sync document links', undo: null }
+    }
+    case 'documents.toggleTask': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || (doc.kind !== 'text-document' && doc.kind !== 'script-document')) {
+        return { refused: 'missing-document' }
+      }
+      const patched = toggleTaskInText(prev.text, op.taskIndex)
+      if (typeof patched !== 'string') return patched
+      const body =
+        doc.kind === 'script-document' || prev.format === 'script'
+          ? cleanScriptBody({ format: 'script', text: patched, attachments: prev.attachments })
+          : cleanTextBody({ format: prev.format, text: patched, attachments: prev.attachments })
+      return {
+        block: withBody(block, op.id, body),
+        undoLabel: 'Toggle document task',
+        undo: { type: 'documents.toggleTask', id: op.id, taskIndex: op.taskIndex }
+      }
+    }
+    case 'documents.insertTask': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || (doc.kind !== 'text-document' && doc.kind !== 'script-document')) {
+        return { refused: 'missing-document' }
+      }
+      const patched = insertTaskInText(prev.text, op.title, op.atOffset)
+      const body =
+        doc.kind === 'script-document' || prev.format === 'script'
+          ? cleanScriptBody({ format: 'script', text: patched, attachments: prev.attachments })
+          : cleanTextBody({ format: prev.format, text: patched, attachments: prev.attachments })
+      return {
+        block: withBody(block, op.id, body),
+        undoLabel: 'Insert document task',
+        undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
+      }
+    }
+    case 'documents.syncChordLinks': {
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!doc) return { refused: 'missing-document' }
+      const r = syncChordArrangementLinks(block, op.id, op.arrangementTarget)
+      if (r.refused.includes('missing-document')) return { refused: 'missing-document' }
+      if (r.refused.includes('missing-arrangement')) return { refused: 'missing-arrangement' }
+      if (r.refused.some((x) => x.startsWith('cycle:'))) return { refused: 'cycle' }
+      return { block: r.block, undoLabel: 'Sync chord arrangement link', undo: null }
+    }
+    case 'documents.insertSectionLink': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || (doc.kind !== 'text-document' && doc.kind !== 'script-document')) {
+        return { refused: 'missing-document' }
+      }
+      const patched = insertSectionLinkInText(prev.text, op.atOffset ?? prev.text.length, op.ms, op.name)
+      const body =
+        doc.kind === 'script-document' || prev.format === 'script'
+          ? cleanScriptBody({ format: 'script', text: patched, attachments: prev.attachments })
+          : cleanTextBody({ format: prev.format, text: patched, attachments: prev.attachments })
+      const next = withBody(block, op.id, body)
+      const synced = syncWikiLinks(next, op.id)
+      return {
+        block: synced.block,
+        undoLabel: 'Insert section link',
+        undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
+      }
+    }
+    case 'documents.insertChordLink': {
+      const prev = block.bodies[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || (doc.kind !== 'text-document' && doc.kind !== 'script-document')) {
+        return { refused: 'missing-document' }
+      }
+      const patched = insertChordLinkInText(prev.text, op.atOffset ?? prev.text.length, op.ms, op.label)
+      const body =
+        doc.kind === 'script-document' || prev.format === 'script'
+          ? cleanScriptBody({ format: 'script', text: patched, attachments: prev.attachments })
+          : cleanTextBody({ format: prev.format, text: patched, attachments: prev.attachments })
+      const next = withBody(block, op.id, body)
+      const synced = syncWikiLinks(next, op.id)
+      return {
+        block: synced.block,
+        undoLabel: 'Insert chord link',
+        undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
+      }
+    }
     default:
       return { refused: 'unknown-op' }
   }
 }
 
+/** Content edits update the hash only; version tips bump via `documents.saveVersion` / restore (DC-9). */
 function withBody(block: ProjectDocumentsBlock, id: string, body: TextDocumentBody): ProjectDocumentsBlock {
   const fp = bodyFingerprint(body)
   return {
@@ -347,9 +483,7 @@ function withBody(block: ProjectDocumentsBlock, id: string, body: TextDocumentBo
     bodies: { ...block.bodies, [id]: body },
     set: {
       ...block.set,
-      documents: block.set.documents.map((d) =>
-        d.id === id ? { ...d, contentHash: fp, version: d.version + 1, availableVersions: [...(d.availableVersions ?? [d.version]), d.version + 1] } : d
-      )
+      documents: block.set.documents.map((d) => (d.id === id ? { ...d, contentHash: fp } : d))
     }
   }
 }
@@ -361,9 +495,7 @@ function withMath(block: ProjectDocumentsBlock, id: string, math: MathDocumentBo
     mathBodies: { ...(block.mathBodies ?? {}), [id]: math },
     set: {
       ...block.set,
-      documents: block.set.documents.map((d) =>
-        d.id === id ? { ...d, contentHash: fp, version: d.version + 1, availableVersions: [...(d.availableVersions ?? [d.version]), d.version + 1] } : d
-      )
+      documents: block.set.documents.map((d) => (d.id === id ? { ...d, contentHash: fp } : d))
     }
   }
 }
@@ -375,9 +507,7 @@ function withBoard(block: ProjectDocumentsBlock, id: string, board: Board): Proj
     boards: { ...(block.boards ?? {}), [id]: board },
     set: {
       ...block.set,
-      documents: block.set.documents.map((d) =>
-        d.id === id ? { ...d, contentHash: fp, version: d.version + 1, availableVersions: [...(d.availableVersions ?? [d.version]), d.version + 1] } : d
-      )
+      documents: block.set.documents.map((d) => (d.id === id ? { ...d, contentHash: fp } : d))
     }
   }
 }

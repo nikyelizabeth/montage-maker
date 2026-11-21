@@ -18,6 +18,14 @@ import { cleanMathBody, mathFingerprint, type MathDocumentBody } from './mathDoc
 import { cleanScriptBody } from './scriptDocument'
 import { cleanTextBody, type TextDocumentBody, type TextFormat } from './textDocument'
 
+/** Saved tip snapshot for DC-9 version history (lives in the project envelope). */
+export interface DocumentVersionSnapshot {
+  version: number
+  savedAt: number
+  body: TextDocumentBody
+  contentHash: string
+}
+
 /** Feature id stamped into Project.requires when any Documents workspace body is present. */
 export const DOCUMENTS_FEATURE = 'documents-workspace'
 
@@ -43,6 +51,11 @@ export interface ProjectDocumentsBlock {
   mathBodies?: Record<string, MathDocumentBody>
   /** In-progress drafts cleared on a clean project save. */
   recoveryDrafts?: DocumentRecoveryDraft[]
+  /**
+   * Per-document version snapshots (DOC-graph-versions / DC-9). Optional additive field —
+   * lives in the project envelope (encrypted when protected). Never a shared plaintext cache.
+   */
+  versionHistory?: Record<string, DocumentVersionSnapshot[]>
 }
 
 export type LoadProjectDocumentsResult = {
@@ -103,13 +116,15 @@ export function loadProjectDocuments(
         .map((d) => cleanDraft(d))
         .filter((d): d is DocumentRecoveryDraft => !!d)
     : undefined
+  const versionHistory = cleanVersionHistory(r.versionHistory)
   const block: ProjectDocumentsBlock = {
     formatVersion,
     set: setLoad.set,
     bodies,
     ...(Object.keys(boards).length ? { boards } : {}),
     ...(Object.keys(mathBodies).length ? { mathBodies } : {}),
-    ...(recoveryDrafts?.length ? { recoveryDrafts } : {})
+    ...(recoveryDrafts?.length ? { recoveryDrafts } : {}),
+    ...(versionHistory ? { versionHistory } : {})
   }
   const nonempty =
     Object.keys(bodies).length > 0 || Object.keys(boards).length > 0 || Object.keys(mathBodies).length > 0
@@ -127,6 +142,31 @@ function cleanDraft(raw: unknown): DocumentRecoveryDraft | null {
   if (typeof d.savedAt !== 'number' || !Number.isFinite(d.savedAt)) return null
   if (typeof d.baseHash !== 'string') return null
   return { documentId: d.documentId, body: cleanTextBody(d.body), savedAt: d.savedAt, baseHash: d.baseHash }
+}
+
+function cleanVersionHistory(raw: unknown): Record<string, DocumentVersionSnapshot[]> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const out: Record<string, DocumentVersionSnapshot[]> = {}
+  for (const [id, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof id !== 'string' || !id || !Array.isArray(list)) continue
+    const snaps = list
+      .map((s) => {
+        if (!s || typeof s !== 'object') return null
+        const v = s as Partial<DocumentVersionSnapshot>
+        if (typeof v.version !== 'number' || !Number.isFinite(v.version) || v.version < 1) return null
+        if (typeof v.savedAt !== 'number' || !Number.isFinite(v.savedAt)) return null
+        if (typeof v.contentHash !== 'string') return null
+        return {
+          version: v.version,
+          savedAt: v.savedAt,
+          contentHash: v.contentHash,
+          body: cleanTextBody(v.body)
+        }
+      })
+      .filter((s): s is DocumentVersionSnapshot => !!s)
+    if (snaps.length) out[id] = snaps
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 const TEXTUAL_KINDS: readonly DocumentKind[] = ['text-document', 'script-document']
@@ -176,6 +216,9 @@ export function validateProjectDocuments(block: ProjectDocumentsBlock): Issue[] 
   }
   for (const draft of block.recoveryDrafts ?? []) {
     if (!ids.has(draft.documentId)) issues.push({ code: 'orphan-draft', detail: draft.documentId })
+  }
+  for (const id of Object.keys(block.versionHistory ?? {})) {
+    if (!ids.has(id)) issues.push({ code: 'orphan-version-history', detail: id })
   }
   return issues
 }

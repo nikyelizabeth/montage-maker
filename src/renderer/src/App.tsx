@@ -2520,6 +2520,60 @@ export default function App(): React.JSX.Element {
         window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: 'insertTimecode' }))
       }
     },
+    'documents.toggleBacklinks': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: 'toggleBacklinks' }))
+      }
+    },
+    'documents.toggleTasks': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: 'toggleTasks' }))
+      }
+    },
+    'documents.toggleVersions': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: 'toggleVersions' }))
+      }
+    },
+    'documents.saveVersion': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: 'saveVersion' }))
+      }
+    },
+    'documents.insertTask': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-graph', { detail: 'insertTask' }))
+      }
+    },
+    'documents.toggleChordTrack': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-chord', { detail: 'toggleChordTrack' }))
+      }
+    },
+    'documents.insertSectionLink': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-chord', { detail: 'insertSection' }))
+      }
+    },
+    'documents.insertChordLink': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-chord', { detail: 'insertChord' }))
+      }
+    },
+    'documents.syncChordMarkers': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-chord', { detail: 'syncMarkers' }))
+      }
+    },
     'workspace.browser': { run: () => openPage('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
     'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },

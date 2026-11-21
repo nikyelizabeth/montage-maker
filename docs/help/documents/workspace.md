@@ -36,9 +36,22 @@ Open a text, Markdown or script document. Below the editor:
 
 ![Outline, timecode jump and speaking-time estimate](images/doc-timing-outline.png)
 
+## Backlinks, tasks and versions
+
+Below the editor (and outline tools):
+
+1. **Backlinks** lists notes in this profile that link here with `[[Document name]]` or `[[id#heading]]` (optional `@pinned=N`). Choose a row to open the source. Links that would form a cycle are refused. Ctrl K › **Toggle document backlinks**.
+2. **Tasks** are checkbox lines `- [ ] title` (optional `{due:YYYY-MM-DD}`, `{assignee:…}`, `{priority:low|medium|high}`). **Insert task** adds one at the caret; toggle Done/Open from the list. Ctrl K › **Toggle document tasks** / **Insert document task**.
+3. **Versions**: **Save version** snapshots the current text. **Restore** brings a prior snapshot back as a new tip; pinned links to old versions keep working. Snapshots stay inside the project file (encrypted when the project is protected). Ctrl K › **Toggle document versions** / **Save document version**.
+
+There is no deep side-by-side version diff in this release, and no cross-profile link equality checks.
+
+![Backlinks, tasks and saved versions](images/doc-graph-versions.png)
+
 ## Notes
 
 - Attachments are stored as sealed references only; protected projects never keep attachment bytes as plaintext beside the document.
 - Script, mind maps and math: see [Script, mind maps and math](script-mind-math.md).
-- PDF and deeper backlink tools arrive in later Documents tasks.
+- Section and chord links: see [Document sections and chord links](chord-sections.md).
+- PDF arrives in a later Documents task.
 - Project **Notes** in the Video inspector remain available; Documents can adopt the same text without a second store.
