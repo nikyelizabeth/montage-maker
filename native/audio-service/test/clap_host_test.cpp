@@ -373,7 +373,12 @@ static void testEditor (const std::wstring& clap)
     });
     EditorClient::Report r;
     uint32_t n = slot.editorPublish (desired (kEdShow, kModeShown, 120, 140, 0, 0, L"Mirage Stub CLAP Gain"));
-    CHECK (n > 0 && waitAck (slot, n, r) && r.ackStatus == kAckApplied && r.state == kEdStateShown, "host reports the editor shown");
+    const int64_t showT0 = nowMs();
+    const bool shownAcked = n > 0 && waitAck (slot, n, r, 15000);
+    if (! (shownAcked && r.ackStatus == kAckApplied && r.state == kEdStateShown))
+        std::printf ("  diag: editor show not confirmed: n=%u acked=%d ackSeq=%u ackStatus=%d state=%d elapsedMs=%lld\n",
+                     (unsigned) n, (int) shownAcked, (unsigned) r.ackSeq, (int) r.ackStatus, (int) r.state, (long long) (nowMs() - showT0));
+    CHECK (shownAcked && r.ackStatus == kAckApplied && r.state == kEdStateShown, "host reports the editor shown");
     // Wait for the layout to settle (plugin child embedded, rect unchanged for 4 reads), not a fixed sleep:
     // under a full test:native load the host window grows after the plugin GUI is created (QA-1.6.17/18/19).
     {

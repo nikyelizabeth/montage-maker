@@ -192,3 +192,7 @@ First full `npm run test:native` (concurrency default) after FIX-QA-1.6.19d: `cl
 ## journeys j1-stage4-footage "song has a recorded MIDI clip of 3 notes" under load (QA-1.6.19b, 2026-11-21)
 
 First `npm run journeys` run: stage 4 failed 21/22 on that check (harness timings ~3x slower: songReady 53.9 s vs 18.1 s) right after `npm run build`, `audit:release` and `bench:budgets` on a shared PC. Immediate re-run: 45/45, 22/22, 58/58, stage 4 pass. The check already waits 20 s for the take; under heavy load the MIDI take lands later or the clip has fewer than 3 notes. Not quarantined; if it recurs, widen the wait or retry stop/record once and print the recorder state. Passed on re-run, so not a gate blocker by itself.
+
+## CLAP editor "host reports the editor shown" hardening (FIX-QA-1.6.19e, 2026-11-21)
+
+`clap_host_test.cpp` now waits 15 s (was 5 s) for the show ack and prints `diag: editor show not confirmed: n= acked= ackSeq= ackStatus= state= elapsedMs=` on failure. Three full `npm run test:native` runs after the change: 128 tests, 126 pass, 0 fail (53.9 s, 55.3 s, 67.3 s); no stall, no diag line, flake not reproduced. Not quarantined; if it recurs, use the diag line to tell a slow host (large elapsedMs, ackSeq < n) from a wrong status/state.
