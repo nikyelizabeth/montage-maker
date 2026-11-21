@@ -26,11 +26,13 @@ Quick, Standard and Pro all see the same templates when Live is on; nothing is h
 
 Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key). Only live-safe steps are offered. Preview and program use the same compositor path so filters match on both. If a LUT is not loaded, or the picture backend is missing, that step is skipped and the picture is left unchanged — nothing is faked.
 
-## Background blur / removal and auto-framing (not available yet)
+## Background blur / removal and auto-framing (controls added; no model yet)
 
-The processing for webcam background blur or removal, and for auto-framing that keeps you centred, is built and tested, but there are no on-screen controls and no model yet, so neither can be turned on. Both are off by default and will only start when you turn them on.
+Select a camera source and open **Background and framing** in the Inspector. You can turn on background blur or removal (mode, quality, strength, feather) and auto-framing (zoom, smoothness, speed). Both are off by default and only start when you turn them on. Changes can be undone like other scene edits.
 
-When they arrive they will run only on your computer, with no frame ever sent anywhere. If the local model is missing, fails or is too slow, the effect switches itself off with a short notice and your picture and recording carry on unchanged. Turning auto-framing off returns your own crop exactly.
+There is no local segmentation or tracking model pack yet, so for now turning either on shows a notice ("no local model is installed") and your picture is left unchanged. Preview and program use the same path, so they will match once a model is available.
+
+They run only on your computer, with no frame ever sent anywhere. If the local model is missing, fails or is too slow, the effect switches itself off with a short notice and your picture and recording carry on unchanged. Turning auto-framing off returns your own crop exactly.
 
 ## Current limits
 

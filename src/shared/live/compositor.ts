@@ -9,6 +9,7 @@
  */
 import type { PxRect } from '../montage/layouts'
 import { applyLiveFilterStack, type LiveFilterApplyCtx, type LiveFilterBackend } from './filters'
+import type { LiveSourceEffects } from './effects'
 import { liveSceneRects, type LiveScene, type LiveSource } from './scene'
 
 /** One RGBA picture for a Live source (camera/display/image frame, or a test fixture). */
@@ -25,6 +26,8 @@ export interface ComposeLiveOpts {
   lutCube?: LiveFilterApplyCtx['lutCube']
   /** Clear colour behind painted sources (default opaque black). */
   clearRgba?: readonly [number, number, number, number]
+  /** Per-source background + framing effects (LiveEffectsHost); absent = none. */
+  effects?: LiveSourceEffects
 }
 
 export interface ComposeLiveResult {
@@ -146,6 +149,8 @@ export function composeLiveProgram(
     const work = copyRgba(frame.rgba)
     const applied = applyLiveFilterStack(work, frame.width, frame.height, source.filters ?? [], filterCtx)
     for (const reason of applied.skipped) skipped.push(`${sourceId}: ${reason}`)
+    // Background blur/remove then auto-framing: same host for preview and program.
+    opts.effects?.apply(sourceId, work, frame.width, frame.height)
     blitCoverRgba(rgba, w, h, rect, work, frame.width, frame.height)
     painted.push(sourceId)
   }

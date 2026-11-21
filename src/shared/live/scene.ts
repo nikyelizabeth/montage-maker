@@ -7,6 +7,8 @@
 import { panelRects, type PxRect } from '../montage/layouts'
 import { pipInsetPx, type PipCorner, type PipSize } from '../montage/layers'
 import { cleanLiveFilterStack, type LiveFilterStep } from './filters'
+import { cleanLiveBackground, type LiveBackgroundSettings } from './background'
+import { cleanLiveFraming, type LiveFramingSettings } from './framing'
 
 export const LIVE_MAX_CAMERAS = 2
 export const LIVE_MAX_SOURCES = 8
@@ -36,6 +38,10 @@ export interface LiveSource {
   syncMs?: number
   /** Per-source Live filter stack (VOR live-safe catalogue). Absent = none. */
   filters?: LiveFilterStep[]
+  /** Background blur/remove (LV-4); explicit opt-in, needs the local segmentation pack. */
+  background?: LiveBackgroundSettings
+  /** Auto-framing (LV-10); explicit opt-in, needs the local tracking pack. */
+  framing?: LiveFramingSettings
   /** Remaining countdown seconds (countdown template text sources). */
   countdownSec?: number
   /** Brand/template styling for text/image template sources. */
@@ -96,7 +102,10 @@ export function liveSceneRects(scene: LiveScene, W: number, H: number): PxRect[]
 
 /** Drop unknown filter ops and clamp stacks so saved JSON stays Live-safe. */
 export function cleanLiveSources(sources: LiveSource[]): LiveSource[] {
-  return sources.map((s) => {
+  return sources.map((s0) => {
+    let s = s0
+    if (s.background !== undefined) s = { ...s, background: cleanLiveBackground(s.background) }
+    if (s.framing !== undefined) s = { ...s, framing: cleanLiveFraming(s.framing) }
     const filters = cleanLiveFilterStack(s.filters)
     if (filters.length === 0) {
       if (!s.filters) return s

@@ -7,6 +7,9 @@ import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
 import { composeLiveProgram, type LivePictureFrame } from '../../../../shared/live/compositor'
 import { LIVE_FILTER_CATALOGUE, cloneSceneSet, popLiveUndo, pushLiveUndo, type LiveFilterOpId } from '../../../../shared/live/filters'
+import { LiveEffectsHost, setSourceBackground, setSourceFraming } from '../../../../shared/live/effects'
+import { cleanLiveBackground } from '../../../../shared/live/background'
+import { cleanLiveFraming } from '../../../../shared/live/framing'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
 import {
   addScene,
@@ -68,6 +71,8 @@ export function LiveWorkspace(): React.JSX.Element {
   const [, setTick] = useState(0)
   const [frames, setFrames] = useState<LivePictureFrame[]>([])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  // No local segmentation/tracking model pack is installed yet: enabling an effect shows an honest notice.
+  const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: null }), [])
 
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 100)
@@ -105,8 +110,10 @@ export function LiveWorkspace(): React.JSX.Element {
       if (frames.length === 0) delete w.__mmLiveLastCompose
       return
     }
+    effectsHost.sync(set)
     const composed = composeLiveProgram(scene, set.sources, frames, PREVIEW_W, PREVIEW_H, {
-      backend: 'preview-canvas'
+      backend: 'preview-canvas',
+      effects: effectsHost
     })
     canvas.width = PREVIEW_W
     canvas.height = PREVIEW_H
@@ -124,7 +131,7 @@ export function LiveWorkspace(): React.JSX.Element {
       skipped: composed.skipped,
       meanSample: n ? sum / n : 0
     }
-  }, [set, scene, frames])
+  }, [set, scene, frames, effectsHost])
 
   const remember = useCallback((current: LiveSceneSet) => {
     setUndoStack((h) => pushLiveUndo(h, cloneSceneSet(current)))
@@ -313,6 +320,59 @@ export function LiveWorkspace(): React.JSX.Element {
             ) : null}
           </div>
         ))}
+        {selected && selected.kind === 'camera' ? (
+          <div data-testid="live-effects">
+            <Section title="Background and framing">
+              {(() => {
+                const bg = cleanLiveBackground(selected.background)
+                const fr = cleanLiveFraming(selected.framing)
+                const notes = effectsHost.notices().filter((n) => n.sourceId === selected.id)
+                return (
+                  <>
+                    <Checkbox
+                      label="Blur or remove background"
+                      checked={bg.enabled}
+                      onChange={(on) => apply(setSourceBackground(set, selected.id, { enabled: on }), set)}
+                    />
+                    {bg.enabled ? (
+                      <>
+                        <SegmentedControl
+                          label="Mode"
+                          value={bg.mode}
+                          items={[{ id: 'blur', label: 'Blur' }, { id: 'remove', label: 'Remove' }]}
+                          onChange={(v) => apply(setSourceBackground(set, selected.id, { mode: v as 'blur' | 'remove' }), set)}
+                        />
+                        <SegmentedControl
+                          label="Quality"
+                          value={bg.quality}
+                          items={[{ id: 'low', label: 'Low' }, { id: 'balanced', label: 'Balanced' }, { id: 'high', label: 'High' }]}
+                          onChange={(v) => apply(setSourceBackground(set, selected.id, { quality: v as 'low' | 'balanced' | 'high' }), set)}
+                        />
+                        <Slider label="Strength" min={0} max={1} step={0.05} value={bg.strength} onChange={(v) => apply(setSourceBackground(set, selected.id, { strength: v }), set)} />
+                        <Slider label="Feather" min={0} max={1} step={0.05} value={bg.edgeFeather} onChange={(v) => apply(setSourceBackground(set, selected.id, { edgeFeather: v }), set)} />
+                      </>
+                    ) : null}
+                    <Checkbox
+                      label="Auto-framing"
+                      checked={fr.enabled}
+                      onChange={(on) => apply(setSourceFraming(set, selected.id, { enabled: on }), set)}
+                    />
+                    {fr.enabled ? (
+                      <>
+                        <Slider label="Zoom" min={1} max={3} step={0.1} value={fr.zoom} onChange={(v) => apply(setSourceFraming(set, selected.id, { zoom: v }), set)} />
+                        <Slider label="Smoothness" min={0} max={1} step={0.05} value={fr.smoothing} onChange={(v) => apply(setSourceFraming(set, selected.id, { smoothing: v }), set)} />
+                        <Slider label="Speed" min={0.01} max={2} step={0.05} value={fr.maxSpeed} onChange={(v) => apply(setSourceFraming(set, selected.id, { maxSpeed: v }), set)} />
+                      </>
+                    ) : null}
+                    {notes.map((n) => (
+                      <ErrorNotice key={n.kind} data-testid={`live-effect-notice-${n.kind}`}>{n.message}</ErrorNotice>
+                    ))}
+                  </>
+                )
+              })()}
+            </Section>
+          </div>
+        ) : null}
         {selected ? (
           <div data-testid="live-filters">
           <Section title="Filters">
