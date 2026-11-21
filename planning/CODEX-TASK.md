@@ -1,45 +1,38 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: 71e21159c NATIVE-builtin-fx-live-and-export-wiring: stale re-promotion closed
-Done: cp1 (2fb0f06d2), cp2 (f27913e43), cp3 via UI-builtin-fx-editors-cp3 (af116c4cc..db424ec05); UIREVIEW PASS eca351e57. Stale re-promotion closed without code changes.
-Next action: none (task done)
-Failing: none (insertEditor 16/16, eqCurve 3/3 on current develop)
-Files in progress (uncommitted): none of mine (pre-existing unrelated dirty paths left untouched)
+﻿## STATE (updated 2026-11-21T09:00 by claude-opus)
+Last commit: 5763c9359 UIREVIEW-UI-builtin-fx-editors-dynamics-time: FAIL ... fix task queue/3589i1a, then last review 3589i1b (claude-opus)
+Done: cp1-cp3 (88eb4e770), cp4 via follow-up 3499uib (da5cb6ab8, 5d1f4c4a9, 90ed03c8a); UIREVIEW done (5763c9359), fix 3589i1a + review 3589i1b already queued. Stale re-promotion closed.
+Next action: none for this task; runner takes queue/3589i1a.
+Failing: none (dynamicsCurve 5/5, insertEditor 16/16 re-checked 2026-11-21)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UI-builtin-fx-editors
+Id: UI-builtin-fx-editors-dynamics-time
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: MX5c-strip-insert-send-slots-ui, NATIVE-builtin-fx-parametric-eq, FEATURE-builtin-fx-automation-presets
-Owns: src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, src/renderer/src/components/music/fx/ (new: generic + EQ editor), src/shared/music/eqCurve.ts (new pure helper), src/shared/commands.ts (new command entries only), src/shared/plugins/editorWindows.ts (built-in editor keys only), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
-Must-not-touch: native/, src/shared/audioInserts.ts parameter tables (labels/units come from there), Mixer strip layout (MX5c), plugin editor native windows
-Tests: typecheck; insert/editor render tests + eqCurve test; harness check (planning/hw.ps1 check â€¦); full npm test + build before the last commit (CSS change: full npm test is mandatory)
+Depends: UI-builtin-fx-editors, NATIVE-builtin-fx-dynamics-truepeak-sidechain, NATIVE-builtin-fx-delay-reverb-chorus, NATIVE-builtin-fx-saturation-utility
+Owns: src/renderer/src/components/music/fx/ (dynamics, time, modulation, saturation, utility editors), src/renderer/src/components/music/insertStrip.css, src/shared/music/dynamicsCurve.ts (new pure helper), src/main/ (status read of grDb only, reuse the MX5a path if landed), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/shared/audioInserts.ts parameter tables, Mixer strip layout, the 3589h generic/EQ editors except shared fixes
+Tests: typecheck; editor render tests + dynamicsCurve test; harness check; full npm test + build before the last commit (CSS change: full npm test is mandatory)
 
 ## Goal
-Part 1 of the built-in effect editors: a generic editor for every built-in type and a real EQ editor, opened from the insert chips / InsertStrip (MX5c). Part 2 (dynamics, time, modulation, saturation, utility visualisations) is 3589i.
+Part 2 of the built-in effect editors (same Platform fit as 3589h): visual editors for compressor/gate/limiter, delay/reverb/modulation, saturation and utility.
 
 ## Platform fit
-- Reuses: InsertStrip (DAW-C8) as the docked editor surface; design-system knobs/sliders/segmented controls/meters (docs/design-system/); DAW-E5 `EditorWindows` registry (`src/shared/plugins/editorWindows.ts`) for editor key, open/park state and per-project placement â€” no new window type.
-- Registers: commands in src/shared/commands.ts ("Open effect editor", "Bypass effect", "Save effect presetâ€¦", "Compare A/B"), Ctrl K + Edit > Mixer menu entries; inventory rows via `npm run ui:inventory`.
-- Specialised: EQ curve is music-only.
-- Tests: render tests per type (parameters from the shared table, one undo step per drag end); harness shots 1366x768 + 1440x900 in all 7 themes; keyboard (Tab/arrows/PageUp/PageDown/Home/End); 100/150% scale.
-- New shared pattern?: no â€” if the curve/node control must become shared, add it to the library first (docs/design-system) and record it.
-- Workflow: Mix view -> click insert chip -> editor docks -> adjust -> A/B -> save preset -> "Show automation lane".
-- Priority tier: chain/bypass Primary; parameters Secondary; presets/A-B Secondary; automation Advanced (context menu).
-- Map: commands + inventory rows listed in the report.
-- Deviations from the board: no board exists for effect editors; follow MixerV2 styling + docs/spec/ux-guidelines.md; record placement in planning/design/DESIGN-DECISIONS.md.
+Same as planning/queue/3589h-UI-builtin-fx-editors.md (reuse InsertStrip, design-system controls, commands registry, no new window type). New shared pattern?: no.
 
 ## Checkpoints
-1. Generic editor: every built-in type gets an editor generated from `INSERT_PARAMS` (labels, units, ranges, log mapping for Hz/ms), with bypass, dry/wet, preset menu (factory + user from 3589g), A/B compare, reset; each parameter's context menu has "Show automation lane" (3589g). Done when: render tests open each type and change one parameter with exactly one undo step.
-2. EQ editor: response curve from a pure TS helper `eqCurve.ts` using the same RBJ formulas (test: within Â±0.1 dB of the native fixture values from 3589c), draggable band nodes (drag = freq/gain, wheel or Alt-drag = Q, keyboard equivalents), band on/off + shape, HP/LP handles. Spectrum overlay ONLY if the engine already provides one; never a fake spectrum.
-3. Harness shots (EQ editor + generic compressor editor) in all 7 themes at 1366x768 and 1440x900, keyboard walk, taskbar-safe popovers. Help page docs/help/ (music effects) with real shots via `npm run help:shot`, truthful tutorial step "Add an EQ to a vocal". Report with the self-check table (no board: compare with MixerV2.png styling). The review 3589h1 is already queued. Status: done.
+1. Dynamics: transfer curve from `dynamicsCurve.ts` (threshold/ratio/knee; test against native static-curve values Â±0.1 dB), live gain-reduction meter from `grDb` (no meter when the engine is not running: honest empty state), key source + key filter, gate look-ahead, limiter mode sample/true-peak with ceiling in dBTP.
+2. Time/modulation: delay sync toggle + note-value picker (1/1â€¦1/32, dotted, triplet) showing the resulting ms at the current tempo; reverb pre-delay/decay with a simple decay envelope drawing; chorus/flanger mode, rate (Hz or synced), depth.
+3. Saturation/utility: mode segmented control, drive, oversampling; utility width/polarity L/R/mono/swap toggles with the same labels as the strip (MX5b) where they exist.
+4. Harness shots (compressor, limiter, delay, reverb, utility) in all 7 themes at 1366x768 and 1440x900, keyboard walk. Help page extended with real shots and a truthful tutorial step "Glue a drum bus and limit the master". DAW-FEATURE-MATRIX row E "Built-in effects" updated to what is now usable. Report with self-check table (no board: MixerV2.png styling). The review 3589i1 is already queued. Status: done.
 
 ## Rules
-Help text stays out of the way (no hint paragraphs; "?" popovers). Honest UI: no control that does nothing. All-themes gate applies.
+Help text stays out of the way. Honest UI. All-themes gate.
 
 ## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Built-in editors are React UI docked in InsertStrip; the DAW-E5 registry is reused only for keys/placement. A detached built-in editor window would be a new window type (architecture) and is NOT in scope.
+- Split from 3589h to keep each UI task within 1â€“3 hours and each review small.

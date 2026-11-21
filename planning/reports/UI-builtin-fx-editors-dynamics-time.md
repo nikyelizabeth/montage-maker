@@ -1,5 +1,12 @@
 # UI-builtin-fx-editors-dynamics-time
 Agent: claude-opus
+
+## Re-promotion 2026-11-21 (claude-opus) — Result: done
+- The runner promoted this task again. cp1-cp3 landed in 88eb4e770; cp4 was finished by the follow-up 3499uib (da5cb6ab8 harness shots in 7 themes x 2 sizes + keyboard walk, 5d1f4c4a9 help + tutorial step, 90ed03c8a DAW-FEATURE-MATRIX row E + full npm test 4703 pass 0 fail). The review UIREVIEW-UI-builtin-fx-editors-dynamics-time ran (5763c9359, FAIL: 0 high, 5 medium); its fix task planning/queue/3589i1a and last review 3589i1b are already queued, so no new follow-up is written. Closed without code changes; nothing redone or reverted (HEAD a904d7a10).
+- Re-check on current develop: `node --import ./test/ts-hooks.mjs --test test/dynamicsCurve.test.ts` -> tests 5, pass 5, fail 0; `test/insertEditor.test.tsx` -> tests 16, pass 16, fail 0.
+- Agent: claude-opus. Result: done.
+
+## Original report (2026-11-12)
 Result: partial (cp1-cp3 done; cp4 moved to planning/queue/3499uib-UI-builtin-fx-editors-dynamics-time-cp4.md, waits for MX5c + UI-builtin-fx-editors-cp3)
 
 ## Journey status
