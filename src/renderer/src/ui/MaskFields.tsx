@@ -4,11 +4,15 @@ import {
   defaultEllipseMask,
   defaultPolygonMask,
   defaultRectMask,
+  MASK_EXPORT_NOTICE_KEYFRAMED,
+  MASK_EXPORT_NOTICE_SHAPE,
+  maskExportGaps,
   maskParamsOf,
   masksActive,
   type MaskShapeKind,
   type VectorMask
 } from '../../../shared/montage/maskOps'
+import { Notice } from './Display'
 
 /**
  * Bounded Inspector chrome for LAY-masks (shared by Layers, Clip and Panel properties).
@@ -18,16 +22,20 @@ export function MaskFields({
   value,
   disabled,
   testId,
+  kf,
   onChange
 }: {
   value: VectorMask[] | undefined
   disabled?: boolean
   testId: string
+  /** The holder's keyframes, so animated mask values can be flagged as preview-only. */
+  kf?: unknown
   onChange: (next: VectorMask[] | undefined, label: string, coalesce?: string) => void
 }): React.JSX.Element {
   const on = masksActive(value)
   const primary = on ? value![0]! : null
   const p = primary ? maskParamsOf(primary) : null
+  const gaps = maskExportGaps(value, kf)
 
   const commit = (next: VectorMask[] | undefined, label: string, coalesce?: string): void => {
     onChange(next ? cleanMasks(next) : undefined, label, coalesce)
@@ -67,6 +75,16 @@ export function MaskFields({
         />{' '}
         Vector mask
       </label>
+      {on && gaps.shape && (
+        <Notice tone="warn" testId={`${testId}-export-shape`}>
+          {MASK_EXPORT_NOTICE_SHAPE}
+        </Notice>
+      )}
+      {on && gaps.keyframed && (
+        <Notice tone="warn" testId={`${testId}-export-keyframed`}>
+          {MASK_EXPORT_NOTICE_KEYFRAMED}
+        </Notice>
+      )}
       {on && primary && p && (
         <>
           <label className="field" title="Shape of the primary mask. Add more shapes with the buttons below.">

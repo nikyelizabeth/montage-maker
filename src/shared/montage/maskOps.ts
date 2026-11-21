@@ -455,6 +455,46 @@ export function arrangementUsesVectorMasks(a: Arrangement): boolean {
   )
 }
 
+export const MASK_EXPORT_NOTICE_SHAPE =
+  'Polygon and Bezier masks show in the preview but are not applied in the exported video yet.'
+export const MASK_EXPORT_NOTICE_KEYFRAMED =
+  'Animated mask values show in the preview; the export holds the mask at its stored (first-frame) values.'
+
+const MASK_KF_KEYS = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather', 'maskOpacity'] as const
+
+function hasMaskKeys(kf: unknown): boolean {
+  if (!kf || typeof kf !== 'object') return false
+  const m = kf as Record<string, unknown>
+  return MASK_KF_KEYS.some((k) => Array.isArray(m[k]) && (m[k] as unknown[]).length > 0)
+}
+
+/** Which preview/export differences apply to one mask holder (never silent: Inspector + export both say so). */
+export function maskExportGaps(
+  list: VectorMask[] | null | undefined,
+  kf?: unknown
+): { shape: boolean; keyframed: boolean } {
+  if (!masksActive(list)) return { shape: false, keyframed: false }
+  return { shape: !masksGeQCapable(list), keyframed: hasMaskKeys(kf) }
+}
+
+/** User-visible export warnings for every mask holder in the arrangement (deduplicated, stable order). */
+export function arrangementMaskExportNotices(a: Arrangement): string[] {
+  let shape = false
+  let keyed = false
+  const see = (list: VectorMask[] | undefined, kf: unknown): void => {
+    const g = maskExportGaps(list, kf)
+    shape ||= g.shape
+    keyed ||= g.keyframed
+  }
+  for (const l of a.layers ?? []) see(l.masks, (l as { kf?: unknown }).kf)
+  for (const s of a.scenes)
+    for (const pn of s.panels) {
+      see(pn.masks, (pn as { kf?: unknown }).kf)
+      for (const c of pn.clips) see(c.masks, (c as { kf?: unknown }).kf)
+    }
+  return [...(shape ? [MASK_EXPORT_NOTICE_SHAPE] : []), ...(keyed ? [MASK_EXPORT_NOTICE_KEYFRAMED] : [])]
+}
+
 /** Copy clip/panel masks from arrangement onto timeline (after sceneTimeline). */
 export function attachMasksToTimeline(a: Arrangement, sceneIndex: number, timeline: Timeline): void {
   const scene = a.scenes[sceneIndex]

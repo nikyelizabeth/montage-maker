@@ -1,6 +1,6 @@
 # Vector masks and garbage mattes
 
-Shape masks (**rectangle**, **ellipse**, **polygon**, **Bezier**) on a clip, overlay layer or panel, with **feather**, **invert**, **opacity**, and optional **garbage mattes** (subtractive shapes in the same family). Preview and export share one coverage model.
+Shape masks (**rectangle**, **ellipse**, **polygon**, **Bezier**) on a clip, overlay layer or panel, with **feather**, **invert**, **opacity**, and optional **garbage mattes** (subtractive shapes in the same family). Rectangle and ellipse masks are exported; polygon, Bezier and animated mask values currently show in the preview only (see Notes).
 
 ![Vector mask on a clip — Selection properties](images/lay-masks-1366x768.png)
 
@@ -19,6 +19,8 @@ Undo/redo uses the same clip / layer / panel ops. Save and reopen keeps the sett
 
 ## Notes
 
-- Rect / ellipse export via FFmpeg `geq` on alpha; polygon / Bezier use the same drawn coverage as preview (alphamerge path). Soft edges may differ by a few levels (EN-8).
+- **What export does:** static **rectangle** and **ellipse** masks are applied in the exported video (FFmpeg `geq` on alpha; soft edges may differ by a few levels, EN-8).
+- **Polygon and Bezier masks are preview-only for now.** The preview draws them, but the exported video does not apply them. The Inspector shows a warning while one is present, and the export reports the same warning.
+- **Animated mask values are preview-only for now.** The export holds the mask at its stored (first-frame) values. The Inspector and the export both say so.
 - Protected projects: mask intermediates stay in private storage (same rules as other overlays). There is no shared plaintext mask cache.
 - Motion tracking and redaction are not in this build.

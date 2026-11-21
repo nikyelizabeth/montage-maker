@@ -1211,6 +1211,7 @@ function ClipMaskFields({
       <MaskFields
         testId="clip-vector-mask"
         value={value}
+        kf={clips.find((c) => c.kf)?.kf}
         onChange={(next, label, coalesce) => {
           applyFields(scope, { masks: next ?? null }, label, coalesce ? coalesceKey(coalesce) : undefined)
         }}

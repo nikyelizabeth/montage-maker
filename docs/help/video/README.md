@@ -15,7 +15,7 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Luma key](luma-key.md) — threshold / softness / invert on clips, overlays and panels (preview = export; colour key later)
 - [Adjustment layers](adjustment-layers.md) — grade everything beneath within range + mask (shared GradeSpec; preview = export)
 - [Picture-in-picture](picture-in-picture.md) — corner insets S/M/L, side-by-side / top-bottom splits; overlay Place + add panel (no silent media)
-- [Vector masks](masks.md) — rect / ellipse / polygon / Bezier + garbage mattes (preview = export; distinct from whole-frame overlay exclusion)
+- [Vector masks](masks.md) — rect / ellipse / polygon / Bezier + garbage mattes (rect / ellipse exported; polygon / Bezier / animated values preview-only; distinct from whole-frame overlay exclusion)
 - [Preset browser](preset-browser.md) — effect stacks, transition sets and looks (search, favourites, apply)
 - [Panel animation](panel-animation.md) — fade / slide / zoom / stagger and layout morph on panel keyframes (M2)
 - [Value and speed graph](keyframe-graph.md) — per-property keyframe graph (handles, presets, multi-select; same data as the keyframe lane)

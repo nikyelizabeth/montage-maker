@@ -7,7 +7,11 @@ import { test } from 'node:test'
 import ffmpegStatic from 'ffmpeg-static'
 import {
   applyMasksRgba,
+  arrangementMaskExportNotices,
   arrangementUsesVectorMasks,
+  MASK_EXPORT_NOTICE_KEYFRAMED,
+  MASK_EXPORT_NOTICE_SHAPE,
+  maskExportGaps,
   cleanMask,
   cleanMasks,
   defaultEllipseMask,
@@ -174,4 +178,23 @@ test('FFmpeg accepts geq mask on a solid colour (smoke)', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// FIX-REVIEW-1.6.22-ml: preview/export differences are always said (never silent).
+test('export notices: polygon/Bezier masks on a clip, panel and layer are warned about', () => {
+  const poly = [defaultPolygonMask('p')]
+  const mk = (a: object): Arrangement => ({ layers: [], scenes: [{ panels: [{ clips: [{}] }] }], ...a }) as unknown as Arrangement
+  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ clips: [{ masks: poly }] }] }] })), [MASK_EXPORT_NOTICE_SHAPE])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ masks: poly, clips: [] }] }] })), [MASK_EXPORT_NOTICE_SHAPE])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ layers: [{ masks: poly }] })), [MASK_EXPORT_NOTICE_SHAPE])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ layers: [{ masks: [defaultRectMask()] }] })), [])
+})
+
+test('export notices: keyframed mask values are warned about, plain static rect is not', () => {
+  const kf = { maskX: [{ t: 0, v: 0.1 }, { t: 1, v: 0.5 }] }
+  assert.deepEqual(maskExportGaps([defaultRectMask()], kf), { shape: false, keyframed: true })
+  assert.deepEqual(maskExportGaps([defaultRectMask()], {}), { shape: false, keyframed: false })
+  assert.deepEqual(maskExportGaps(undefined, kf), { shape: false, keyframed: false })
+  const a = { layers: [], scenes: [{ panels: [{ clips: [{ masks: [defaultRectMask()], kf }] }] }] } as unknown as Arrangement
+  assert.deepEqual(arrangementMaskExportNotices(a), [MASK_EXPORT_NOTICE_KEYFRAMED])
 })

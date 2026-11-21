@@ -516,6 +516,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
       <MaskFields
         testId="layer-vector-mask"
         value={l.masks}
+        kf={(l as { kf?: unknown }).kf}
         disabled={locked}
         onChange={(masks, label, coalesce) => set({ masks }, label, coalesce)}
       />

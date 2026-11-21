@@ -65,7 +65,7 @@ import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/m
 import { attachGradesToTimeline } from '../shared/colour/clipGrade'
 import { attachLensToTimeline } from '../shared/colour/clipLens'
 import { attachKeysToTimeline, ffFlattenKeyed, ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
-import { attachMasksToTimeline, ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
+import { arrangementMaskExportNotices, attachMasksToTimeline, ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
 import { attachUserLutsToTimeline } from '../shared/colour/clipUserLut'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { ensureGradeCube } from './gradeCubes'
@@ -2056,6 +2056,8 @@ async function prepareRunOverlays(o: {
   const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
   // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
   if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
+  // LAY-masks: preview/export differences (polygon/Bezier, animated mask values) are said, never silent.
+  for (const n of arrangementMaskExportNotices(arrangement)) hooks.onWarning?.(n)
   const cut0 = cut ? cut.f0 : 0
   const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
   const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)

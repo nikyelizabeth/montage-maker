@@ -135,6 +135,7 @@ export function PanelVisibility({
         <MaskFields
           testId="panel-vector-mask"
           value={panel.masks}
+          kf={panel.kf}
           onChange={(masks, label, coalesce) => {
             store.edit(
               label,
