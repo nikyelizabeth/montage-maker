@@ -9,7 +9,8 @@ import { DocumentsChordAside } from './DocumentsChordAside'
 import { DocumentsGraphAside } from './DocumentsGraphAside'
 import { DocumentsTimingAside } from './DocumentsTimingAside'
 import { DOCUMENTS_EMPTY, showDocumentsHeaderCreate } from '../../../../shared/emptyStates'
-import { TEXT_DOCUMENT_MAX } from '../../../../shared/documents/textDocument'
+import { TEXT_DOCUMENT_MAX, type TextDocumentBody } from '../../../../shared/documents/textDocument'
+import type { ProjectDocumentsBlock } from '../../../../shared/documents/projectDocuments'
 import { parseScriptElements, scriptSceneList } from '../../../../shared/documents/scriptDocument'
 import { splitScript } from '../../../../shared/montage/text'
 import {
@@ -43,6 +44,208 @@ import {
 import { MathEditor } from './MathEditor'
 import { MindMapEditor } from './MindMapEditor'
 import { PdfEditor } from './PdfEditor'
+
+function scriptPreviewLines(body: { format: string; text: string } | undefined): ReturnType<typeof splitScript> {
+  if (body?.format !== 'script' || !body.text) return []
+  return splitScript(
+    parseScriptElements(body.text)
+      .filter((e) => e.kind === 'dialogue' || e.kind === 'action')
+      .map((e) => e.text.trim())
+      .filter(Boolean)
+      .join('\n'),
+    'lines'
+  ).slice(0, 8)
+}
+
+function RecoveryOffers({
+  offers,
+  setStatus
+}: {
+  offers: ReturnType<typeof recoveryOffers>
+  setStatus: (s: string) => void
+}): React.JSX.Element | null {
+  if (offers.length === 0) return null
+  return (
+    <div className="documents-recovery" data-testid="documents-recovery" role="status" style={{ marginBottom: 8, padding: 8, border: '1px solid var(--border)', borderRadius: 4 }}>
+      <p style={{ margin: '0 0 6px' }}>Unsaved document drafts were found after a previous session.</p>
+      {offers.map((o) => (
+        <div key={o.documentId} className="row" style={{ gap: 8, marginBottom: 4 }}>
+          <span>
+            Recover “{o.savedName}”? ({o.draft.body.text.length.toLocaleString()} characters)
+          </span>
+          <Button
+            kind="primary"
+            data-testid={`documents-recover-${o.documentId}`}
+            onClick={() => {
+              const r = recoverDocument(o.documentId)
+              setStatus('ok' in r ? 'Draft recovered.' : 'Could not recover.')
+            }}
+          >
+            Recover
+          </Button>
+          <Button
+            data-testid={`documents-discard-${o.documentId}`}
+            onClick={() => {
+              discardDocumentDraft(o.documentId)
+              setStatus('Draft discarded.')
+            }}
+          >
+            Discard
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+type DocRecord = ProjectDocumentsBlock['set']['documents'][number]
+type SetBool = (v: boolean) => void
+
+interface TextDocumentPanelProps {
+  doc: DocRecord
+  body: TextDocumentBody
+  block: ProjectDocumentsBlock
+  ws: DocumentsWorkspaceState
+  setWs: React.Dispatch<React.SetStateAction<DocumentsWorkspaceState>>
+  editableText: boolean
+  hits: ReturnType<typeof findHitsForActive>
+  scenes: string[]
+  scriptPreview: string[]
+  caret: number
+  setCaret: (n: number) => void
+  onText: (text: string) => void
+  onReplace: () => void
+  setStatus: (s: string) => void
+  openDoc: (id: string) => void
+  show: {
+    showOutline: boolean
+    showLyrics: boolean
+    showBacklinks: boolean
+    showTasks: boolean
+    showVersions: boolean
+    showChordTrack: boolean
+  }
+  setShow: {
+    setShowOutline: SetBool
+    setShowLyrics: SetBool
+    setShowBacklinks: SetBool
+    setShowTasks: SetBool
+    setShowVersions: SetBool
+    setShowChordTrack: SetBool
+  }
+}
+
+function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
+  const { doc, body, block, ws, setWs, editableText, hits, scenes, scriptPreview, caret, setCaret, onText, setStatus, show, setShow } = p
+  return (
+    <>
+      <div className="row documents-find" data-testid="documents-find" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+        <TextField label="Find" value={ws.findQuery} onChange={(v) => setWs((s) => setFindReplace(s, { findQuery: v }))} data-testid="documents-find-query" />
+        <TextField
+          label="Replace"
+          value={ws.replaceText}
+          disabled={!editableText}
+          onChange={(v) => setWs((s) => setFindReplace(s, { replaceText: v }))}
+          data-testid="documents-replace-text"
+        />
+        <Button disabled={!editableText || !ws.findQuery} data-testid="documents-replace-all" onClick={p.onReplace}>
+          Replace all
+        </Button>
+        <span className="muted small">{hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : ''}</span>
+      </div>
+
+      {doc.kind === 'script-document' && scenes.length > 0 && (
+        <nav aria-label="Scenes" data-testid="documents-script-scenes" className="muted small" style={{ marginBottom: 8 }}>
+          Scenes: {scenes.join(' · ')}
+        </nav>
+      )}
+
+      <TextArea
+        label={doc.name}
+        data-testid="documents-editor"
+        value={body.text}
+        disabled={!editableText}
+        maxLength={TEXT_DOCUMENT_MAX}
+        rows={18}
+        spellCheck
+        placeholder={
+          body.format === 'script'
+            ? 'INT. LOCATION - DAY\n\nCHARACTER\nDialogue…'
+            : body.format === 'markdown'
+              ? 'Markdown text…'
+              : 'Plain text…'
+        }
+        style={{
+          width: '100%',
+          boxSizing: 'border-box',
+          resize: 'vertical',
+          fontFamily: body.format === 'script' ? 'Courier Prime, ui-monospace, Consolas, monospace' : 'ui-monospace, Consolas, monospace'
+        }}
+        onChange={(v) => onText(v)}
+        onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+        onClick={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+        onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+      />
+
+      <DocumentsTimingAside
+        text={body.text}
+        format={body.format}
+        editable={editableText}
+        caret={caret}
+        onText={onText}
+        onStatus={setStatus}
+        showOutline={show.showOutline}
+        showLyrics={show.showLyrics}
+        onShowOutline={setShow.setShowOutline}
+        onShowLyrics={setShow.setShowLyrics}
+      />
+
+      <DocumentsGraphAside
+        block={block}
+        documentId={doc.id}
+        text={body.text}
+        editable={editableText}
+        caret={caret}
+        onOpenDocument={p.openDoc}
+        onStatus={setStatus}
+        showBacklinks={show.showBacklinks}
+        showTasks={show.showTasks}
+        showVersions={show.showVersions}
+        onShowBacklinks={setShow.setShowBacklinks}
+        onShowTasks={setShow.setShowTasks}
+        onShowVersions={setShow.setShowVersions}
+      />
+
+      <DocumentsChordAside
+        block={block}
+        documentId={doc.id}
+        text={body.text}
+        editable={editableText}
+        caret={caret}
+        onStatus={setStatus}
+        showChordTrack={show.showChordTrack}
+        onShowChordTrack={setShow.setShowChordTrack}
+      />
+
+      {body.format === 'markdown' && (
+        <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+          {markdownPreviewSafe(body.text) || '(empty)'}
+        </pre>
+      )}
+
+      {body.format === 'script' && scriptPreview.length > 0 && (
+        <pre data-testid="documents-script-split-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+          {scriptPreview.map((line, i) => `${i + 1}. ${line}`).join('\n')}
+        </pre>
+      )}
+
+      <p className="muted small">
+        {body.text.length.toLocaleString()} / {TEXT_DOCUMENT_MAX.toLocaleString()}
+        {body.attachments?.length ? ` · ${body.attachments.length} attachment ref(s)` : ''}
+      </p>
+    </>
+  )
+}
 
 function kindLabel(kind: string, format?: string): string {
   if (kind === 'script-document') return 'Script'
@@ -86,17 +289,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const hits = findHitsForActive(block, ws)
   const editableText = viewer.mode === 'edit-text'
   const scenes = body?.format === 'script' ? scriptSceneList(body.text) : []
-  const scriptPreview =
-    body?.format === 'script' && body.text
-      ? splitScript(
-          parseScriptElements(body.text)
-            .filter((e) => e.kind === 'dialogue' || e.kind === 'action')
-            .map((e) => e.text.trim())
-            .filter(Boolean)
-            .join('\n'),
-          'lines'
-        ).slice(0, 8)
-      : []
+  const scriptPreview = scriptPreviewLines(body)
 
   const openDoc = (id: string): void => setWs((s) => openTab(s, id))
 
@@ -187,37 +380,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
         {protection && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
       </header>
 
-      {offers.length > 0 && (
-        <div className="documents-recovery" data-testid="documents-recovery" role="status" style={{ marginBottom: 8, padding: 8, border: '1px solid var(--border)', borderRadius: 4 }}>
-          <p style={{ margin: '0 0 6px' }}>Unsaved document drafts were found after a previous session.</p>
-          {offers.map((o) => (
-            <div key={o.documentId} className="row" style={{ gap: 8, marginBottom: 4 }}>
-              <span>
-                Recover “{o.savedName}”? ({o.draft.body.text.length.toLocaleString()} characters)
-              </span>
-              <Button
-                kind="primary"
-                data-testid={`documents-recover-${o.documentId}`}
-                onClick={() => {
-                  const r = recoverDocument(o.documentId)
-                  setStatus('ok' in r ? 'Draft recovered.' : 'Could not recover.')
-                }}
-              >
-                Recover
-              </Button>
-              <Button
-                data-testid={`documents-discard-${o.documentId}`}
-                onClick={() => {
-                  discardDocumentDraft(o.documentId)
-                  setStatus('Draft discarded.')
-                }}
-              >
-                Discard
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
+      <RecoveryOffers offers={offers} setStatus={setStatus} />
 
       {!tree.length ? (
         <EmptyState model={{ ...DOCUMENTS_EMPTY, actions: [] }} disabled={readOnly}>
@@ -311,112 +474,25 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                 </div>
 
                 {(doc.kind === 'text-document' || doc.kind === 'script-document') && body && (
-                  <>
-                    <div className="row documents-find" data-testid="documents-find" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
-                      <TextField label="Find" value={ws.findQuery} onChange={(v) => setWs((s) => setFindReplace(s, { findQuery: v }))} data-testid="documents-find-query" />
-                      <TextField
-                        label="Replace"
-                        value={ws.replaceText}
-                        disabled={!editableText}
-                        onChange={(v) => setWs((s) => setFindReplace(s, { replaceText: v }))}
-                        data-testid="documents-replace-text"
-                      />
-                      <Button disabled={!editableText || !ws.findQuery} data-testid="documents-replace-all" onClick={onReplace}>
-                        Replace all
-                      </Button>
-                      <span className="muted small">{hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : ''}</span>
-                    </div>
-
-                    {doc.kind === 'script-document' && scenes.length > 0 && (
-                      <nav aria-label="Scenes" data-testid="documents-script-scenes" className="muted small" style={{ marginBottom: 8 }}>
-                        Scenes: {scenes.join(' · ')}
-                      </nav>
-                    )}
-
-                    <TextArea
-                      label={doc.name}
-                      data-testid="documents-editor"
-                      value={body.text}
-                      disabled={!editableText}
-                      maxLength={TEXT_DOCUMENT_MAX}
-                      rows={18}
-                      spellCheck
-                      placeholder={
-                        body.format === 'script'
-                          ? 'INT. LOCATION - DAY\n\nCHARACTER\nDialogue…'
-                          : body.format === 'markdown'
-                            ? 'Markdown text…'
-                            : 'Plain text…'
-                      }
-                      style={{
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        resize: 'vertical',
-                        fontFamily: body.format === 'script' ? 'Courier Prime, ui-monospace, Consolas, monospace' : 'ui-monospace, Consolas, monospace'
-                      }}
-                      onChange={(v) => onText(v)}
-                      onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
-                      onClick={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
-                      onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
-                    />
-
-                    <DocumentsTimingAside
-                      text={body.text}
-                      format={body.format}
-                      editable={editableText}
-                      caret={caret}
-                      onText={onText}
-                      onStatus={setStatus}
-                      showOutline={showOutline}
-                      showLyrics={showLyrics}
-                      onShowOutline={setShowOutline}
-                      onShowLyrics={setShowLyrics}
-                    />
-
-                    <DocumentsGraphAside
-                      block={block}
-                      documentId={doc.id}
-                      text={body.text}
-                      editable={editableText}
-                      caret={caret}
-                      onOpenDocument={openDoc}
-                      onStatus={setStatus}
-                      showBacklinks={showBacklinks}
-                      showTasks={showTasks}
-                      showVersions={showVersions}
-                      onShowBacklinks={setShowBacklinks}
-                      onShowTasks={setShowTasks}
-                      onShowVersions={setShowVersions}
-                    />
-
-                    <DocumentsChordAside
-                      block={block}
-                      documentId={doc.id}
-                      text={body.text}
-                      editable={editableText}
-                      caret={caret}
-                      onStatus={setStatus}
-                      showChordTrack={showChordTrack}
-                      onShowChordTrack={setShowChordTrack}
-                    />
-
-                    {body.format === 'markdown' && (
-                      <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
-                        {markdownPreviewSafe(body.text) || '(empty)'}
-                      </pre>
-                    )}
-
-                    {body.format === 'script' && scriptPreview.length > 0 && (
-                      <pre data-testid="documents-script-split-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
-                        {scriptPreview.map((line, i) => `${i + 1}. ${line}`).join('\n')}
-                      </pre>
-                    )}
-
-                    <p className="muted small">
-                      {body.text.length.toLocaleString()} / {TEXT_DOCUMENT_MAX.toLocaleString()}
-                      {body.attachments?.length ? ` · ${body.attachments.length} attachment ref(s)` : ''}
-                    </p>
-                  </>
+                  <TextDocumentPanel
+                    doc={doc}
+                    body={body}
+                    block={block}
+                    ws={ws}
+                    setWs={setWs}
+                    editableText={editableText}
+                    hits={hits}
+                    scenes={scenes}
+                    scriptPreview={scriptPreview}
+                    caret={caret}
+                    setCaret={setCaret}
+                    onText={onText}
+                    onReplace={onReplace}
+                    setStatus={setStatus}
+                    openDoc={openDoc}
+                    show={{ showOutline, showLyrics, showBacklinks, showTasks, showVersions, showChordTrack }}
+                    setShow={{ setShowOutline, setShowLyrics, setShowBacklinks, setShowTasks, setShowVersions, setShowChordTrack }}
+                  />
                 )}
 
                 {doc.kind === 'mind-map' && board && (

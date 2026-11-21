@@ -126,7 +126,70 @@ export interface DocumentOpResult {
   undo: DocumentOp | null
 }
 
-export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): DocumentOpResult | { refused: string } {
+type OpOf<T extends DocumentOp['type']> = Extract<DocumentOp, { type: T }>
+type OpOutcome = DocumentOpResult | { refused: string }
+type CreateOp = OpOf<'documents.create' | 'documents.createMindMap' | 'documents.createMath' | 'documents.createPdf'>
+type EditOp = OpOf<'documents.setText' | 'documents.setMath'>
+type LifecycleOp = OpOf<'documents.rename' | 'documents.delete' | 'documents.replace'>
+type MindMapOp = OpOf<
+  | 'documents.mindMap.addCard'
+  | 'documents.mindMap.moveCard'
+  | 'documents.mindMap.removeCard'
+  | 'documents.mindMap.addLink'
+  | 'documents.mindMap.removeLink'
+>
+type LinkOp = OpOf<
+  | 'documents.saveVersion'
+  | 'documents.restoreVersion'
+  | 'documents.syncWikiLinks'
+  | 'documents.toggleTask'
+  | 'documents.insertTask'
+>
+type ChordOp = OpOf<'documents.syncChordLinks' | 'documents.insertSectionLink' | 'documents.insertChordLink'>
+type PdfEditOp = OpOf<'documents.setPdf' | 'documents.pdfAddAnnotation' | 'documents.pdfSetFormValue' | 'documents.pdfAddSignature'>
+
+/** Dispatcher only: each group handler below owns its own switch (keeps complexity per function low). */
+export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): OpOutcome {
+  switch (op.type) {
+    case 'documents.create':
+    case 'documents.createMindMap':
+    case 'documents.createMath':
+    case 'documents.createPdf':
+      return applyCreateOp(block, op)
+    case 'documents.setText':
+    case 'documents.setMath':
+      return applyEditOp(block, op)
+    case 'documents.setPdf':
+    case 'documents.pdfAddAnnotation':
+    case 'documents.pdfSetFormValue':
+    case 'documents.pdfAddSignature':
+      return applyPdfEditOp(block, op)
+    case 'documents.rename':
+    case 'documents.delete':
+    case 'documents.replace':
+      return applyLifecycleOp(block, op)
+    case 'documents.mindMap.addCard':
+    case 'documents.mindMap.moveCard':
+    case 'documents.mindMap.removeCard':
+    case 'documents.mindMap.addLink':
+    case 'documents.mindMap.removeLink':
+      return applyMindMapOp(block, op)
+    case 'documents.saveVersion':
+    case 'documents.restoreVersion':
+    case 'documents.syncWikiLinks':
+    case 'documents.toggleTask':
+    case 'documents.insertTask':
+      return applyLinkOp(block, op)
+    case 'documents.syncChordLinks':
+    case 'documents.insertSectionLink':
+    case 'documents.insertChordLink':
+      return applyChordOp(block, op)
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyCreateOp(block: ProjectDocumentsBlock, op: CreateOp): OpOutcome {
   switch (op.type) {
     case 'documents.create': {
       if (block.set.documents.some((d) => d.id === op.id)) return { refused: 'duplicate-id' }
@@ -203,6 +266,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
       }
       return { block: next, undoLabel: `New PDF “${rec.name}”`, undo: { type: 'documents.delete', id: op.id } }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyEditOp(block: ProjectDocumentsBlock, op: EditOp): OpOutcome {
+  switch (op.type) {
     case 'documents.setText': {
       const prev = block.bodies[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -237,6 +307,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setMath', id: op.id, latex: prev.latex, displayMode: prev.displayMode }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyPdfEditOp(block: ProjectDocumentsBlock, op: PdfEditOp): OpOutcome {
+  switch (op.type) {
     case 'documents.setPdf': {
       const prev = (block.pdfBodies ?? {})[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -297,6 +374,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setPdf', id: op.id, pdf: prev }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyLifecycleOp(block: ProjectDocumentsBlock, op: LifecycleOp): OpOutcome {
+  switch (op.type) {
     case 'documents.rename': {
       const doc = block.set.documents.find((d) => d.id === op.id)
       if (!doc) return { refused: 'missing-document' }
@@ -411,6 +495,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome {
+  switch (op.type) {
     case 'documents.mindMap.addCard': {
       const board = (block.boards ?? {})[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -487,6 +578,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.mindMap.addLink', id: op.id, link: prev }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyLinkOp(block: ProjectDocumentsBlock, op: LinkOp): OpOutcome {
+  switch (op.type) {
     case 'documents.saveVersion': {
       const prev = block.bodies[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -555,6 +653,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyChordOp(block: ProjectDocumentsBlock, op: ChordOp): OpOutcome {
+  switch (op.type) {
     case 'documents.syncChordLinks': {
       const doc = block.set.documents.find((d) => d.id === op.id)
       if (!doc) return { refused: 'missing-document' }

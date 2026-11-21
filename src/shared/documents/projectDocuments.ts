@@ -185,6 +185,26 @@ function cleanVersionHistory(raw: unknown): Record<string, DocumentVersionSnapsh
 
 const TEXTUAL_KINDS: readonly DocumentKind[] = ['text-document', 'script-document']
 
+/** Documents whose body/board/math/pdf payload is absent from the block. */
+function missingBodyIssues(block: ProjectDocumentsBlock): Issue[] {
+  const out: Issue[] = []
+  for (const d of block.set.documents) {
+    if (TEXTUAL_KINDS.includes(d.kind) && !block.bodies[d.id]) {
+      out.push({ code: 'missing-body', detail: d.id })
+    }
+    if (d.kind === 'mind-map' && !(block.boards ?? {})[d.id]) {
+      out.push({ code: 'missing-board', detail: d.id })
+    }
+    if (d.kind === 'math-document' && !(block.mathBodies ?? {})[d.id]) {
+      out.push({ code: 'missing-math', detail: d.id })
+    }
+    if (d.kind === 'pdf-document' && !(block.pdfBodies ?? {})[d.id]) {
+      out.push({ code: 'missing-pdf', detail: d.id })
+    }
+  }
+  return out
+}
+
 export function validateProjectDocuments(block: ProjectDocumentsBlock): Issue[] {
   const issues = validateDocumentSet(block.set)
   const ids = new Set(block.set.documents.map((d) => d.id))
@@ -224,20 +244,7 @@ export function validateProjectDocuments(block: ProjectDocumentsBlock): Issue[] 
       if (doc && doc.kind !== 'pdf-document') issues.push({ code: 'pdf-kind-mismatch', detail: id })
     }
   }
-  for (const d of block.set.documents) {
-    if (TEXTUAL_KINDS.includes(d.kind) && !block.bodies[d.id]) {
-      issues.push({ code: 'missing-body', detail: d.id })
-    }
-    if (d.kind === 'mind-map' && !(block.boards ?? {})[d.id]) {
-      issues.push({ code: 'missing-board', detail: d.id })
-    }
-    if (d.kind === 'math-document' && !(block.mathBodies ?? {})[d.id]) {
-      issues.push({ code: 'missing-math', detail: d.id })
-    }
-    if (d.kind === 'pdf-document' && !(block.pdfBodies ?? {})[d.id]) {
-      issues.push({ code: 'missing-pdf', detail: d.id })
-    }
-  }
+  issues.push(...missingBodyIssues(block))
   for (const draft of block.recoveryDrafts ?? []) {
     if (!ids.has(draft.documentId)) issues.push({ code: 'orphan-draft', detail: draft.documentId })
   }
