@@ -101,3 +101,4 @@
 2026-11-21 | QA-1.6.22 | Agent: Claude | (this commit) | done | 0 critical/high; typecheck clean, npm test 6499 pass 6488/fail 0/skip 11, build ok, health:check OK, qa:ui pr 731 checks 0 fail
 2026-11-21 | PREP-1.6.22 | Agent: Claude | (this commit) | done | version 1.6.22, whats-new Shared layers section, typecheck clean, help tests 11/11
 2026-11-21 | CAP-record-core | Agent: claude | (this commit) | partial | CaptureController (session+writer glue, pause-on-lock/revoke) + 5 null-device tests, 11/11 pass, typecheck clean; real source, indicator UI, help, final full test/build remain
+2026-11-21 | CAP-record-core | Agent: claude | (this commit) | partial | engine-only help page added, 11/11 tests + typecheck pass; follow-up queue/1000a11b-CAP-record-ui.md written (real source, IPC, indicator UI, full test/build)

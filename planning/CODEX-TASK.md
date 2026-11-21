@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-21 by claude, checkpoint 2 second slice)
-Last commit: 4956ebb58 CAP-record-core: log partial result (Claude) (controller commit follows this one)
-Done: checkpoint 1; checkpoint 2 slices: src/shared/capture.ts, src/main/captureStore.ts, src/main/captureController.ts (session+writer glue), test/capture-record-core.test.ts (6) + test/capture-record-controller.test.ts (5), all pass
-Next action: Wire a real source (Chromium display-media grant brokered in main) feeding CaptureController.push, IPC + Library/jobs destination, indicator UI + Stop, docs/help/capture, then final full test + build.
+﻿## STATE (updated 2026-11-21 by claude, help page + partial close)
+Last commit: e8ccc1e56 CAP-record-core: CaptureController session+writer glue, null-device tests (Claude) (help/report commit follows)
+Done: checkpoint 1; checkpoint 2 engine slices (shared/capture.ts, captureStore.ts, captureController.ts, 11 tests pass); docs/help/capture/recording-core.md (engine-only, says not in app yet)
+Next action: Follow-up CAP-record-ui: real source (Chromium display-media brokered in main) feeding CaptureController.push, IPC + Library destination, indicator + Stop UI behind a flag, harness shots, then full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Overlap-ok: yes
 Id: CAP-record-core
 Release: 1.6.23
