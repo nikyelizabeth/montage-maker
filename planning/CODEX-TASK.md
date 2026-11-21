@@ -1,34 +1,28 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (FIX-QA-1.6.23-health)
-Done: 1, 2, 3 (health:check OK)
-Next action: none; task complete.
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Overlap-ok: yes
-Id: FIX-QA-1.6.23-health
+Id: PREP-1.6.23
 Release: 1.6.23
 Lane: A
 Model: sonnet
 Agents: claude
 Size: small
-Depends: QA-1.6.23
-Owns: src/shared/documents/ops.ts; src/renderer/src/components/documents/DocumentsWorkspace.tsx; docs/HEALTH.md; scripts/health baseline files; planning/reports/FIX-QA-1.6.23-health.md
-Must-not-touch: stable checkout/data; encryption/recording tests
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test for documents tests; npm run health:check
+Depends: QA-1.6.23, FIX-REVIEW-1.6.23-capture-guard, FIX-QA-1.6.23-health
+Owns: docs/whats-new / release notes for 1.6.23, planning/reports/PREP-1.6.23.md, version bump files only as release-auto expects
+Must-not-touch: stable checkout/data; publishing by hand; runner/release-auto internals except documented prep inputs; **NO live install/uninstall** (manager hold) â€” static installer checks only; never run npm install that drops node_modules/electron/dist
+Tests: npm run typecheck; npm test; npm run build (prep evidence); static installer/package inspections only (no live install/uninstall)
+Patent: none
 
 # Goal
-`npm run health:check` fails on develop with 2 NEW serious regressions (from the DOC-chord / DOC-graph work, not capture):
-- src/shared/documents/ops.ts::applyDocumentOp#1 = 139 (threshold 40)
-- src/renderer/src/components/documents/DocumentsWorkspace.tsx::DocumentsWorkspace#1 = 40 (threshold 40)
+Prep 1.6.23 for release-auto: whatâ€™s new / release notes covering Capture engine core (contract, record core, separate audio, markers/save-last, profiles, scheduled recording, game capture OS-API, quick trim + parity notes + 4K60 budget); confirm QA Result done and no critical/high. Static installer checks only.
+
+# Acceptance
+- Release notes truthful (no mock features); deferred Capture-depth / Documents / Live streaming stated as not in this cut if UI could imply them.
+- Confirm no libobs/GPL; no anti-cheat bypass; Mac/Linux labelled honestly.
+- PREP report green before R-release.
+- No live install/uninstall performed by the agent.
 
 # Checkpoints
-1. Split applyDocumentOp into per-op handlers (dispatch table) with no behaviour change. Done when documents op tests are unchanged and green and the function is under 40.
-2. Extract one hook/subcomponent from DocumentsWorkspace so it is below 40. Done when its tests are green.
-3. `npm run health:check` passes. Done when it prints no FAIL line. Do not run --update to hide it.
-
-# Manager decisions
-- Refactor only, no behaviour change; do not weaken the health gate or update the baseline.
+1. Collect release notes from feature reports.
+2. Confirm QA gate + health; static package checks only.
+3. Report ready for R-release-1.6.23.
