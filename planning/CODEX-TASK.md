@@ -1,33 +1,27 @@
-﻿## STATE (updated 2026-11-20 by claude)
-Last commit: (this commit) FIX-REVIEW-1.6.20-ml
-Done: 1 (effects cleaner + test), 2 (remove clears part files, test), 3 (report, log)
-Next action: none; QA-1.6.20 is next in the queue.
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: FIX-REVIEW-1.6.20-ml
+Id: QA-1.6.20
 Release: 1.6.20
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
-Depends: REVIEW-1.6.20
-Owns: src/shared/colour/lookPreset.ts; src/shared/colour/lookPaste.ts; src/main/models/manager.ts; test/colourLook.test.ts; test/models.test.ts; planning/reports/FIX-REVIEW-1.6.20-ml.md
-Must-not-touch: stable checkout/data; runner/release scripts; export defaults
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/colourLook.test.ts test/models.test.ts
-Patent: none
+Size: large
+Depends: REVIEW-1.6.20, FIX-REVIEW-1.6.20-ml
+Owns: planning/reports/QA-1.6.20.md, docs/FLAKY.md (flake rows only)
+Must-not-touch: stable checkout/data; weakening security/parity tests; runner/release scripts
+Tests: npm run typecheck; npm test; npm run build; npm run build:native + test:native if touched; npm run health:check; npm run qa:ui -- --matrix=pr (blocking); journeys relevant to colour + scene; hardware via hw.ps1 when needed
+Patent: none beyond feature tasks
 
 # Goal
-Close REVIEW-1.6.20 findings 1 and 3 (planning/reports/REVIEW-1.6.20.md).
+Release QA for 1.6.20 remainder bridge: colour C1â€“C4, NF3, AE manifest/download. Result: done only with no critical/high open. Hardware lacking = â€œuntestedâ€, not a blocker unless it hides critical/high risk.
+
+# Acceptance
+- Quote real command output/counts; record flakes in FLAKY.md.
+- qa:ui pr matrix blocking failures = high.
+- Report lists journey status first.
 
 # Checkpoints
-1. Finding 1: `cleanLookPreset` and `applyLookPresetToClip` pass `effects` through the existing filter-stack cleaner (find it with Grep for the cleaner used by clip `effects` on project load; reuse it, add no new schema). Done when a test shows an unknown key, a non-array or an oversized effects blob is dropped or clamped, and a valid stack round-trips unchanged.
-2. Finding 3: model reset/remove clears `.part`, `.prev` and `.verified` files (call `cleanPartFiles`, or show that remove deletes the whole model folder). Done when a models test leaves a `.part` and a `.verified` file, removes the model, and finds neither.
-3. Report, STATE, CODEX-LOG line. Commit subject ends `(Claude)`.
-
-# Manager decisions
-- Not a security-policy change: the fix is input cleaning only. A preset that fails the cleaner is dropped (fail safe), never repaired silently.
-- The Real-ESRGAN weights licence item stays in the legal packet; no code action here.
+1. Run typecheck, full test, build, health.
+2. qa:ui pr + relevant harness/journeys.
+3. Report Result done|partial with follow-ups numbered before prep if needed.
