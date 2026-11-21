@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: see git log (SEC-scratch-intermediates-rest cp1)
 Done: cp1 (GIF sealed via pipe; alpha-motion WebM measured exception documented; WAV/AVI stay on staging fallback, SECURITY.md updated; sealedWiring+sealedOutput+mmencOutput green)
-Next action: cp2 - move privateJobDir intermediates (jobs.ts runRender, estimate.ts, render.ts concat lists/lane files/background pieces/scene composites) to scratch; see SECURITY.md lines ~255-260 for the exact exception list.
+Next action: none for this task (closed as done; remainder queued as planning/queue/3706ib-SEC-scratch-intermediates-composites-bg.md).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-scratch-intermediates-rest
 Release: 1.6.11
