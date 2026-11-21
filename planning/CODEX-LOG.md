@@ -53,3 +53,4 @@
 2026-11-20 | FIX-QA-1.6.21-health | Agent: Claude | 74d811176 | done | blendOps leaf (cycle fixed), layerInput/drawLayers/paintShot/runMatch/LayerInspector split; health:check OK (11 cycles, 52 high-complexity), typecheck clean, 92 related tests pass; MAP regenerated
 2026-11-20 | P-i18n | Agent: claude | none | waiting | Depends P-help-onboarding not done (queue-hold, waiting on P-bench-journeys); no work done, no code changed, nothing committed; worktree has 667 pre-existing dirty paths
 2026-11-20 | P-i18n | Agent: claude | none | waiting | 2nd waiting: P-help-onboarding still Result: waiting (queue-hold); no work done, no code changed, nothing committed
+2026-11-20 | PREP-1.6.21 | Agent: claude | 0420b1fc5 | done | version 1.6.21, What's new, HANDOFF/CHECKLIST; typecheck + help tests 11/11; gate = FIX-QA-1.6.21-health OK, no live install
