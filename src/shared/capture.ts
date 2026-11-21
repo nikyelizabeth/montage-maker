@@ -6,7 +6,7 @@
  * the state, so a session that is recording always shows one, and Stop is accepted in every live state.
  */
 
-export type CaptureSourceKind = 'monitor' | 'window' | 'region' | 'null'
+export type CaptureSourceKind = 'monitor' | 'window' | 'region' | 'game' | 'null'
 
 export type CaptureGrant = 'granted' | 'revoked' | 'disconnected'
 
