@@ -1,0 +1,26 @@
+# FIX-LAY-pip-review-b report
+
+Agent: claude-opus
+Result: waiting
+
+## Journey status
+No change. The LAY-pip journey stage is not on develop yet.
+
+## What and why
+The task says to check first and stop with `Result: waiting` if `src/renderer/src/components/PipTemplatesFields.tsx` is still missing on develop.
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (this worktree): **No files found**.
+- `git log -1 lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: `b5aea48472745a391cb1672160b3fdf00489099e` (Fri Nov 20 22:03:39 2026 -0800). The file exists only on lane-b and has not been integrated into develop.
+
+Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
+
+## Commits
+Only the STATE/report/log commit for this session. No code changed.
+
+## Tests
+None run. No code changed.
+
+## Entry tree
+`git status` was dirty on entry (docs/FLAKY.md, docs/HEALTH.md, docs/journeys/results/1.6.16.*, planning/app/checks/*.mjs, many planning/app/shots/*.png, planning/CODEX-TASK.md, a deleted planning/ALERT-A-stray-renderer-music-folder.md, and more). I did not commit those paths. The only one I committed is planning/CODEX-TASK.md (STATE block).
+
+## Follow-ups
+None new. This task stays `Status: ready` and should run once LAY-pip is on develop. `0900b21b-UIREVIEW-LAY-pip` still follows it.
