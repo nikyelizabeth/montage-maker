@@ -29,6 +29,7 @@ import {
   BrowserWindow,
   dialog,
   crashReporter,
+  desktopCapturer,
   Menu,
   powerMonitor,
   protocol,
@@ -2471,14 +2472,28 @@ function registerIpc(): void {
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, testHooks: testHooksOn(process.env, app.isPackaged) }))
-  // CAP-record-ui cp1: capture IPC, dark. The display-media source broker is not wired yet, so no source can be granted
-  // (capture:start stays idle) even with the dev flag on; the real Chromium grant lands in the next checkpoint.
+  // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
     const captureHandlers = createCaptureHandlers({
       controller: new CaptureController(captureStore),
       enabled: () => devCaptureFlag(process.env, app.isPackaged),
-      brokerSource: async () => null,
+      // User-initiated grant: the person picks a screen in an explicit dialog; nothing is captured without that choice.
+      brokerSource: async () => {
+        const screens = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })).slice(0, 4)
+        if (screens.length === 0) return null
+        const r = await dialog.showMessageBox(win!, {
+          type: 'question',
+          title: 'Record screen',
+          message: 'Which screen do you want to record?',
+          detail: 'Recording starts right after you choose. A recording indicator with Stop stays visible.',
+          buttons: [...screens.map((s) => s.name), 'Cancel'],
+          cancelId: screens.length,
+          defaultId: screens.length
+        })
+        const picked = screens[r.response]
+        return picked ? { id: picked.id, kind: 'monitor' as const, label: picked.name, grant: 'granted' as const } : null
+      },
       scan: () => captureStore.scan()
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (this commit) CAP-record-ui cp1: capture IPC module + flag, null-device IPC test
-Done: cp1 (IPC + dev flag + test; broker stub returns null)
-Next action: cp1b wire a real Chromium display-media grant (setDisplayMediaRequestHandler, user-initiated) into brokerSource in src/main/index.ts, then cp2 Library destination + recovery prompt.
+Last commit: (this commit) CAP-record-ui cp1b: real user-chosen screen broker in index.ts (desktopCapturer + explicit dialog); typecheck, lint:boundaries, capture-record-ipc (5/5) pass
+Done: cp1 (IPC + dev flag + test), cp1b (broker wired, dark behind dev flag; lint fix earlier)
+Next action: cp2 Library destination for the finished journal + recovery prompt (kill/lock fixture test), then cp3 indicator/Stop UI, help page, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -29,3 +29,8 @@ Expose the finished capture core (src/shared/capture.ts, src/main/captureStore.t
 
 # Manager decisions
 - Path B + Chromium fallback OK without implying I06. No silent capture; protected captures encrypted at rest.
+
+
+## Runner automatic check FAILED (2026-11-21T05:19:28)
+After commit(s) e223e71..510247a: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261121-051926.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
