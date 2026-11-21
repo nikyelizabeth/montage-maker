@@ -67,16 +67,14 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     const a = alpha8(o ?? 1)
     return !hdr || a >= 255 ? ffOpacity(o) : `,format=yuva420p10le,lut=a=${Math.round((a * 1023) / 255)}`
   }
-  /** Panel opacity, with optional luma key + vector masks (LAY-masks) multiplying alpha first. */
-  const panelAlpha = (
-    lane: {
-      panel: number
-      opacity?: number
-      key?: import('../shared/montage/keyOps').KeySpec
-      masks?: import('../shared/montage/maskOps').VectorMask[]
-    },
-    r: PxRect
-  ): string => {
+  type KeyMaskLane = {
+    panel: number
+    opacity?: number
+    key?: import('../shared/montage/keyOps').KeySpec
+    masks?: import('../shared/montage/maskOps').VectorMask[]
+  }
+  /** Luma key + vector mask filter suffix (leading comma, may hold `;` sub-chains) or ''. */
+  const keyMaskFx = (lane: KeyMaskLane, r: PxRect): string => {
     const key = keyActive(lane.key) ? ffLumaKeySuffix(lane.key) : ''
     let mask = masksActive(lane.masks) && masksGeQCapable(lane.masks) ? ffMasksSuffix(lane.masks) : ''
     if (masksNeedDrawn(lane.masks)) {
@@ -85,7 +83,11 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
       if (!file) throw new Error(`Panel ${lane.panel} has a polygon/Bezier mask but no drawn mask file`)
       mask = `,${ffDrawnMaskSteps(file, r.w, r.h, String(lane.panel))}`
     }
-    const fx = `${key}${mask}`
+    return `${key}${mask}`
+  }
+  /** Panel opacity, with optional luma key + vector masks (LAY-masks) multiplying alpha first. */
+  const panelAlpha = (lane: KeyMaskLane, r: PxRect): string => {
+    const fx = keyMaskFx(lane, r)
     if (!fx) return opacity(lane.opacity)
     const a = alpha8(lane.opacity ?? 1)
     if (hdr) {
@@ -162,11 +164,16 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     } else parts.push(`${head},null[f${n}]`)
     if (isRounded(e, r.w, r.h)) {
       // Rounded path: corner mask carries panel opacity; luma key applied before alphamerge when set.
-      const keyed = ffLumaKeySuffix(lane.key)
-      if (keyed) {
-        parts.push(`[f${n}]${keyed.slice(1)}[fk${n}]`)
-        parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
-        parts.push(`[fk${n}][m${n}]alphamerge[p${n}]`)
+      const fx = keyMaskFx(lane, r)
+      if (fx) {
+        // Key + vector masks set the picture's alpha; that alpha is multiplied into the corner mask (which carries
+        // opacity) so alphamerge keeps both the rounded corners and the mask.
+        const gray = hdr ? 'gray10le' : 'gray'
+        parts.push(`[f${n}]${fx.slice(1)},format=${hdr ? 'yuva420p10le' : 'yuva420p'},split[fka${n}][fkb${n}]`)
+        parts.push(`[fkb${n}]alphaextract,format=${gray}[fkc${n}]`)
+        parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[mc${n}]`)
+        parts.push(`[mc${n}][fkc${n}]blend=all_mode=multiply:shortest=1[m${n}]`)
+        parts.push(`[fka${n}][m${n}]alphamerge[p${n}]`)
       } else {
         parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
         parts.push(`[f${n}][m${n}]alphamerge[p${n}]`)

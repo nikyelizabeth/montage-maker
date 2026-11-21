@@ -1,4 +1,5 @@
-﻿2026-11-21 | FIX-REVIEW-1.6.22-ml-export | Agent: Claude | (this commit) | partial | polygon/Bezier masks exported (drawn grey PNG + alphamerge) on clip, overlay, adjustment, panel; masks/lumaKey/blend/layers 46/0 fail; keyframed + rounded-panel masks follow in 0900z1c
+﻿2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed | Agent: Claude | (this commit) | partial | rounded/bordered panels keep rect+polygon masks (corner-mask multiply), masks.test 20/0 fail; keyframed export follows in 0900z1d
+2026-11-21 | FIX-REVIEW-1.6.22-ml-export | Agent: Claude | (this commit) | partial | polygon/Bezier masks exported (drawn grey PNG + alphamerge) on clip, overlay, adjustment, panel; masks/lumaKey/blend/layers 46/0 fail; keyframed + rounded-panel masks follow in 0900z1c
 2026-11-20 | 4944b-CA-board-storage | Agent: Claude | (this commit) | done | profile-local sealed board store, atomic versioned saves + .prev, sealed thumbnails/index; boardStorage 5/5, npm test 6487/0 fail, build ok
 2026-11-20 | PREP-1.6.19 | Agent: Claude | (this commit) | done | version 1.6.19, HANDOFF/CHECKLIST, licence checks (heic-decode external, no Lensfun, RAW deferred); typecheck clean, npm test 6421/6411 pass/0 fail, build ok
 2026-11-21 | FIX-QA-1.6.19e | Agent: Claude | cf46f312e | done | CLAP editor-shown check waits 15 s + diag line on failure; 3 full test:native runs 128 tests, 0 fail, no stall

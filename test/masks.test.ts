@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import ffmpegStatic from 'ffmpeg-static'
 import sharp from 'sharp'
 import { drawnMaskSteps, ensureMaskPng } from '../src/main/maskPng'
+import { cornerMask } from '../src/main/panelEdgesGraph'
 import { sceneGraph } from '../src/main/sceneGraph'
 import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
 import { scenePlans } from './sceneFixture'
@@ -228,6 +229,23 @@ test('filter plan: a polygon mask on a panel yields an alphamerge step (not drop
   assert.ok(renamed.graph.includes(`[Amk${lane.panel}a]`), 'pads are renamed per scene')
 })
 
+test('filter plan: a rounded-edge panel keeps its rect and polygon masks (multiplied into the corner mask)', () => {
+  for (const masks of [[defaultRectMask()], [defaultPolygonMask('p')]]) {
+    const { plans, files } = scenePlans({}, ['2x1'], 2)
+    const sc = plans[0]!
+    const lane = sc.timeline.lanes[0]!
+    lane.edges = { radius: 24 } as typeof lane.edges
+    lane.masks = masks
+    sc.maskFiles = new Map([[lane.panel, 'C:/work/mask_a.png']])
+    const g = sceneGraph(sc, files[0]!, { ...DEFAULT_RENDER_SETTINGS, fps: 30, resolution: '1920x1080' })
+    const n = lane.panel
+    assert.ok(g.graph.includes(`[fkb${n}]alphaextract`), g.graph)
+    assert.ok(g.graph.includes(`[mc${n}][fkc${n}]blend=all_mode=multiply`), g.graph)
+    assert.ok(g.graph.includes(`[fka${n}][m${n}]alphamerge[p${n}]`), g.graph)
+    assert.ok(masks[0]!.shape === 'rect' ? g.graph.includes('geq=') : g.graph.includes('mask_a.png'))
+  }
+})
+
 test('filter plan: the clip / overlay / adjustment mask helper writes a gray PNG and yields alphamerge steps', async () => {
   // overlays.ts and render.ts build their clip, overlay-layer and adjustment-layer steps with this helper (they need the
   // Electron image worker, so node:test loads the helper they share instead).
@@ -266,6 +284,35 @@ test('FFmpeg: drawn polygon mask makes the outside transparent and the inside op
     const alphaAt = (x: number, y: number): number => data[(y * info.width + x) * info.channels + 3]!
     assert.equal(alphaAt(2, 2), 0, 'top-left corner is outside the triangle')
     assert.equal(alphaAt(32, 50), 255, 'inside the triangle stays opaque')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('FFmpeg: rounded corners and a drawn mask multiply (outside either is transparent, inside both opaque)', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-maskround-'))
+  try {
+    const tri: VectorMask = {
+      ...defaultPolygonMask('t'),
+      feather: 0,
+      points: [{ x: 0.5, y: 0.05 }, { x: 0.95, y: 0.95 }, { x: 0.05, y: 0.95 }]
+    }
+    const png = await ensureMaskPng(dir, [tri], 64, 64)
+    const out = path.join(dir, 'out.png')
+    const graph = [
+      `color=c=white:s=64x64:r=30:d=0.1,${ffDrawnMaskSteps(png, 64, 64, 'r').replace(/^format=yuva420p,split/, 'format=yuva420p,split')},format=yuva420p,split[fa][fb]`,
+      '[fb]alphaextract,format=gray[fc]',
+      `${cornerMask(64, 64, 20, 255, { fps: 30, hdr: false, gfx: '' } as never)}[mc]`,
+      '[mc][fc]blend=all_mode=multiply:shortest=1[m]',
+      '[fa][m]alphamerge,format=rgba'
+    ].join(';')
+    const r = spawnSync(FFMPEG_BIN, ['-y', '-filter_complex', graph, '-frames:v', '1', out], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr?.slice(-600))
+    const { data, info } = await sharp(out).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const alphaAt = (x: number, y: number): number => data[(y * info.width + x) * info.channels + 3]!
+    assert.equal(alphaAt(1, 1), 0, 'rounded corner is transparent')
+    assert.equal(alphaAt(4, 30), 0, 'outside the polygon (inside the rounded rect) is transparent')
+    assert.equal(alphaAt(32, 50), 255, 'inside both stays opaque')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
