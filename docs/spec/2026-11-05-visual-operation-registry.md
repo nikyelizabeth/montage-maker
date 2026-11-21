@@ -24,8 +24,8 @@ Code: `src/shared/vor/types.ts` (types), `src/shared/vor/registry.ts` (`OPERATIO
 ## 2. Backend capability levels
 `native`, `optimised`, `offline-only`, `fallback`, `unsupported` (`BackendLevel`). Backends: `preview-canvas`, `preview-webgl`, `ffmpeg`, `cpu`. Every operation today is `native` on FFmpeg, which runs on any machine (no GPU needed); `cpu` has no separate backend yet, so `backendFor(op, 'cpu')` is `unsupported` and FFmpeg is the declared CPU path. A GPU is never required for a core feature.
 
-## 3. Registered operations (27)
-- 9 looks: `look.colorBoost|contrastSharpen|sepia|invert|vignette|bwContrast|warm|cool|chromatic`. Preview: `cssFilter` (compositor) or `filterGL` (shader-only filters); export: `ffFilter`. Out-of-core: per-pixel, except `contrastSharpen` (neighbourhood, halo 2 px) and `chromatic` (neighbourhood, halo scales with strength); `vignette` needs frame coordinates.
+## 3. Registered operations (29)
+- 11 looks: `look.colorBoost|contrastSharpen|sepia|invert|vignette|bwContrast|warm|cool|chromatic|grain|softGlow`. Preview: `cssFilter` (compositor) or `filterGL` (shader-only filters); export: `ffFilter`. Out-of-core: per-pixel, except `contrastSharpen` (neighbourhood, halo 2 px), `chromatic` (neighbourhood, halo scales with strength), `softGlow` (neighbourhood, halo 3 px); `vignette` and `grain` need frame coordinates.
 - 5 blend modes: `blend.normal|screen|multiply|add|overlay`. Preview `COMPOSITE` (blendOps.ts), export `FF_BLEND` (bgSegments.ts).
 - `composite.opacity`, `transform.affine` (preview `paint`, export `visualChain`), `geometry.crop` (shared `panelCrop`), `text.render` (preview `drawTextBlock`, export `renderTextImages`; whole-frame-only).
 - 9 transitions: `transition.dissolve|fade|spiral|pulseZoom|radialWipe|breathe|tunnel|lumaWipe|lumaWipeInverse`. Preview `transitionGL`, export `joinGraph` or `shapedGraph`. Params follow `txSettings`.

@@ -22,10 +22,11 @@ import type { InspectorPrefs } from './inspector'
 import type { KeymapState } from './keymap'
 import { J2K_EXTS } from './jpeg2000'
 import type { GameAudioProject, GameMetadata } from './gameMetadata'
+import type { PanelMotionDefaults } from './montage/panelMotion'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
-export type FilterName = 'none' | 'contrastSharpen' | 'colorBoost' | 'sepia' | 'invert' | 'vignette' | 'bwContrast' | 'warm' | 'cool' | 'chromatic'
+export type FilterName = 'none' | 'contrastSharpen' | 'colorBoost' | 'sepia' | 'invert' | 'vignette' | 'bwContrast' | 'warm' | 'cool' | 'chromatic' | 'grain' | 'softGlow'
 export type FilterMode = FilterName | 'alternate'
 
 /**
@@ -777,6 +778,11 @@ export interface Project {
    * see `gameMetadata.ts`. Older builds ignore it; this build stamps `requires: game-metadata` when present.
    */
   gameAudio?: GameAudioProject
+  /**
+   * Project default for panel entrance/exit recipes (M2; see `montage/panelMotion.ts`). Per-scene
+   * `arrangement.scenes[].panelMotion` overrides this. Older builds ignore it.
+   */
+  panelMotion?: PanelMotionDefaults
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */
@@ -987,5 +993,7 @@ export const FILTER_LABELS: Record<FilterName, string> = {
   bwContrast: 'B&W high contrast',
   warm: 'Warm grade',
   cool: 'Cool grade',
-  chromatic: 'Chromatic aberration'
+  chromatic: 'Chromatic aberration',
+  grain: 'Grain',
+  softGlow: 'Soft glow'
 }

@@ -22,7 +22,7 @@ test('every filter, blend mode and transition in the product is registered', () 
   for (const b of Object.keys(COMPOSITE)) assert.ok(operation(`blend.${b}`), `blend.${b}`)
   for (const t of Object.keys(TRANSITION_LABELS).filter((k) => k !== 'cut')) assert.ok(operation(`transition.${t}`), `transition.${t}`)
   for (const id of ['composite.opacity', 'transform.affine', 'geometry.crop', 'text.render']) assert.ok(operation(id), id)
-  assert.equal(OPERATIONS.length, 9 + 5 + 9 + 4)
+  assert.equal(OPERATIONS.length, 11 + 5 + 9 + 4)
 })
 
 test('transition params match the settings each kind uses', () => {

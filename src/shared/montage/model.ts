@@ -5,6 +5,7 @@ import type { DynamicLook } from './filters'
 import type { KeyframeMap } from './keyframes'
 import type { Marker } from './markers'
 import type { LyricEvent } from './lyrics'
+import type { PanelMotionDefaults } from './panelMotion'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -270,6 +271,11 @@ export interface Scene {
   frameLook?: FilterStep[]
   /** Effect settings of this scene (overrides of the project's). */
   effects?: EffectScopes
+  /**
+   * Panel entrance/exit defaults for this scene (M2; see `panelMotion.ts`). Unset inherits the
+   * project default. Older builds ignore it; recipes write `ScenePanel.kf` when applied.
+   */
+  panelMotion?: PanelMotionDefaults
   /**
    * A scene the user inserted (intro, outro, break; read it through `isInserted`). The persisted
    * marker keeps its old name so 1.2 keeps such scenes in place and shows their colour.

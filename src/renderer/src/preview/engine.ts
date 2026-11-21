@@ -56,6 +56,7 @@ import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoder
 import { gradeBypass, gradeSplitView } from './gradePreview'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
+import { combinePanelMotion } from '../../../shared/montage/panelMotion'
 import { combineLaneMod, modFilter, PictureModulation } from './visualModPreview'
 import type { VisualModState } from '../../../shared/music/visualModTrack'
 
@@ -1339,8 +1340,24 @@ export class PreviewEngine {
       }
       const start = paints.length
       this.panelPaints(scene, sceneIndex, panel, i, rects[i] ?? rects[0], localFrame, frac, playing, mode, paints, videos, () => (exact = false))
+      // Panel motion (M2): ScenePanel.kf at scene-local time, composed outer like lane modulation (same rule as export visualChain on the cell).
+      const pvk = visualKeyframes(panel.kf)
+      const pst = pvk ? visualAt(pvk, localFrame / this.project!.render.fps) : undefined
+      if (pst) {
+        for (let k = start; k < paints.length; k++) {
+          const cur = paints[k]
+          const combined = combinePanelMotion(cur.kf, pst)
+          paints[k] = { ...cur, ...(combined ? { kf: combined } : {}) }
+        }
+      }
       // A see-through panel: its paints are drawn on their own and laid over what is behind them.
       if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+      // Empty cell + keyed opacity: no paintKeyed path, so fold into the panel opacity field (with static opacity).
+      else if (pst && pst.opacity < 1) {
+        for (let k = start; k < paints.length; k++) {
+          if (!paints[k].frame) paints[k] = { ...paints[k], opacity: opacityOf(panel) * pst.opacity }
+        }
+      }
       // Border, rounded corners, shadow (G3): one shared object per panel so the compositor groups its paints.
       const edges = laneEdges(panel).edges
       if (edges) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], edges }

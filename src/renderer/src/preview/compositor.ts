@@ -34,7 +34,9 @@ const CSS_FILTERS: Record<FilterName, (s: number) => string> = {
   bwContrast: (s) => `grayscale(${s}) contrast(${1 + 0.6 * s})`,
   warm: (s) => `sepia(${0.2 * s}) saturate(${1 + 0.15 * s})`,
   cool: (s) => `hue-rotate(${-12 * s}deg) saturate(${1 + 0.05 * s})`,
-  chromatic: () => ''
+  chromatic: () => '',
+  grain: () => '',
+  softGlow: () => ''
 }
 
 export { COMPOSITE }
