@@ -26,6 +26,12 @@ Quick, Standard and Pro all see the same templates when Live is on; nothing is h
 
 Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key). Only live-safe steps are offered. Preview and program use the same compositor path so filters match on both. If a LUT is not loaded, or the picture backend is missing, that step is skipped and the picture is left unchanged — nothing is faked.
 
+## Background blur / removal and auto-framing (not available yet)
+
+The processing for webcam background blur or removal, and for auto-framing that keeps you centred, is built and tested, but there are no on-screen controls and no model yet, so neither can be turned on. Both are off by default and will only start when you turn them on.
+
+When they arrive they will run only on your computer, with no frame ever sent anywhere. If the local model is missing, fails or is too slow, the effect switches itself off with a short notice and your picture and recording carry on unchanged. Turning auto-framing off returns your own crop exactly.
+
 ## Current limits
 
 - The microphone drives the level meter. It is not yet mixed into the recorded file, and system audio is not offered yet.

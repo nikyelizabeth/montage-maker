@@ -1,32 +1,50 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (this task's commit)
-Done: cp1 design + measurement + senior-engineer review; cp3 exception re-confirmed; cp2 blocked on FFmpeg patch/rebuild
-Next action: follow-up 3706ie (mmenc shared-key patch, then wiring)
+Last commit: (this commit) LIVE-blur-frame adapters
+Done: cp1 audit, cp2 pure adapters + tests (20/20), help section, MAP
+Next action: follow-up planning/queue/1200b-LIVE-blur-frame-model-and-ui.md (model pack, wiring, Inspector controls)
 Failing: none
-Files in progress (uncommitted): none after commit
+Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Model: sonnet
-Id: SEC-scratch-intermediates-composites-webp
-Release: 1.6.11
+Overlap-ok: yes
+Id: LIVE-blur-frame
+Release: 1.7.0
 Lane: A
+Model: sonnet
+Agents: claude
 Size: medium
-Depends: SEC-scratch-intermediates-composites-bg-impl
-Owns: src/main/render.ts, src/main/animatedWebp.ts, src/main/protectedPaths.ts, src/main/segmentContainer.ts, tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Owner-present: yes
+Depends: LIVE-scenes-sources, LIVE-filters
+Owns: Live local background blur/removal (LV-4) + webcam auto-framing (LV-10) adapters via AI foundation local models; controls UI hooks; tests/trajectory fixtures; docs/help/live/*; DEPENDENCIES.md model licences; narrow symbols from LIVE-contract
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; cloud inference; blocking the program on model timeout; RTMP/network send; hardware/driver settings; docs/automation/exposed-commands.json
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-blur*.test.ts test/live-framing*.test.ts (create or map at cp1); full npm test + build before final; hw.ps1 only when Owner-present
+Patent: Aâ€“E user-initiated only; local-only inference
 
-Goal: close the two exceptions recorded by SEC-scratch-intermediates-composites-bg-impl (report planning/reports/SEC-scratch-intermediates-composites-bg-impl.md): scene composites and animated WebP.
+# Goal
+Ship webcam background blur/removal (local segmentation via AI foundation; quality modes; edge refinement; never blocks the stream â€” falls back to off with a notice) and auto-framing (keeps subject centred with smooth motion and limits; explicit enable; subject-loss holds safe framing). Combined as one feature Id to stay within the â‰¤8 feature budget.
 
-Manager decisions (already made):
-- Scene composites are encoded in the export's own codec and stream-copied into the output (`-c:v copy`). The concat filter (`sealedConcatFilter`) re-encodes, so it is NOT an option (measured in test/bgSealed.test.ts: framemd5 differs). Do not change the user's codec or add a generation.
-- Candidate route: a sealed composite per scene (`scratchFfmpegWrite`, fragmented MP4/MOV) and a join that never needs the concat demuxer to open `mmenc:` entries: either (a) one `-i` per composite through the concat *demuxer* fed by a sealed-input protocol list (needs per-entry key pipes in `mmenc`, a change to the reader, so first write a short design note and ask `senior-engineer`), or (b) encode the scenes of a protected multi-scene export directly into one sealed output per run (one compose with all scenes), if the composite cache is not needed for protected runs. Pick the safest, measure, record why.
-- Whichever route: never a silent plain fallback; when a case cannot be sealed, the whole protected run keeps the documented restricted-folder fallback as one unit.
-- Animated WebP: seal only together with a sharp-from-buffer decode (`protectedBuffer`) and a `localArgs` scratch result (mmenc lease); otherwise keep the recorded exception.
+# Acceptance
+- Blur: synthetic fixtures verify modes; timeout/unavailable â†’ off + notice without dropping program frames; recorded frames match preview parameters.
+- Framing: moving-subject trajectory verifies bounds/smoothness; disable restores intentional crop; inference timeout skips optional work without dropping program.
+- Explicit enable only; local-only; no cloud upload of frames.
+- Help + harness shots; unfinished stays dark.
+- Null-device CI path; Owner-present for real webcam evidence only.
+- Model licences recorded; no GPL; no brand names of third-party products.
 
-Checkpoints
-1. Design note (route a or b) with measured cost. Done when: note in the report; `senior-engineer` consulted once.
-2. Implement composites sealed. Done when: frame-equality test against the copy-join (decoded frames of the output), marker scan shows no plain composite in work/cache, SECURITY.md exception replaced by the measurement.
-3. Animated WebP sealed or the exception re-confirmed. Done when: marker scan test or recorded exception.
-4. Full `npm test` and `npm run build` green before the last commit.
+# Checkpoints
+1. Audit AI foundation + LIVE-contract + drafts LIVE70-background-* / auto-framing; pin Owns/tests/models. Done when scope bounded or 1.7.0b split filed.
+2. Implement blur + framing adapters + controls. Done when fixtures quote real output; fallback paths tested.
+3. Help/shots + typecheck + targeted + final full test/build; Owner-present optional.
+
+# Manager decisions
+- Combined LV-4 + LV-10 in one Id (map lists both). If oversized, split framing to 1.7.0b preserving acceptance.
+- No dedicated UIREVIEW unless activation adds a full screen (Inspector controls reviewed with scenes/sources).
+
+# Manager decisions (2026-11-21 20:05 UTC)
+- Agents must NEVER create planning/OWNER-PRESENT or planning/QUIET. Real-device steps only if planning/OWNER-PRESENT already exists and is dated today; otherwise null-device path only and report real-device evidence as not done.
+- Never change hardware/driver settings, gain, INST, Focusrite Control. Test windows on desktops 2/3/4; never close the owner's apps.
+- No network sending, no RTMP/RTMPS, no OBS/libobs, no kernel driver, no AWS/hosting, no purchases, no GPL/AGPL (LGPL only dynamically linked). Browser sources load only URLs the user explicitly adds (no default remote URLs). Local AI models: no download or network call without explicit user opt-in.
+- Capture/Live: explicit user start, always-visible indicator + one-click Stop; dark behind dev flag; nothing added to docs/automation/exposed-commands.json.
+- No install/uninstall of any Montage Maker installer (installer HOLD).
