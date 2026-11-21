@@ -71,7 +71,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -249,6 +249,9 @@ import { bindSuspendWipe } from './suspendWipe'
 import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
+import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
+import { CaptureController } from './captureController'
+import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
 import {
   changeProjectPassword,
@@ -2468,6 +2471,18 @@ function registerIpc(): void {
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, testHooks: testHooksOn(process.env, app.isPackaged) }))
+  // CAP-record-ui cp1: capture IPC, dark. The display-media source broker is not wired yet, so no source can be granted
+  // (capture:start stays idle) even with the dev flag on; the real Chromium grant lands in the next checkpoint.
+  {
+    const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
+    const captureHandlers = createCaptureHandlers({
+      controller: new CaptureController(captureStore),
+      enabled: () => devCaptureFlag(process.env, app.isPackaged),
+      brokerSource: async () => null,
+      scan: () => captureStore.scan()
+    })
+    for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
+  }
   // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
   // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.
   registerAudioIpc((channel, fn) => {
