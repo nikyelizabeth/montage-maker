@@ -28,6 +28,16 @@
  * (an anonymous pipe the parent passes as an extra stdio handle) and the descriptor is closed
  * at once. The key never appears on the command line, in the environment or on disk.
  *
+ * Shared-key READ mode (opt-in, for the concat demuxer, which opens its entries itself and cannot pass
+ * per-entry options): when the process environment has MM_MMENC_SHARED_KEYFD=<fd> and
+ * MM_MMENC_SHARED_PATHS=<path>|<path>|..., an `mmenc:` open WITHOUT -mmenc_keyfd is served from one
+ * 32-byte per-run domain key read once from that descriptor (closed at once). The per-file key is
+ * HKDF-SHA256(ikm = domain key, salt = file id from the header, info = "mm-file-v2"), the same as
+ * src/main/chunked.ts fileKey(). Only paths in the allowed set open (case-insensitive, / equals \);
+ * any other path is refused with EACCES, and shared mode never writes. The domain key lives in
+ * process memory only and is zeroed at exit. Without the environment variables nothing changes, and
+ * -mmenc_keyfd behaves exactly as before.
+ *
  * MMENC2 layout (see src/main/chunked.ts, the writer):
  *   header, 48 bytes: "MMENC2" | version 1 | log2(chunk size) | domain id (16) | file id (16) |
  *                     nonce prefix (7) | reserved (1). The whole header is the AAD of every chunk.
@@ -38,6 +48,7 @@
 #include "config.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "libavutil/avstring.h"
@@ -79,8 +90,9 @@ typedef struct MmencContext {
     int64_t cached;             /* index of the chunk in `plain`, -1 = none */
     int64_t cached_len;
 
+    int shared;                 /* key comes from the process-wide per-run domain key (read only) */
     int writing;
-    char *header_hex;           /* option: the 48-byte header as 96 hex characters (write only) */
+    char *header_hex;          /* option: the 48-byte header as 96 hex characters (write only) */
     int64_t wfill;              /* plaintext bytes buffered in `plain` (write only) */
     int64_t windex;             /* index of the chunk being filled */
     int wfailed;                /* set until the header is written, and after any error */
@@ -256,6 +268,159 @@ static int mm_read_key(URLContext *h, uint8_t *key)
 #endif
     c->keyfd = -1;
     return got == MM_KEY_LEN ? 0 : AVERROR(EIO);
+}
+
+/* ---- shared-key read mode (see the header comment) ---- */
+
+static uint8_t g_domain_key[MM_KEY_LEN];
+static int     g_shared_state;      /* 0 = not initialised, 1 = ready, < 0 = failed */
+static char   *g_shared_paths;      /* normalised allowed paths, '|' separated, owned */
+#ifdef _WIN32
+static INIT_ONCE g_shared_once = INIT_ONCE_STATIC_INIT;
+#endif
+
+/* Lower case, '/' -> '\\', so the allowed set matches the way the caller wrote the path. */
+static void mm_norm_path(char *s)
+{
+    for (; *s; s++) {
+        if (*s == '/')
+            *s = '\\';
+        else
+            *s = (char)av_tolower((unsigned char)*s);
+    }
+}
+
+static void mm_shared_wipe_at_exit(void)
+{
+    mm_wipe(g_domain_key, sizeof(g_domain_key));
+    g_shared_state = 0;
+}
+
+#if MM_HAVE_GCM
+static int mm_hmac_sha256(const uint8_t *key, ULONG klen, const uint8_t *msg, ULONG mlen, uint8_t out[32])
+{
+    BCRYPT_ALG_HANDLE a = NULL;
+    BCRYPT_HASH_HANDLE h = NULL;
+    uint8_t empty = 0;
+    int ret = AVERROR_EXTERNAL;
+
+    if (BCryptOpenAlgorithmProvider(&a, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_ALG_HANDLE_HMAC_FLAG) < 0)
+        return ret;
+    if (BCryptCreateHash(a, &h, NULL, 0, (PUCHAR)(klen ? key : &empty), klen, 0) >= 0 &&
+        BCryptHashData(h, (PUCHAR)msg, mlen, 0) >= 0 &&
+        BCryptFinishHash(h, out, 32, 0) >= 0)
+        ret = 0;
+    if (h)
+        BCryptDestroyHash(h);
+    BCryptCloseAlgorithmProvider(a, 0);
+    return ret;
+}
+
+/* HKDF-SHA256, one 32-byte block: PRK = HMAC(salt, ikm); OKM = HMAC(PRK, info | 0x01). */
+static int mm_hkdf32(const uint8_t *ikm, const uint8_t *salt, ULONG salt_len, uint8_t out[32])
+{
+    static const char info[] = "mm-file-v2";
+    uint8_t prk[32], msg[sizeof(info)];
+    int ret;
+
+    ret = mm_hmac_sha256(salt, salt_len, ikm, MM_KEY_LEN, prk);
+    if (ret < 0)
+        return ret;
+    memcpy(msg, info, sizeof(info) - 1);
+    msg[sizeof(info) - 1] = 1;
+    ret = mm_hmac_sha256(prk, sizeof(prk), msg, sizeof(info), out);
+    mm_wipe(prk, sizeof(prk));
+    return ret;
+}
+
+static BOOL CALLBACK mm_shared_init_once(PINIT_ONCE once, PVOID param, PVOID *ctx)
+{
+    const char *fdstr = getenv("MM_MMENC_SHARED_KEYFD");
+    const char *paths = getenv("MM_MMENC_SHARED_PATHS");
+    int fd = fdstr ? atoi(fdstr) : -1, got = 0;
+
+    g_shared_state = -1;
+    if (fd < 0 || !paths || !*paths)
+        return TRUE;
+    g_shared_paths = av_strdup(paths);
+    if (!g_shared_paths)
+        return TRUE;
+    mm_norm_path(g_shared_paths);
+    while (got < MM_KEY_LEN) {
+        int n = _read(fd, g_domain_key + got, MM_KEY_LEN - got);
+        if (n <= 0)
+            break;
+        got += n;
+    }
+    _close(fd);
+    if (got != MM_KEY_LEN) {
+        mm_wipe(g_domain_key, sizeof(g_domain_key));
+        return TRUE;
+    }
+    atexit(mm_shared_wipe_at_exit);
+    g_shared_state = 1;
+    return TRUE;
+}
+#endif
+
+/* True when the environment asks for shared mode at all (does not read the key). */
+static int mm_shared_requested(void)
+{
+    const char *fd = getenv("MM_MMENC_SHARED_KEYFD");
+    return fd && *fd;
+}
+
+/* Starts shared mode once and checks `filename` (without "mmenc:") against the allowed set. */
+static int mm_shared_open(URLContext *h, const char *filename)
+{
+#if MM_HAVE_GCM
+    char *norm, *tok, *save = NULL, *list;
+    int ok = 0;
+
+    InitOnceExecuteOnce(&g_shared_once, mm_shared_init_once, NULL, NULL);
+    if (g_shared_state != 1 || !g_shared_paths)
+        return AVERROR(EPERM);
+    norm = av_strdup(filename);
+    list = av_strdup(g_shared_paths);
+    if (!norm || !list) {
+        av_free(norm);
+        av_free(list);
+        return AVERROR(ENOMEM);
+    }
+    mm_norm_path(norm);
+    for (tok = av_strtok(list, "|", &save); tok; tok = av_strtok(NULL, "|", &save)) {
+        if (!strcmp(tok, norm)) {
+            ok = 1;
+            break;
+        }
+    }
+    av_free(norm);
+    av_free(list);
+    if (!ok) {
+        av_log(h, AV_LOG_ERROR, "mmenc: path is not in the shared-key allowed set\n");
+        return AVERROR(EACCES);
+    }
+    return 0;
+#else
+    return AVERROR(ENOSYS);
+#endif
+}
+
+/* Derives the per-file key from the header's file id and sets up the cipher. */
+static int mm_shared_crypto(MmencContext *c)
+{
+#if MM_HAVE_GCM
+    uint8_t key[MM_KEY_LEN];
+    int ret = mm_hkdf32(g_domain_key, c->header + 24, 16, key);
+
+    if (ret < 0)
+        return ret;
+    ret = mm_crypto_init(c, key);
+    mm_wipe(key, sizeof(key));
+    return ret;
+#else
+    return AVERROR(ENOSYS);
+#endif
 }
 
 static int mm_inner_read(MmencContext *c, int64_t off, uint8_t *buf, int64_t len)
@@ -449,22 +614,32 @@ static int mmenc_open(URLContext *h, const char *filename, int flags, AVDictiona
     c->cached = -1;
     c->inner_pos = -1;
 
-    if (c->keyfd < 0) {
-        av_log(h, AV_LOG_ERROR, "mmenc: -mmenc_keyfd is required\n");
-        return AVERROR(EINVAL);
+    av_strstart(filename, "mmenc:", &filename);
+    if (c->keyfd < 0 && mm_shared_requested()) {
+        /* Shared-key read mode: never writes, only listed paths, cipher set up once the header is read. */
+        if (c->writing)
+            return AVERROR(EPERM);
+        ret = mm_shared_open(h, filename);
+        if (ret < 0)
+            return ret;
+        c->shared = 1;
+    } else {
+        if (c->keyfd < 0) {
+            av_log(h, AV_LOG_ERROR, "mmenc: -mmenc_keyfd is required\n");
+            return AVERROR(EINVAL);
+        }
+        ret = mm_read_key(h, key);
+        if (ret < 0) {
+            av_log(h, AV_LOG_ERROR, "mmenc: could not read the file key\n");
+            return ret;
+        }
+        ret = mm_crypto_init(c, key);
+        mm_wipe(key, sizeof(key));
+        if (ret < 0)
+            goto fail;
     }
-    ret = mm_read_key(h, key);
-    if (ret < 0) {
-        av_log(h, AV_LOG_ERROR, "mmenc: could not read the file key\n");
-        return ret;
-    }
-    ret = mm_crypto_init(c, key);
-    mm_wipe(key, sizeof(key));
-    if (ret < 0)
-        goto fail;
 
     /* Only a plain file can be opened underneath: no nested protocol or network address. */
-    av_strstart(filename, "mmenc:", &filename);
     inner_url = av_asprintf("file:%s", filename);
     if (!inner_url) {
         ret = AVERROR(ENOMEM);
@@ -525,6 +700,11 @@ static int mmenc_open(URLContext *h, const char *filename, int flags, AVDictiona
     }
     c->chunk_log2 = c->header[7];
     c->chunk_size = (int64_t)1 << c->chunk_log2;
+    if (c->shared) {
+        ret = mm_shared_crypto(c);
+        if (ret < 0)
+            goto fail;
+    }
 
     enc_size = ffurl_seek(c->inner, 0, AVSEEK_SIZE);
     c->inner_pos = -1;
