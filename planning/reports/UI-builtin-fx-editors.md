@@ -44,3 +44,8 @@ The 2026-11-12 reports listed MX5c as done. It is not: planning/queue/MX5c-strip
 - `UIREVIEW-UI-builtin-fx-editors` (3499uh1, queue-hold) should stay held until 3499uhb is done.
 
 Commits: 2fb0f06d (cp1), f27913e4 (cp2), report commit (MAP, report, follow-up, log).
+
+## Re-promotion 2026-11-21 (claude-opus)
+- The runner promoted this task again. cp1/cp2 landed in 2fb0f06d2/f27913e43; cp3 was finished by the follow-up UI-builtin-fx-editors-cp3 (af116c4cc..db424ec05, report Result: done) and the review UIREVIEW-UI-builtin-fx-editors passed (eca351e57). `git merge-base --is-ancestor db424ec05 HEAD` = yes (HEAD 71e21159c). Closed without code changes; nothing redone or reverted.
+- Re-check on current develop: `node --import ./test/ts-hooks.mjs --test test/insertEditor.test.tsx` -> tests 16, pass 16, fail 0; `test/eqCurve.test.ts` -> tests 3, pass 3, fail 0.
+- Agent: claude-opus. Result: done.

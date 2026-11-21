@@ -1,39 +1,45 @@
 ﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: a3088a324 1.6.11 audio: NATIVE-builtin-fx-live-and-export-wiring: saved built-in inserts ... play live and render in the mix export (claude-opus)
-Done: 1, 2, 3, 4, 5, 6, 7 (all in a3088a324, 2026-11-12; ancestor of develop HEAD 9b7622437 verified). This promotion was a stale re-promotion: closed without code changes; re-check 2026-11-21: builtinFxWiring + musicAvailability 8/8 pass.
-Next action: none (task done; follow-up 3589aa was queued by the original session).
-Failing: none
-Files in progress (uncommitted): none
+Last commit: 71e21159c NATIVE-builtin-fx-live-and-export-wiring: stale re-promotion closed
+Done: cp1 (2fb0f06d2), cp2 (f27913e43), cp3 via UI-builtin-fx-editors-cp3 (af116c4cc..db424ec05); UIREVIEW PASS eca351e57. Stale re-promotion closed without code changes.
+Next action: none (task done)
+Failing: none (insertEditor 16/16, eqCurve 3/3 on current develop)
+Files in progress (uncommitted): none of mine (pre-existing unrelated dirty paths left untouched)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-live-and-export-wiring
+Id: UI-builtin-fx-editors
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: PLAN-DAW-built-in-effects
-Owns: src/shared/audioPlayback.ts, src/shared/audioGraph.ts, src/shared/audioRender.ts, src/shared/music/availability.ts, src/main/audioEngine.ts, src/main/audioPlaybackIpc.ts, native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp (graph/insert parsing only), native/audio-service/src/ParallelGraph.h (insert spec only), test/ (new + insert/availability tests), docs/help/ (music mixer page, insert paragraph)
-Must-not-touch: src/shared/audioInserts.ts parameter tables (format: 3589b), src/shared/music/model.ts validation, native/third_party, renderer UI (3589h, MX5c)
-Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/musicAvailability.test.ts + new test/builtinFxWiring.test.ts; `npm run test:native` (mm_rt_test, mm_dsp_test, mm_pdc_test) via planning/hw.ps1 test-native; full npm test + build before the last commit
+Depends: MX5c-strip-insert-send-slots-ui, NATIVE-builtin-fx-parametric-eq, FEATURE-builtin-fx-automation-presets
+Owns: src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, src/renderer/src/components/music/fx/ (new: generic + EQ editor), src/shared/music/eqCurve.ts (new pure helper), src/shared/commands.ts (new command entries only), src/shared/plugins/editorWindows.ts (built-in editor keys only), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/shared/audioInserts.ts parameter tables (labels/units come from there), Mixer strip layout (MX5c), plugin editor native windows
+Tests: typecheck; insert/editor render tests + eqCurve test; harness check (planning/hw.ps1 check â€¦); full npm test + build before the last commit (CSS change: full npm test is mandatory)
 
 ## Goal
-PLAN-DAW-built-in-effects step 1 (no format change). The engine already has 8 built-in insert types in `native/audio-service/src/Dsp.h` (`FxType` Eq, HighPass, LowPass, Compressor, Limiter, Gate, Delay, Reverb; `Chain`, `InsertParams`) and a `setInsert` protocol request (`src/main/audioEngine.ts:90`), but NOTHING sends the project's saved `track.inserts` / `master.inserts` to the engine: live playback ignores them and `musicRenderRefusal` (`src/shared/music/availability.ts:9`, 'Saved insert effects') refuses mix export. A musician without plugins cannot mix. Make the saved built-in inserts audible in live playback AND in offline mix export, identical in both.
+Part 1 of the built-in effect editors: a generic editor for every built-in type and a real EQ editor, opened from the insert chips / InsertStrip (MX5c). Part 2 (dynamics, time, modulation, saturation, utility visualisations) is 3589i.
+
+## Platform fit
+- Reuses: InsertStrip (DAW-C8) as the docked editor surface; design-system knobs/sliders/segmented controls/meters (docs/design-system/); DAW-E5 `EditorWindows` registry (`src/shared/plugins/editorWindows.ts`) for editor key, open/park state and per-project placement â€” no new window type.
+- Registers: commands in src/shared/commands.ts ("Open effect editor", "Bypass effect", "Save effect presetâ€¦", "Compare A/B"), Ctrl K + Edit > Mixer menu entries; inventory rows via `npm run ui:inventory`.
+- Specialised: EQ curve is music-only.
+- Tests: render tests per type (parameters from the shared table, one undo step per drag end); harness shots 1366x768 + 1440x900 in all 7 themes; keyboard (Tab/arrows/PageUp/PageDown/Home/End); 100/150% scale.
+- New shared pattern?: no â€” if the curve/node control must become shared, add it to the library first (docs/design-system) and record it.
+- Workflow: Mix view -> click insert chip -> editor docks -> adjust -> A/B -> save preset -> "Show automation lane".
+- Priority tier: chain/bypass Primary; parameters Secondary; presets/A-B Secondary; automation Advanced (context menu).
+- Map: commands + inventory rows listed in the report.
+- Deviations from the board: no board exists for effect editors; follow MixerV2 styling + docs/spec/ux-guidelines.md; record placement in planning/design/DESIGN-DECISIONS.md.
 
 ## Checkpoints
-1. Graph: `sectionToGraph` / `buildGraphDescription` carry each track's and the master's built-in insert chain (type id, bypass, mix, params) into the graph the engine loads; `setGraph` applies them atomically with the existing crossfade (no glitch on publish). Insert edits during playback go through the existing `setInsert` path (no full graph rebuild per knob move). Done when: a new pure test shows a section with inserts produces the expected graph insert specs (master + 2 tracks, bypassed and reordered chains), and `chainProblem` still guards the input.
-2. Offline render: the native offline mix render (and stems, bounce-in-place via `derivedAudio.ts`, which already documents "through the track (â€¦ inserts)") runs the same `Chain` code. Remove 'Saved insert effects' from `musicAudioLimitations` ONLY for the 8 known built-in types (plugin slots keep their own rules). Done when: `test/musicAvailability.test.ts` is updated (inserts no longer refuse; an unknown future type still refuses) and passes.
-3. Null test: native fixture renders a 3-track song with EQ + compressor + limiter + delay + reverb on tracks and master, once offline and once through the real-time path (null device, 64/128/512 frames). Done when: offline == RT bit-identical (or max |diff| <= 1e-6 with the reason written if the RT crossfade start differs), quoted from real native output.
-4. Latency: the limiter look-ahead (`latencyFor`) is reported to PDC (DAW-E6 `Pdc.h`) so a limited track stays aligned with dry tracks. Done when: a native fixture shows the impulse on a limited track lands on the same sample as on a dry track (live and offline).
-5. Multicore: when the parallel graph (`ParallelGraph.h`, DAW-MC2) is active, inserts give bit-identical output at 0/1/N workers. Done when: fixture passes at 0, 1 and 3 workers (skip with a note if MC2 is not on develop yet).
-6. RT safety: no allocation, lock, IPC or disk wait in the callback when chains change (reuse the atomic `InsertParams` publishing). Done when: the existing allocation-counting harness in mm_rt_test reports 0 allocations during a chain change under playback.
-7. Help: the mixer help page says truthfully which built-in effects play and export now. DAW-FEATURE-MATRIX row E "Insertsâ€¦" updated (export no longer refuses). Report planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md, Status: done.
+1. Generic editor: every built-in type gets an editor generated from `INSERT_PARAMS` (labels, units, ranges, log mapping for Hz/ms), with bypass, dry/wet, preset menu (factory + user from 3589g), A/B compare, reset; each parameter's context menu has "Show automation lane" (3589g). Done when: render tests open each type and change one parameter with exactly one undo step.
+2. EQ editor: response curve from a pure TS helper `eqCurve.ts` using the same RBJ formulas (test: within Â±0.1 dB of the native fixture values from 3589c), draggable band nodes (drag = freq/gain, wheel or Alt-drag = Q, keyboard equivalents), band on/off + shape, HP/LP handles. Spectrum overlay ONLY if the engine already provides one; never a fake spectrum.
+3. Harness shots (EQ editor + generic compressor editor) in all 7 themes at 1366x768 and 1440x900, keyboard walk, taskbar-safe popovers. Help page docs/help/ (music effects) with real shots via `npm run help:shot`, truthful tutorial step "Add an EQ to a vocal". Report with the self-check table (no board: compare with MixerV2.png styling). The review 3589h1 is already queued. Status: done.
 
 ## Rules
-Native/RT change: consult `senior-engineer` once on the written wiring design before coding (sonnet). Never weaken parity or RT-safety tests. Saved projects stay byte-identical on load/save (no format change in this task).
+Help text stays out of the way (no hint paragraphs; "?" popovers). Honest UI: no control that does nothing. All-themes gate applies.
 
 ## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Wiring the 8 EXISTING types first gives musicians a working mix in 1.6.11 even if the format-v2 gate (3589b) waits on the manager.
-- Plugin insert slots (DAW-E2/E5) keep their own path; built-in inserts run BEFORE plugin slots as `pluginState.ts:75` already documents.
+- Built-in editors are React UI docked in InsertStrip; the DAW-E5 registry is reused only for keys/placement. A detached built-in editor window would be a new window type (architecture) and is NOT in scope.
