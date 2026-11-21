@@ -1,20 +1,25 @@
-# LIVE-scenes-sources-ui (partial)
+# LIVE-scenes-sources-ui report
 Agent: Claude
 Result: partial
 
-## Done
-- cp1: gated Live IPC. `src/main/liveIpc.ts` (`createLiveHandlers`, `LIVE_CHANNELS`: live:scenes-load, live:scenes-save, live:program-start, live:program-stop), preload `live` bridge, wired in `src/main/index.ts` on the SAME `CaptureController` as screen capture (no second pipeline). Scene set stored in `<userData>/live/scenes.json` (tmp + rename). Dark behind `devLiveStudioFlag`; save and start need `userInitiated === true`; scene sets are size-capped and validated; a damaged file loads as empty.
-- Commit: f899f8494.
+## What
+- cp1: gated Live IPC (scenes load/save, program start/stop) on the shared CaptureController + preload bridge. Dark and non-user-initiated calls refused (live-ipc 5/5).
+- cp2: Live workspace UI (scenes, layout picker, source rows, program preview, shared record indicator) behind `liveStudio`; pure helpers `src/shared/live/sceneEdit.ts`; `window.api` isolated in `store/liveService.ts`. Harness `live-studio-ui.mjs` 13/13 (7 themes at 1366x768 + keyboard walk).
+- cp3 (part 1): `src/shared/live/audioInput.ts` (LiveAudioInputs: non-blocking feed, meters, protected-content guard), real mic via getUserMedia with per-source meter, help how-to.
 
-## Tests (real output)
-- `node --import ./test/ts-hooks.mjs --test test/live-ipc.test.ts test/live-record.test.ts test/live-scenes.test.ts`: tests 16, pass 16, fail 0.
-- `npm run typecheck`: clean. `npm run docs:map`: regenerated (2837 files). `npm run lint:boundaries`: warnings only, none in the new files.
-- Full `npm test` and `npm run build`: not run (reserved for the last commit of the task).
+Last commit: 3645e63cb.
+
+## Tests (real output, this session)
+- `npm run lint:boundaries`: ratchet ok (the earlier autocheck failure was fixed in 90720627e).
+- `npm test`: tests 6663, pass 6652, fail 0, cancelled 0, skipped 11.
+- `npm run build`: ok (electron-vite; LiveWorkspace chunk emitted).
+- Earlier: live-* 23/23, typecheck clean.
 
 ## Not done
-- cp2: Live workspace UI, harness shots in all themes, keyboard walk, board self-check table. Needs `liveStudio` exposed through `flags:get` first.
-- cp3: real mic/system audio into LiveAudioTap, protected-content guard, how-to help page with shots.
+- Harness shot of the mic row (needs a Chromium fake-media-device flag) and final help screenshots.
+- Live is still reachable only via the test gallery; nav page/command registration not wired.
+- Real camera/mic evidence (Owner-present: no).
+- Board self-check table for the Live screen.
 
-## Notes
-- Bash was restricted to simple commands in this session; used `git add -f` for the ignored planning path.
-- Task left `Status: ready`; STATE in CODEX-TASK.md is the handover.
+## Follow-ups
+Remainder queued as planning/queue/1200a11-LIVE-scenes-sources-ui-finish.md (nav/command wiring, mic-row harness shot, board self-check table). Task closed here.
