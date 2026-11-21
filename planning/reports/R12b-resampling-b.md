@@ -77,6 +77,13 @@ of the 1366x768 window; owner rule "no explanation paragraphs" suggests moving t
   QUIET; recommend a small soak task when the next QUIET window is planned.
 - Polish (queue-hold candidate): recorder notes into a "?" popover.
 
+## Re-promotion 2026-11-20 21:57 (Agent: claude-opus)
+The runner promoted 3715bb-R12b-resampling-b.md again; cp1 (45728fe65) and cp2 (817c2029c) are already on develop
+(`git log --grep=resampling-b`). No code change. Closed STATE/Status. The tap soak is written as
+planning/queue-hold/R12b-resampling-tap-soak-waiting.md (placed in queue-hold like the other soaks: planning/QUIET says
+"RELEASED by manager ... real-device RT soak needs the owner present; deferred", and there is no LANE-B-IDLE).
+Result: done.
+
 ## Manager: delete
 - Untracked strays in the worktree not created by this task: native/audio-service/src/PluginHost.cpp.tail.txt,
   test/j2kProbe.scratch.test.ts, test/tmpMeasureFrameDrift.test.ts (the two test files are picked up by `npm test`).
