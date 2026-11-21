@@ -1084,29 +1084,6 @@ const api = {
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
     /** R12b Capture MIDI: `{ action: 'state' | 'capture', ... }`; main validates the strict union. */
     midiRetro: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:retro', request),
-    /** Screen recording (CAP-record-ui + CAP-schedule, dark behind the dev flag: every call rejects while off). Bytes only; main owns paths and the screen grant. */
-    capture: {
-      state: (): Promise<unknown> => ipcRenderer.invoke('capture:state'),
-      start: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:start', userInitiated),
-      chunk: (bytes: Uint8Array): Promise<unknown> => ipcRenderer.invoke('capture:chunk', bytes),
-      pause: (): Promise<unknown> => ipcRenderer.invoke('capture:pause'),
-      resume: (): Promise<unknown> => ipcRenderer.invoke('capture:resume'),
-      stop: (): Promise<unknown> => ipcRenderer.invoke('capture:stop'),
-      recoverable: (): Promise<unknown> => ipcRenderer.invoke('capture:recoverable'),
-      library: (): Promise<unknown> => ipcRenderer.invoke('capture:library'),
-      discard: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:discard', id, userInitiated),
-      marker: (opts?: { name?: string; color?: string }): Promise<unknown> => ipcRenderer.invoke('capture:marker', opts),
-      replayConfig: (seconds: number | null): Promise<unknown> => ipcRenderer.invoke('capture:replay-config', seconds),
-      replayPreview: (): Promise<unknown> => ipcRenderer.invoke('capture:replay-preview'),
-      replaySave: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:replay-save', userInitiated),
-      /** Audio lanes of a capture for 'video' or 'music' studio (Music needs `bpm`). */
-      audioOpen: (id: string, studio: 'video' | 'music', bpm?: number): Promise<unknown> => ipcRenderer.invoke('capture:audio-open', id, studio, bpm),
-      /** CAP-schedule: arm delayed/interval recording (never silent; cancel before fire leaves no capture). */
-      arm: (body: { mode: 'delay' | 'interval'; everyMs: number; maxFires?: number }, userInitiated: boolean): Promise<unknown> =>
-        ipcRenderer.invoke('capture:arm', body, userInitiated),
-      armCancel: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:arm-cancel', userInitiated),
-      onScheduleFire: (cb: (payload: unknown) => void): (() => void) => listen<unknown>('capture:schedule-fire', cb)
-    },
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
     midiControl: {
       get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
@@ -1192,6 +1169,8 @@ const api = {
     replayConfig: (seconds: number | null): Promise<unknown> => ipcRenderer.invoke('capture:replay-config', seconds),
     replayPreview: (): Promise<unknown> => ipcRenderer.invoke('capture:replay-preview'),
     replaySave: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:replay-save', userInitiated),
+    /** Audio lanes of a capture for 'video' or 'music' studio (Music needs `bpm`). */
+    audioOpen: (id: string, studio: 'video' | 'music', bpm?: number): Promise<unknown> => ipcRenderer.invoke('capture:audio-open', id, studio, bpm),
     arm: (body: { mode: 'delay' | 'interval'; everyMs: number; maxFires?: number }, userInitiated: boolean): Promise<unknown> =>
       ipcRenderer.invoke('capture:arm', body, userInitiated),
     armCancel: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:arm-cancel', userInitiated),
