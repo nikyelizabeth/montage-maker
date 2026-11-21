@@ -42,7 +42,9 @@ export function cssPoint(x: number, y: number): { x: number; y: number } {
 export function usePopoverPlace<A extends HTMLElement, P extends HTMLElement>(
   open: boolean,
   /** 'right': the popover's right edge lines up with the anchor's (an overflow button at the end of a toolbar). */
-  align: 'left' | 'right' = 'left'
+  align: 'left' | 'right' = 'left',
+  /** Preferred side; 'above' opens above the anchor when it fits (falls back below). Default 'below'. */
+  prefer: 'below' | 'above' = 'below'
 ): { anchor: React.RefObject<A | null>; ref: React.RefObject<P | null>; style: React.CSSProperties } {
   const anchor = useRef<A>(null)
   const ref = useRef<P>(null)
@@ -79,7 +81,7 @@ export function usePopoverPlace<A extends HTMLElement, P extends HTMLElement>(
       // Rects and the window size are window px; the fixed left/top/max-height written below are CSS px under the root zoom.
       const z = rootZoom()
       const ca = toCssBox(a, z)
-      const at = placePopover({ left: ca.left, top: ca.top, width: ca.width, height: ca.height }, { width: r.width / z, height: r.height / z }, { width: window.innerWidth / z, height: window.innerHeight / z }, align)
+      const at = placePopover({ left: ca.left, top: ca.top, width: ca.width, height: ca.height }, { width: r.width / z, height: r.height / z }, { width: window.innerWidth / z, height: window.innerHeight / z }, align, prefer)
       const key = `${at.left}|${at.top}|${at.maxHeight}`
       if (key === last) return
       last = key
@@ -111,6 +113,6 @@ export function usePopoverPlace<A extends HTMLElement, P extends HTMLElement>(
       sizes?.disconnect()
       changes?.disconnect()
     }
-  }, [open, align])
+  }, [open, align, prefer])
   return { anchor, ref, style: open ? style : { position: 'fixed', visibility: 'hidden' } }
 }

@@ -454,7 +454,7 @@ function HardwareParams({ values, control, mix, onChange, ping, deviceRate, devi
           {busy ? 'Pinging…' : 'Ping'}
         </Button>
         {sharedWarn ? (
-          <Tooltip text={sharedWarn}>
+          <Tooltip text={sharedWarn} side="above">
             {/* 3715c1b1a: warning glyph (not the help "?"), focus box >= --hit-target-min with the glyph centred */}
             <span className="ui-hint ui-tone-warn" role="img" tabIndex={0} aria-label={sharedWarn} data-testid="fx-hw-shared-warning" data-icon="warning"
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', minWidth: 'var(--hit-target-min)', minHeight: 'var(--hit-target-min)' }}>

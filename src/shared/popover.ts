@@ -36,20 +36,23 @@ const MIN_ROOM = 80
 
 /**
  * Below the anchor by default; flips above only when it does not fit below and there is more room above.
+ * `prefer: 'above'` mirrors that: above when it fits (or has at least as much room), otherwise below.
  * Left edge aligned with the anchor, shifted to stay inside; the result is always inside the viewport.
  */
 export function placePopover(
   anchor: Box,
   pop: { width: number; height: number },
   viewport: { width: number; height: number },
-  align: 'left' | 'right' = 'left'
+  align: 'left' | 'right' = 'left',
+  prefer: 'below' | 'above' = 'below'
 ): PopoverPlacement {
   const vw = Math.max(0, viewport.width)
   const vh = Math.max(0, viewport.height)
   const below = vh - (anchor.top + anchor.height) - MARGIN
   const above = anchor.top - MARGIN
-  const fitsBelow = pop.height <= below
-  const side: 'below' | 'above' = fitsBelow || below >= above ? 'below' : 'above'
+  const side: 'below' | 'above' = prefer === 'above'
+    ? (pop.height <= above || above >= below ? 'above' : 'below')
+    : (pop.height <= below || below >= above ? 'below' : 'above')
   const room = Math.max(Math.min(MIN_ROOM, vh - 2 * MARGIN), side === 'below' ? below : above)
   const h = Math.min(pop.height, room)
   const wanted = align === 'right' ? anchor.left + anchor.width - pop.width : anchor.left

@@ -19,6 +19,7 @@
   --state-error: var(--danger);
   --state-error-text: color-mix(in srgb, var(--danger) 55%, white);
   --state-warning: var(--warn);
+  --state-warning-text: var(--warn);
   --state-success: var(--ok);
   --state-disabled-opacity: 0.4;
   --scrim: rgba(0, 0, 0, 0.65);
@@ -78,6 +79,11 @@
 /* Light skins: mix --danger toward black so error body text stays ≥4.5:1 on --surface-raised (STATE_ERROR_TEXT_TOWARD). */
 :root[data-theme='light'] {
   --state-error-text: color-mix(in srgb, var(--danger) 55%, black);
+  --state-warning-text: color-mix(in srgb, var(--warn) 75%, black);
+}
+/* Gray: plain --warn is ~3.7:1 on --surface-raised; mix toward white (STATE_WARNING_TEXT_TOWARD). */
+:root[data-skin='gray'] {
+  --state-warning-text: color-mix(in srgb, var(--warn) 60%, white);
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
