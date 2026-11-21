@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Badge, Button, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
+import { liveService } from '../../store/liveService'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
 import { addScene, addSource, removeScene, renameScene, setSceneLayout, setSourceAudio, toggleSceneSource } from '../../../../shared/live/sceneEdit'
@@ -22,13 +23,7 @@ const KINDS: { value: LiveSourceKind; label: string }[] = [
   { value: 'text', label: 'Text' }
 ]
 
-type LiveApi = {
-  scenesLoad: () => Promise<unknown>
-  scenesSave: (set: unknown, userInitiated: boolean) => Promise<unknown>
-  programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean) => Promise<unknown>
-  programStop: () => Promise<unknown>
-}
-const api = (): LiveApi => (window.api as unknown as { live: LiveApi }).live
+const api = (): typeof liveService => liveService
 
 export function LiveWorkspace(): React.JSX.Element {
   const rec = useCaptureUiSession()

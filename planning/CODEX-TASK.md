@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (LIVE-scenes-sources-ui cp2)
-Done: cp1 (live IPC); cp2 (src/shared/live/sceneEdit.ts + test/live-scene-edit.test.ts 4/4, LiveWorkspace.tsx mounted via MM_TEST_GALLERY=live -> view=live-studio, `liveStudio` in flags:get; harness live-studio-ui.mjs 13/13 PASS: 7 themes 1366x768 fit + keyboard walk; live-* 20/20; typecheck clean; build ok; MAP regenerated)
+Last commit: see git log (LIVE-scenes-sources-ui boundary fix)
+Done: boundary fix (window.api moved to src/renderer/src/store/liveService.ts; lint:boundaries ratchet ok, typecheck clean); cp1 (live IPC); cp2 (src/shared/live/sceneEdit.ts + test/live-scene-edit.test.ts 4/4, LiveWorkspace.tsx mounted via MM_TEST_GALLERY=live -> view=live-studio, `liveStudio` in flags:get; harness live-studio-ui.mjs 13/13 PASS: 7 themes 1366x768 fit + keyboard walk; live-* 20/20; typecheck clean; build ok; MAP regenerated)
 Next action: cp3 real mic/system audio into LiveAudioTap with non-blocking meters, protected-content guard, help page how-to with shots; also wire Live as a nav page/command when `liveStudio` (still only reachable via the test gallery).
 Failing: none
 Files in progress (uncommitted): none
@@ -34,3 +34,8 @@ src/shared/live/scene.ts (model, layouts, clamps), src/shared/live/audioTap.ts (
 # Manager decisions
 - Reuse CaptureController, never a second pipeline; program source stays `null` kind until a real compositor stream exists.
 - No network send; no UIREVIEW cap exceptions.
+
+
+## Runner automatic check FAILED (2026-11-21T12:50:11)
+After commit(s) fd662fb..54e02f2: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261121-125004.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
