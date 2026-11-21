@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (CAP-audio-tracks-open IPC channel capture:audio-open)
-Done: cp1+cp2 logic (openCaptureAudio), IPC `capture:audio-open` + preload `capture.audioOpen` (flag-gated, id/studio validated), 20/20 capture tests pass, typecheck clean
-Next action: renderer Open button (no capture Library UI exists in src/renderer yet; add when the capture UI lands or as a minimal Library row), harness screenshots + help update (cp3), then full npm test + build
+Last commit: see git log (CAP-audio-tracks-open: close-out)
+Done: cp1+cp2 logic, IPC + preload, full npm test (6530 pass, 0 fail, 11 skipped) and build OK; Open button + screenshots split to queue/CAP-audio-tracks-openb-library-button.md
+Next action: none (follow-up queued)
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Id: CAP-audio-tracks-open
 Release: 1.6.23
 Lane: A
