@@ -1,4 +1,11 @@
-﻿2026-11-21 | CAP-game | Agent: Claude | 318476b37 | done | OS-API game source adapter decision + stub tests (3 pass) + help; real-device evidence deferred (owner not present)
+﻿2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
+2026-11-21 | M87-AE2-soak | Agent: Claude | none | waiting | Depends M87-AE2-ui not done (queue/5101g2-AE2-ui.md and upstream 5101f-AE2-classify still queued, no AE-2 implementation commit); no soak run, nothing committed
+2026-11-21 | M87-AE2-soak | Agent: Claude | none | waiting | 2nd waiting: M87-AE2-ui still queued (5101g2, Depends M87-AE2-plugin-host; chain 5101f classify -> preprocess -> plugin-host -> ui all unbuilt, no AE-2 commits); parity/soak not run, nothing committed
+2026-11-21 | M87-T03-A | Agent: Claude | 773483501 | waiting | Depends M87-help-demo-A and M87-UIREVIEW-fx-rack-ui still queued; nothing run
+2026-11-21 | M87-AE2-plugin-host | Agent: Claude | none | waiting | Depends M87-AE2-preprocess not done (no commit/queue file); nothing run, nothing committed
+2026-11-21 | M87-AE2-plugin-host | Agent: Claude | none | waiting | 2nd waiting: M87-AE2-preprocess is parked in queue-hold (M87-AE2-preprocess-waiting.md) and its Depends M87-AE2-classify (queue/5101f) is still queued; nothing run, nothing committed
+2026-11-21 | M87-T03-B | Agent: Claude | none | waiting | Depends M87-help-demo-B not done (queue/5099m-help-demo-B.md still queued, no report/commit); nothing run, nothing committed; tree dirty on entry (not committed)
+2026-11-21 | CAP-game | Agent: Claude | 318476b37 | done | OS-API game source adapter decision + stub tests (3 pass) + help; real-device evidence deferred (owner not present)
 2026-11-21 | PERF-parallelism-64gb | Agent: Claude | 8a0cc227a | waiting | 2nd waiting: Depends 1.6.22 cut still unmet; no measurements, no code changes; move to queue-hold
 2026-11-21 | PERF-parallelism-64gb | Agent: Claude | 8a0cc227a | waiting | Depends 1.6.22 cut unmet (R-release-1.6.22 not published); no measurements, no code changes
 2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | 639d04499 | waiting | 2nd re-check: Depends 1.6.22 cut unmet (no v1.6.22; R parked/blocked; release-result STOPPED stable app running); 684 dirty paths untouched; no build/install
@@ -109,3 +116,15 @@
 2026-11-21 | CAP-audio-tracks | Agent: claude | 9563132c9 | partial | audio-track engine (plan/grants, drop queue, 20 ms sync check, per-track encrypted writer, sealed manifest, studio layout) + help; 6/6 tests, typecheck clean; Studio open wiring + real sources remain -> queue/1000a10b
 2026-11-21 | CAP-audio-tracks-open | Agent: Claude | see git log | partial | lanes for Video/Music Studio + capture:audio-open IPC; full npm test 6530 pass/0 fail, build OK; Library Open button + screenshots -> queue/CAP-audio-tracks-openb-library-button.md
 2026-11-21 | UIREVIEW-3715c1b1a | Agent: claude-opus | (this commit) | done | PASS: D1-D6 resolved (warning triangle, 24x24 target, tooltip above clears rate warning, warn contrast 4.59-5.59 in 5 themes); 1440x900 re-run passAll true (5 themes); 1 new low N1 (open tooltip covers round-trip readout tail) -> queue-hold/3715c1b1c-POLISH; SIGNOFF requested
+2026-11-21 | M87-debt-A | Agent: Claude | none | waiting | 2nd waiting: Depends M87-fx-rack-ui not done (queue/5091-fx-rack-ui.md still queued, no commit/report); no code changed, nothing committed; STATE added to CODEX-TASK.md
+2026-11-21 | M87-contract-audit | Agent: claude | 773483501 | waiting | Depends M87-PQ8-A not done (queued in queue/5082, no commit on develop); no checkpoint started, no code or docs changed, nothing committed (tree dirty on entry)
+2026-11-21 | M87-T03-A | Agent: Claude | none | waiting | Depends M87-help-demo-A and M87-UIREVIEW-fx-rack-ui not done (still queued: 5093, 5091, 50911); no code changed, nothing committed
+2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
+2026-11-21 | M87-debt-B | Agent: Claude | none | waiting | Depends M87-launcher-ui not done (queue/5099k still queued); no code changed, nothing committed; read-only pre-audit notes in reports/M87-debt-B.md
+2026-11-21 | M87-debt-B | Agent: Claude | none | waiting | Depends M87-launcher-ui still not done (queue/5099k-launcher-ui.md still queued); nothing changed
+2026-11-21 | M87-T03-B | Agent: Claude | none | waiting | Depends M87-help-demo-B (queue/5099m-help-demo-B.md) still queued, no report; nothing run, nothing committed
+2026-11-21 | M87-T03-C | Agent: Claude | none | waiting | Depends M87-help-demo-C (queue/5100j-help-demo-C.md) still queued; nothing run, nothing committed
+2026-11-21 | M87-T03-C | Agent: Claude | none | waiting | Re-checked: M87-help-demo-C still Status: queued; nothing run, nothing committed
+2026-11-21 | M87-AE2-preprocess | Agent: Claude | none | waiting | Depends M87-AE2-classify (queue/5101f-AE2-classify.md) still queued, no AE2 commits; nothing changed
+2026-11-21 | M87-AE2-preprocess | Agent: Claude | none | waiting | Depends M87-AE2-classify still queued (2nd waiting); nothing changed
+2026-11-21 | M87-AE2-soak | Agent: Claude | see git log | partial | parity test:adaptive ALL PASSED; device soak untested (owner not present); flag stays OFF; follow-up in queue-hold
