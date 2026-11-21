@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: (this commit) cp3 harness + shots; c0d08105a cp1+cp2
-Done: cp1 (M1 dBTP, M3 reverb Off), cp2 (M2 inactive Time/Rate + readout after Note value, M4 utility rows, L1 short Peak mode pills, L2 dynamics segmented centred), cp3 (harness 9 editors x 7 themes x 1366x768 + 1440x900, 0 clipped, every param a Tab stop)
-Next action: cp4 help docs/help/music/effects.md (dBTP knob, Off, sync note, utility rows), full npm test, report, log, Status done; cp5 queue 3589i1b UIREVIEW
-Failing: none (insertEditor 19/19, typecheck clean)
+Last commit: (this commit) cp4+cp5 help, report, review queue; 4123295d7 cp3; c0d08105a cp1+cp2
+Done: cp1, cp2, cp3, cp4 (help effects.md + 4 images, offline help, MAP, inventory), cp5 (queue/3589i1b UIREVIEW)
+Next action: none (task done; next is the 3589i1b UIREVIEW, last round)
+Failing: none (insertEditor 19/19; npm test 6605 tests 6594 pass 0 fail 11 skipped; typecheck + build ok)
 Files in progress (uncommitted): none of mine (entry tree had unrelated dirty planning/docs files, not committed)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-UI-builtin-fx-editors-dynamics-time-review

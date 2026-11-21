@@ -1,22 +1,9 @@
-# CODEX-REPORT — IMM-foundation-audit
+# FIX-UI-builtin-fx-editors-dynamics-time-review
 
-Agent: cursor  
-Result: done  
-Release: 1.8.8
+Agent: claude-opus
+Result: done
 
-## Journey status
-J1 / J4: preserve, no status change (audit + limits register only).
-
-## Summary
-Surround foundations confirmed in place (layout registry, bus up/down-mix through 7.1.4, surround panner TS/native/UI, L/R/Sub monitor stage, VST3 bus negotiation, WAV masks + RF64, codec channel ceilings). Registered in `docs/spec/immersive-limits.md`. Gaps for IMM-foundation-gaps listed in `planning/reports/IMM-foundation-audit.md` (G1–G8).
-
-## Evidence
-- `npm run typecheck` — exit 0
-- Targeted tests — 94 pass / 0 fail; audioQuality 5 pass
-- `npm test` — 6529 pass, 1 fail unrelated (`test/sampleStreamNative.test.ts` voice prefetch; not touched)
-- `npm run build` — exit 0
-
-## Output
-- `docs/spec/immersive-limits.md`
-- `planning/reports/IMM-foundation-audit.md`
-- Commit: `a05ce1144`
+Journey: built-in effect editing unchanged/working; full npm test 6605 tests, 6594 pass, 0 fail, 11 skipped; typecheck + build ok.
+Fixed M1 (limiter Ceiling dBTP), M2 (synced Time/Rate dimmed + tooltip, readout after Note value), M3 (reverb cuts Off below 20 Hz / 1000 Hz), M4 (utility knob row + switch row), M5 (9 editors x 7 themes x 2 sizes re-shot), L1 (Sample / True peak pills), L2 (dynamics segmented centred). insertEditor 19/19.
+Commits c0d08105a, 4123295d7 + final. Follow-up: queue/3589i1b-UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md (last review round).
+Full report: planning/reports/FIX-UI-builtin-fx-editors-dynamics-time-review.md
