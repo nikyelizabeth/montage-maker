@@ -193,6 +193,7 @@ import { checkShellPath } from './shellOpen'
 import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
 import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
+import { TempoMap } from '../shared/music/timebase'
 import type { ChaseTransportView } from '../shared/pictureOutputChase'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -2686,6 +2687,19 @@ function registerIpc(): void {
     storage: { read: () => readAppJson<unknown>('timecode-sync'), write: v => writeAppJson('timecode-sync', v) },
     service: () => midiCaptureSources.service(),
     transport: transportSnapshot,
+    // ST6a: MIDI Clock leader pulses come from main's copy of the synced section's tempo map (never from a window).
+    tempoMap: (() => {
+      let cached: { sec: object; map: TempoMap | null } | null = null
+      return (): TempoMap | null => {
+        const sec = midiCaptureSources.section()
+        if (!sec) return null
+        if (cached?.sec === sec) return cached.map
+        let map: TempoMap | null = null
+        try { map = new TempoMap({ tempo: sec.tempoMap, sig: sec.timeSigMap }, sec.sampleRate) } catch { map = null }
+        cached = { sec, map }
+        return map
+      }
+    })(),
     apply: (step) => broadcast('timecodeSync:step', step) // editor only (windows.ts): the window that owns the transport
   })
   // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.

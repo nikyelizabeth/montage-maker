@@ -183,6 +183,8 @@ export interface MidiOutputSystemReply { queued: number; refused: number; sent: 
 /** Exactly the two MTC shapes the native validMtcSystemMessage accepts. */
 export function validMtcSystemBytes(b: unknown): b is number[] {
   if (!Array.isArray(b) || !b.every((x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 255)) return false
+  if (b.length === 1) return b[0] === 0xf8 || b[0] === 0xfa || b[0] === 0xfb || b[0] === 0xfc // ST6a MIDI clock, start, continue, stop
+  if (b.length === 3) return b[0] === 0xf2 && b[1] < 0x80 && b[2] < 0x80 // ST6a song position pointer
   if (b.length === 2) return b[0] === 0xf1 && b[1] < 0x80
   if (b.length !== 10 || b[0] !== 0xf0 || b[1] !== 0x7f || b[3] !== 0x01 || b[4] !== 0x01 || b[9] !== 0xf7) return false
   return b.slice(2, 9).every((x) => x < 0x80)

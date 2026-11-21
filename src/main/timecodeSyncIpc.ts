@@ -8,6 +8,8 @@
  * is injected so a fake service can drive it.
  */
 import { MidiSyncPump } from './midiSyncPump'
+import { MidiClockLeaderPump, type MidiClockLeaderStatus } from './midiClockLeaderPump'
+import type { TempoMap } from '../shared/music/timebase'
 import { MtcLeaderPump, TimecodeSyncPump, type MtcLeaderStatus, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
 import { loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, DEFAULT_TIMECODE_SYNC_SETTINGS, type TimecodeSyncSettings } from '../shared/timecodeSyncSettings'
 import type { ChaseTransportView } from '../shared/pictureOutputChase'
@@ -24,19 +26,22 @@ export interface TimecodeSyncIpcDeps {
   /** The running audio service or null. Status only: never creates it. */
   service(): TimecodeSyncService | null
   transport(): TransportSnapshot | null
+  /** The project tempo map for the MIDI Clock leader (null without a music section). Optional: absent = no clock output. */
+  tempoMap?(): TempoMap | null
   /** One chase step for the window that owns the transport (cp2), with the transport sample rate for locate. */
   apply(step: TimecodeSyncStep & { sampleRate: number }): void
   intervalMs?: number
 }
 
-export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean; loopback: boolean; mtcSend: MtcLeaderStatus }
+export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean; loopback: boolean; mtcSend: MtcLeaderStatus; clockSend: MidiClockLeaderStatus }
 
 const OFF_STATUS: TimecodeSyncPublicStatus = {
   source: 'off', state: 'idle', timecode: null, driftPpm: 0, decoded: 0, errors: 0, dropouts: 0, dropped: 0, leaderRunning: false, leaderTimecode: null,
   running: false, serviceRunning: false, mtcActive: false, loopback: false, mtcSend: { running: false, outputId: null, sent: 0, refused: 0, error: null },
+  clockSend: { running: false, outputId: null, sent: 0, refused: 0, error: null },
 }
 
-type Pumps = { timecode: TimecodeSyncPump; midi: MidiSyncPump; mtc: MtcLeaderPump }
+type Pumps = { timecode: TimecodeSyncPump; midi: MidiSyncPump; mtc: MtcLeaderPump; clock: MidiClockLeaderPump }
 
 export interface TimecodeSyncHandle {
   stop(): Promise<void>
@@ -98,7 +103,14 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
       config: () => ({ on: settings.mtcLeader, outputId: settings.mtcOutputId, rate: settings.chase.rate, startOffsetFrames: settings.chase.startOffsetFrames }),
       transport: () => deps.transport(),
     })
-    return { timecode, midi, mtc }
+    // ST6a: MIDI Clock leader, same output path as MTC (midiOutputSystem on the service host clock).
+    const clock = new MidiClockLeaderPump({
+      request: m => s.request(m),
+      config: () => ({ on: settings.clockLeader, outputId: settings.clockOutputId }),
+      transport: () => deps.transport(),
+      tempoMap: () => deps.tempoMap?.() ?? null,
+    })
+    return { timecode, midi, mtc, clock }
   }
 
   /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
@@ -108,7 +120,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
     running = false
     const p = pumps
-    stopping = Promise.all([p.timecode.stop(), p.midi.stop(), p.mtc.stop()]).then(() => undefined, () => undefined).finally(() => { stopping = null })
+    stopping = Promise.all([p.timecode.stop(), p.midi.stop(), p.mtc.stop(), p.clock.stop()]).then(() => undefined, () => undefined).finally(() => { stopping = null })
     return stopping
   }
 
@@ -129,6 +141,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     void pumps.midi.tick()
     void pumps.timecode.tick()
     void pumps.mtc.tick()
+    void pumps.clock.tick()
   }
   const timer = setInterval(tick, deps.intervalMs ?? 25)
   timer.unref?.()
@@ -150,7 +163,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   })
   handle('timecodeSync:status', (): TimecodeSyncPublicStatus => {
     if (!available() || !pumps) return { ...OFF_STATUS, source: available() ? settings.source : 'off' }
-    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active, loopback, mtcSend: pumps.mtc.status() }
+    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active, loopback, mtcSend: pumps.mtc.status(), clockSend: pumps.clock.status() }
   })
   // Diagnostics: "Test loopback" (the reader decodes the leader's own signal inside the service; needs source LTC + leader on).
   handle('timecodeSync:loopback', (_e, on: unknown) => {

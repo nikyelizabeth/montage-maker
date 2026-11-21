@@ -1,31 +1,31 @@
-﻿## STATE (updated 2026-11-21T15:36:00Z by cursor)
-Last commit: 1ca12d329 1.8.8 immersive: IMM-foundation-audit mark done and log (Cursor)
-Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report + commits a05ce1144 / 1ca12d329
-Next action: none (task done)
-Failing: none for this task (full npm test had 1 unrelated sampleStreamNative fail left untouched)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-21 by Claude)
+Last commit: see git log (ST6a cp3 MIDI clock leader)
+Done: cp2 follower pump (earlier), MTC leader/chase (ST6c), cp3 MIDI Clock leader sender: main pump + settings (clockLeader/clockOutputId) + wire/native validator widened for F8/FA/FB/FC/F2
+Next action: (a) build:native via hw.ps1 and run test:native for the widened system-message validator (C++ not compiled yet); (b) Sync settings UI rows for Clock leader (output picker) + clock follower input; (c) clock follower -> transport tempo/position apply in the renderer; (d) rewrite the "not yet in the app" section of docs/help/music/controllers.md, DAW-FEATURE-MATRIX row, COVERAGE, harness screenshot
+Failing: none (C++ change untested: not built this session)
+Files in progress (uncommitted): none after the cp3 commit
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: IMM-foundation-audit
-Release: 1.8.8
-Slice: A (objects and speakers)
+Agents: claude
+Id: ST6a-midi-sync-engine-and-ui-wiring
+Release: 1.6.11
 Lane: A
-Size: small
-Owns: docs/spec/immersive-limits.md (new), planning/reports/
-Must-not-touch: stable checkout/data, runner scripts, src/ and native/ code (audit only)
-Tests: npm run typecheck; targeted: node --import ./test/ts-hooks.mjs --test test/channelLayout.test.ts (and the surround panner/monitor speaker tests found at checkpoint 1)
-Depends: PQ8-1.8.8
-Output: a05ce1144, 1ca12d329; docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md
+Size: medium
+Depends: ST6-midi-clock-mtc (core done, commit in CODEX-LOG)
+Owns: src/shared/music/midiSync.ts, native/audio-service (sync input/output), src/main (MIDI port routing), src/renderer (Sync settings), test/midiSync*.test.ts, docs/help/music, planning/reports
+Must-not-touch: project format beyond additive sync settings
 
-## Goal
-Verify the surround foundations that already exist and register the limits, so later tasks add only what is missing (never a second layout registry, panner or monitor stage). Journey: J1 stage mix/master/export, J4 sound-mix/delivery (preserve, no status change).
+# Goal
+Connect the pure ST6 core (src/shared/music/midiSync.ts: MidiClockLeader/Follower, MtcDecoder/Follower) to the 1.6.7 MIDI device layer and the transport.
+1. Route realtime bytes (F8/FA/FB/FC/F2/F1, full-frame SysEx) from the MIDI input path with host-clock timestamps (src/shared/midiClock.ts) into the followers; no allocation/lock/IPC wait on the audio thread (done when: native/RT test shows zero allocations in the sync callback).
+2. Leader mode: emit clock + start/stop/continue/SPP and MTC from the transport on a chosen MIDI output.
+3. Follower mode: transport follows tempo/position; Sync settings (Off default, Leader/Follower, port, MTC rate, offset); Ctrl K entries via the command registry.
+4. Update docs/help/music/controllers.md ("not yet in the app" section becomes real), real harness screenshot, DAW-FEATURE-MATRIX row, help/COVERAGE.
+5. Tests: loopback/virtual-port end-to-end, drift over a simulated hour, existing midiSync.test.ts stays green.
 
-## Checkpoints
-1. Audit table (feature | file/symbol | test | verdict exists/partial/missing) for: layout registry + routing (channelLayout.ts), surround panner (surroundPan.ts, SurroundPanner.h/.tsx), monitor speaker stage (monitorSpeakers.ts, MonitorSpeakers.h), VST3 bus negotiation, downmix/upmix rules, WAVE channel masks / RF64 / W64 > 4 GB, FLAC/AAC/Opus channel ceilings, device channel counts (WASAPI shared/exclusive, ASIO, CoreAudio). Done when every row has a file path and a quoted test result or "untested".
-2. Write docs/spec/immersive-limits.md: measured/known limits register (device, plugin, file, CPU) and the verified 11.1 / 7.1.4 / 9.1.6 speaker positions the panner needs (source requires verification before spatial panning). Done when each limit cites a source or a measurement.
-3. List gaps for IMM-foundation-gaps in the report. Done when every gap names a bounded fix <= 3 h or is deferred with reason.
-
-Acceptance: planning/replan/IMM-1.8.8-COMMON.md (binding). Commit: `1.8.8 immersive: IMM-foundation-audit ... (Claude)`.
+# Manager decisions
+- Core is a TempoSyncBackend (follower) so the Link/other backends share one interface.
+- Sync stays off by default; 29.97 is drop-frame only (23.976 deferred to ST6b with LTC).

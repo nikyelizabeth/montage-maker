@@ -25,12 +25,15 @@ export interface TimecodeSyncSettings {
   /** MTC leader: quarter frames + full frame on locate to a MIDI output (cp3). */
   mtcLeader: boolean
   mtcOutputId: string | null
+  /** ST6a: MIDI Clock leader (Start/Continue/Stop, Song Position, 24 ppqn pulses from the project tempo) to a MIDI output. Off by default. */
+  clockLeader: boolean
+  clockOutputId: string | null
   chase: ChaseSettings
 }
 
 export const DEFAULT_TIMECODE_SYNC_SETTINGS: TimecodeSyncSettings = {
   source: 'off', ltcInputChannel: 0, mtcInputId: null, leader: false, leaderChannel: 1, userBits: 0, level: 0.25,
-  mtcLeader: false, mtcOutputId: null, chase: { ...DEFAULT_CHASE },
+  mtcLeader: false, mtcOutputId: null, clockLeader: false, clockOutputId: null, chase: { ...DEFAULT_CHASE },
 }
 
 export const TIMECODE_SYNC_LIMITS = {
@@ -72,9 +75,14 @@ export function validateTimecodeSyncSettings(v: unknown): TimecodeSyncSettings |
   if (typeof v['leader'] !== 'boolean' || typeof v['mtcLeader'] !== 'boolean') return null
   if (!whole(v['userBits'], 0, 0xffffffff)) return null
   if (!num(v['level'], 0, 1)) return null
+  // ST6a fields are additive: absent (an older stored value or window) means Off; present must be valid.
+  const clockLeader = v['clockLeader'] ?? false
+  const clockOutputId = v['clockOutputId'] ?? null
+  if (typeof clockLeader !== 'boolean' || !id(clockOutputId)) return null
   const chase = validateChase(v['chase'])
   if (!chase) return null
   return {
+    clockLeader, clockOutputId,
     source: v['source'] as TimecodeSyncSource, ltcInputChannel: v['ltcInputChannel'], mtcInputId: v['mtcInputId'], leader: v['leader'],
     leaderChannel: v['leaderChannel'], userBits: v['userBits'], level: v['level'], mtcLeader: v['mtcLeader'], mtcOutputId: v['mtcOutputId'], chase,
   }
@@ -115,5 +123,5 @@ export const levelToDb = (level: number): number => (level > 0 ? Math.round(20 *
 
 /** True when anything needs the pumps: a follow source, the LTC leader or the MTC leader. */
 export function timecodeSyncActive(s: TimecodeSyncSettings): boolean {
-  return s.source !== 'off' || s.leader || s.mtcLeader
+  return s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader
 }

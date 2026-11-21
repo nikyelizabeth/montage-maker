@@ -66,6 +66,12 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(sys([{ bytes: [0xf1, 0x25], dueNs: 1 }]), true)
   assert.equal(sys([{ bytes: [0xf0, 0x7f, 0x7f, 1, 1, 0x21, 2, 3, 4, 0xf7], dueNs: 0 }], true), true)
   assert.equal(sys([{ bytes: [0x90, 60, 100], dueNs: 1 }]), false)
+  // ST6a: MIDI clock realtime + song position pointer; nothing else of those lengths
+  for (const b of [0xf8, 0xfa, 0xfb, 0xfc]) assert.equal(sys([{ bytes: [b], dueNs: 1 }]), true)
+  assert.equal(sys([{ bytes: [0xf2, 0x10, 0x01], dueNs: 1 }]), true)
+  assert.equal(sys([{ bytes: [0xf9], dueNs: 1 }]), false)
+  assert.equal(sys([{ bytes: [0xf2, 0x80, 0x01], dueNs: 1 }]), false)
+  assert.equal(sys([{ bytes: [0x90], dueNs: 1 }]), false)
   assert.equal(sys([{ bytes: [0xf1, 0x80], dueNs: 1 }]), false)
   assert.equal(sys([{ bytes: [0xf1, 1], dueNs: -1 }]), false)
   assert.equal(sys([{ bytes: [0xf1, 1], dueNs: 1, extra: 1 }]), false)
