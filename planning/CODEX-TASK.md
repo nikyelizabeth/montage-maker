@@ -1,38 +1,33 @@
 ﻿## STATE (updated 2026-11-20 by claude)
-Last commit: see git log (REVIEW-1.6.20 report commit)
-Done: REVIEW-1.6.20 (typecheck clean; npm test 6421 tests, 6411 pass, 0 fail, 10 skipped; build ok)
-Next action: run queued FIX-REVIEW-1.6.20-ml (0700z1), then QA-1.6.20.
+Last commit: (this commit) FIX-REVIEW-1.6.20-ml
+Done: 1 (effects cleaner + test), 2 (remove clears part files, test), 3 (report, log)
+Next action: none; QA-1.6.20 is next in the queue.
 Failing: none
-Files in progress (uncommitted): none of mine (entry tree dirty: planning/app, docs/HEALTH.md, journeys results)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: REVIEW-1.6.20
+Id: FIX-REVIEW-1.6.20-ml
 Release: 1.6.20
 Lane: A
-Model: opus
-Agents: claude-opus,claude
-Size: large
-Depends: COLOUR-C1, COLOUR-C2, COLOUR-C3, COLOUR-C4, NF3-detect, NF3-apply, AE-manifest, AE-download, UIREVIEW-COLOUR-C1, R-release-1.6.19
-Owns: planning/reports/REVIEW-1.6.20.md; bounded fixes via new numbered tasks before QA
-Must-not-touch: stable checkout/data; runner/release scripts
-Tests: npm run typecheck; npm test; npm run build (evidence in report); security-first review of all 1.6.20 commits since prior release
-Patent: review user-initiated AI/network paths (Aâ€“E)
+Model: sonnet
+Agents: claude
+Size: small
+Depends: REVIEW-1.6.20
+Owns: src/shared/colour/lookPreset.ts; src/shared/colour/lookPaste.ts; src/main/models/manager.ts; test/colourLook.test.ts; test/models.test.ts; planning/reports/FIX-REVIEW-1.6.20-ml.md
+Must-not-touch: stable checkout/data; runner/release scripts; export defaults
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/colourLook.test.ts test/models.test.ts
+Patent: none
 
 # Goal
-Review every 1.6.20 commit vs task acceptance and security first (protected media/analysis/model stores, untrusted LUT/grade paste, model pin/verify, no GPL in product, preview/export colour parity, no brand names). Fix small findings in-session; queue FIX-REVIEW-1.6.20-ml (and friends) before QA.
-
-# Acceptance
-- Findings table ranked critical/high/medium/low in the report.
-- No untracked critical/high remains unqueued.
-- Result: done only when review complete; CODEX-LOG line appended.
+Close REVIEW-1.6.20 findings 1 and 3 (planning/reports/REVIEW-1.6.20.md).
 
 # Checkpoints
-1. Inventory commits/ids; security pass.
-2. Fix small or file FIX-REVIEW-* before QA.
-3. Report + log.
+1. Finding 1: `cleanLookPreset` and `applyLookPresetToClip` pass `effects` through the existing filter-stack cleaner (find it with Grep for the cleaner used by clip `effects` on project load; reuse it, add no new schema). Done when a test shows an unknown key, a non-array or an oversized effects blob is dropped or clamped, and a valid stack round-trips unchanged.
+2. Finding 3: model reset/remove clears `.part`, `.prev` and `.verified` files (call `cleanPartFiles`, or show that remove deletes the whole model folder). Done when a models test leaves a `.part` and a `.verified` file, removes the model, and finds neither.
+3. Report, STATE, CODEX-LOG line. Commit subject ends `(Claude)`.
 
-
-## Runner 2026-11-20T14:26:58: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+# Manager decisions
+- Not a security-policy change: the fix is input cleaning only. A preset that fails the cleaner is dropped (fail safe), never repaired silently.
+- The Real-ESRGAN weights licence item stays in the legal packet; no code action here.

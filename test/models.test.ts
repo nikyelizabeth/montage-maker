@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -451,6 +451,34 @@ test('AE-1: unpinned enhance files are listed; shipped enhance entries stay pinn
   const up = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)!
   assert.deepEqual(unpinnedFiles([{ ...up, files: [{ ...up.files[0]!, sha256: '', size: 0 }] }]), [`${REAL_ESRGAN_X4_ID}/${up.files[0]!.name}`])
   assert.ok(!unpinnedFiles(MODELS).some((p) => p.startsWith(REAL_ESRGAN_X4_ID) || p.startsWith(RIFE49_ID)))
+})
+
+test('FIX-REVIEW-1.6.20-ml: remove leaves no .part / .prev / .verified files', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mm-rm-'))
+  try {
+    const caps = capabilitiesFor({ inProfile: false, isAdmin: true })
+    const entry: ModelEntry = {
+      id: 'clip-rm',
+      role: 'embed',
+      licence: 'MIT',
+      licenceUrl: 'https://example.com/LICENSE',
+      revision: 'a'.repeat(40),
+      files: [{ name: 'm.bin', url: `https://huggingface.co/o/r/resolve/${'a'.repeat(40)}/m.bin`, size: BODY.length, sha256: SHA }]
+    }
+    const dir = path.join(root, 'clip-rm')
+    await mkdir(dir, { recursive: true })
+    for (const n of ['m.bin.part', 'm.bin.prev', 'm.bin.verified']) await writeFile(path.join(dir, n), 'x')
+    const m = new ModelManager({ root, entries: [entry], caps: () => caps, freeBytes: async () => 1e12 })
+    assert.deepEqual(await m.remove('clip-rm'), { ok: true })
+    assert.deepEqual(await readdir(root), [])
+    // The explicit cleaner also clears them while keeping the model file itself.
+    await mkdir(dir, { recursive: true })
+    for (const n of ['m.bin', 'm.bin.part', 'm.bin.verified']) await writeFile(path.join(dir, n), 'x')
+    await cleanPartFiles(dir)
+    assert.deepEqual(await readdir(dir), ['m.bin'])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('LA-2: ModelManager.status labels catalogue rows as local', async () => {

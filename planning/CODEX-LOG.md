@@ -12,3 +12,4 @@
 2026-11-20 | FIX-QA-1.6.19 | Agent: claude | 86748dbfd | partial | cp1-cp3 done (cycle, complexity extractions health OK, pluginHostNative 5/5 green; npm test 6400/6410 pass 0 fail, build OK); cp4 electron binary blocked (npm rebuild refused x3)
 2026-11-20 | FIX-QA-1.6.19 | Agent: claude | 86748dbfd | done | cp4 done: electron.exe present, journeys starts the app (58/58 checks); J1 stage 2/3 MIDI "engine not ready" regression queued as 4845cc
 2026-11-20 | REVIEW-1.6.20 | Agent: claude | pending | done | deps landed; typecheck clean, npm test 6411/6421 pass 0 fail, build OK; 0 critical/high, 2 medium (preset effects uncleaned, Real-ESRGAN weights licence open), queued FIX-REVIEW-1.6.20-ml (0700z1)
+2026-11-20 | FIX-REVIEW-1.6.20-ml | Agent: claude | pending | done | preset effects cleaned (known keys, modes, 64 KB, depth 8; bad = preset dropped); remove already deletes folder, test added; typecheck clean, colourLook+models 32/32
