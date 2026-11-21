@@ -27,9 +27,10 @@ Bake order inside the grade: primary sliders → wheels → curves (then looks /
 
 Match the selected clip to a **reference clip** (or match the selection using another panel in the same scene as the reference):
 
-1. Open **Colour** and scroll to **Match colour**.
+1. Open **Colour** and scroll to **Match colour / shot match**.
 2. Choose a reference clip, set **Strength** (0–100%; 0% changes nothing), then **Match to reference**.
 3. Or use **Match scene panels** when another panel in the scene should be the reference.
+4. For multi-panel compositing, select the look you want to keep and use **Match others to this** — see [Shot matching](shot-matching.md).
 
 Mirage samples Lab colour statistics from the pictures (no network, no model download) and writes **editable** grade controls — exposure, contrast, temperature, tint and saturation — on the same GradeSpec path as the sliders above. Existing wheels and curves stay; you can keep adjusting after the match. One undo step restores the previous grade.
 

@@ -1,6 +1,8 @@
 import type { FilterName, TransitionKind } from '../types'
+import { BLEND_LABELS, FF_BLEND } from '../montage/blendOps'
 import type { BlendMode } from '../montage/model'
 import type { CostClass, ImplRef, OperationDef, OutOfCore, ParamSpec, PreviewVariant } from './types'
+// LAY-luma-key: keyOps symbols referenced by KEY_LUMA impls (test/vor checks file+symbol).
 
 /**
  * The operations that exist today, with where their preview and FFmpeg code lives. Stage A: this is
@@ -90,13 +92,9 @@ const look = (r: LookRow): OperationDef => ({
 
 // ---- Blend modes ----
 
-const BLENDS: Record<BlendMode, { label: string; ff: string }> = {
-  normal: { label: 'Normal', ff: 'normal' },
-  screen: { label: 'Screen', ff: 'screen' },
-  multiply: { label: 'Multiply', ff: 'multiply' },
-  add: { label: 'Add', ff: 'addition' },
-  overlay: { label: 'Overlay', ff: 'overlay' }
-}
+const BLENDS: Record<BlendMode, { label: string; ff: string }> = Object.fromEntries(
+  (Object.keys(FF_BLEND) as BlendMode[]).map((mode) => [mode, { label: BLEND_LABELS[mode].split(' (')[0], ff: FF_BLEND[mode] }])
+) as Record<BlendMode, { label: string; ff: string }>
 
 const blend = (mode: BlendMode): OperationDef => ({
   id: `blend.${mode}`,
@@ -115,7 +113,7 @@ const blend = (mode: BlendMode): OperationDef => ({
   previewVariant: { skippable: mode !== 'normal', reducedResolution: 'same', note: mode === 'normal' ? 'normal is the base composite and is never skipped' : undefined },
   impls: [
     impl('preview-canvas', 'native', 'src/shared/montage/blendOps.ts', 'COMPOSITE'),
-    impl('ffmpeg', 'native', 'src/main/bgSegments.ts', 'FF_BLEND')
+    impl('ffmpeg', 'native', 'src/shared/montage/blendOps.ts', 'FF_BLEND')
   ],
   cpuPath: 'ffmpeg',
   parity: { id: `blend.${mode}` }
@@ -287,6 +285,71 @@ const TEXT: OperationDef = {
   parity: { id: 'text.render' }
 }
 
+/** Classical luma key (LAY-luma-key). Chroma (X1) registers a sibling op later — same key family. */
+const KEY_LUMA: OperationDef = {
+  id: 'key.luma',
+  version: 1,
+  group: 'key',
+  label: 'Luma key',
+  params: [
+    { id: 'threshold', unit: 'ratio', min: 0, max: 1, default: 0.5, drivers: CONST },
+    { id: 'softness', unit: 'ratio', min: 0, max: 1, default: 0.1, drivers: CONST },
+    { id: 'invert', unit: 'enum', default: 'false', options: ['false', 'true'], drivers: CONST }
+  ],
+  colourSpace: 'display-rgb8',
+  alpha: 'generates',
+  time: 'none',
+  determinism: 'tolerance',
+  tolerance: {
+    ...STD_TOLERANCE,
+    knownDifference: 'preview Rec.709 softstep vs FFmpeg lumakey threshold/tolerance/softness; soft edges may differ by a few levels (EN-8)'
+  },
+  cost: costOf(1.5),
+  live: 'reduced-quality',
+  outOfCore: { class: 'per-pixel' },
+  previewVariant: { skippable: true, reducedResolution: 'same', note: 'CPU ImageData path; skipped preview shows the unkeyed picture' },
+  impls: [
+    impl('preview-canvas', 'native', 'src/shared/montage/keyOps.ts', 'applyLumaKeyRgba'),
+    impl('ffmpeg', 'native', 'src/shared/montage/keyOps.ts', 'ffLumaKey')
+  ],
+  cpuPath: 'ffmpeg',
+  parity: { id: 'key.luma' }
+}
+
+/** Vector masks + garbage mattes (LAY-masks). Distinct from panel-exclusion overlayMask. */
+const MASK_VECTOR: OperationDef = {
+  id: 'mask.vector',
+  version: 1,
+  group: 'mask',
+  label: 'Vector mask',
+  params: [
+    { id: 'shape', unit: 'enum', default: 'rect', options: ['rect', 'ellipse', 'polygon', 'bezier'], drivers: CONST },
+    { id: 'feather', unit: 'ratio', min: 0, max: 1, default: 0, drivers: KF },
+    { id: 'opacity', unit: 'ratio', min: 0, max: 1, default: 1, drivers: KF },
+    { id: 'invert', unit: 'enum', default: 'false', options: ['false', 'true'], drivers: CONST },
+    { id: 'garbage', unit: 'enum', default: 'false', options: ['false', 'true'], drivers: CONST }
+  ],
+  colourSpace: 'display-rgb8',
+  alpha: 'generates',
+  time: 'none',
+  determinism: 'tolerance',
+  tolerance: {
+    ...STD_TOLERANCE,
+    knownDifference:
+      'preview softstep / polygon raster vs FFmpeg geq (rect/ellipse) or drawn alphamerge (polygon/Bezier); soft edges and poly fill may differ by a few levels (EN-8 ROI)'
+  },
+  cost: costOf(2),
+  live: 'reduced-quality',
+  outOfCore: { class: 'per-pixel' },
+  previewVariant: { skippable: true, reducedResolution: 'same', note: 'CPU ImageData path; skipped preview shows the unmasked picture' },
+  impls: [
+    impl('preview-canvas', 'native', 'src/shared/montage/maskOps.ts', 'applyMasksRgba'),
+    impl('ffmpeg', 'native', 'src/shared/montage/maskOps.ts', 'ffMasks')
+  ],
+  cpuPath: 'ffmpeg',
+  parity: { id: 'mask.vector' }
+}
+
 export const OPERATIONS: readonly OperationDef[] = [
   ...LOOKS.map(look),
   ...(Object.keys(BLENDS) as BlendMode[]).map(blend),
@@ -294,7 +357,9 @@ export const OPERATIONS: readonly OperationDef[] = [
   TRANSFORM,
   CROP,
   ...(Object.keys(TRANSITIONS) as Exclude<TransitionKind, 'cut'>[]).map(transition),
-  TEXT
+  TEXT,
+  KEY_LUMA,
+  MASK_VECTOR
 ]
 
 // Grade ops are declared in gradeOps.ts but not merged here until COLOUR-K5 adds parity fixtures.

@@ -100,8 +100,21 @@ export interface ClipInstance {
   /**
    * Whole-frame overlays are cut away over this clip's panel while the clip shows (an explicit
    * rectangular mask; the overlay itself is composited once over the whole picture).
+   * Distinct from vector shape masks (`masks`) — panel-exclusion only.
    */
   overlayMask?: boolean
+  /**
+   * Keyframed vector masks + garbage mattes (LAY-masks): rect / ellipse / polygon / Bezier with
+   * feather, invert, opacity. Absent = none. Distinct from `overlayMask` panel exclusion.
+   * See `maskOps.ts`. Stamps `requires: vector-masks` when set.
+   */
+  masks?: import('./maskOps').VectorMask[]
+  /**
+   * Optional classical luma key (LAY-luma-key): threshold / softness / invert.
+   * Absent = off. Older builds ignore it; this build stamps `requires: luma-key` when set
+   * (see `keyOps.ts`). Full colour key is deferred.
+   */
+  key?: import('./keyOps').KeySpec
   /** Sound level of this clip in dB (videos). */
   gain?: number
   /**
@@ -236,6 +249,16 @@ export interface ScenePanel {
   bg?: { color?: string; media?: string; a?: number }
   /** Keyframes (times from the start of the scene; see `keyframes.ts`). Older builds ignore them. */
   kf?: KeyframeMap
+  /**
+   * Vector masks + garbage mattes on the panel's assembled picture (LAY-masks). Absent = none.
+   * Distinct from clip `overlayMask` panel-exclusion holes. See `maskOps.ts`.
+   */
+  masks?: import('./maskOps').VectorMask[]
+  /**
+   * Optional classical luma key on the panel's assembled picture (LAY-luma-key). Absent = off.
+   * See `keyOps.ts`. Older builds ignore it.
+   */
+  key?: import('./keyOps').KeySpec
   /**
    * Lane lock (CE-sync-lock): when true, inserts/trims/moves/deletes that would mutate this lane are refused.
    * Absent / false = unlocked (legacy). Omit on save when false.
@@ -570,8 +593,25 @@ export interface OverlayPreset {
   seed?: number
 }
 
-/** How an overlay mixes with the picture under it. 'add' sums the light (brightens, clips at white). */
-export type BlendMode = 'normal' | 'screen' | 'multiply' | 'add' | 'overlay'
+/**
+ * How an overlay / background layer mixes with the picture under it.
+ * Registry lives in `blendOps.ts` (`BLEND_MODES` / `COMPOSITE` / `FF_BLEND`).
+ * 'add' sums the light (brightens, clips at white). Extended modes are classical canvas+FFmpeg pairs.
+ */
+export type BlendMode =
+  | 'normal'
+  | 'screen'
+  | 'multiply'
+  | 'add'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'softLight'
+  | 'hardLight'
+  | 'difference'
+  | 'exclusion'
+  | 'colorDodge'
+  | 'colorBurn'
 
 /** One overlay a rule repeats inside panels: a preset with its opacity and blend. */
 export interface OverlayLook {
@@ -580,17 +620,21 @@ export interface OverlayLook {
   blend?: BlendMode
 }
 
-/** An overlay: a file from `Project.layerMedia`, a built-in shape or a preset, over the whole picture, one panel or one clip. */
+/**
+ * An overlay: a file from `Project.layerMedia`, a built-in shape, a preset, or an adjustment layer
+ * (LAY-adjustment: grades everything beneath within range + mask; see `adjustmentLayers.ts`).
+ */
 export interface Layer {
   id: string
   name: string
-  /** Item of `Project.layerMedia`; unset for a shape or preset. */
+  /** Item of `Project.layerMedia`; unset for a shape, preset or adjustment. */
   sourceId?: string
   shape?: ShapeStyle
   preset?: OverlayPreset
   /**
    * 'frame': positioned on the whole picture; 'panel': on one panel of `scene`, cut off at its
    * edges; 'clip': on the panel of clip `clip` while it shows (it follows the clip's moves and trims).
+   * Adjustment layers (`adjustment: true` via adjustmentLayers.ts) use the same targets.
    */
   target: 'frame' | 'panel' | 'clip'
   /** Scene it belongs to (it then moves with the scene); unset: the whole montage. Panel layers need one. */
@@ -603,6 +647,16 @@ export interface Layer {
   start: number
   duration: number
   blend?: BlendMode
+  /**
+   * Vector masks + garbage mattes on this overlay (LAY-masks). Absent = none.
+   * Distinct from clip `overlayMask` panel-exclusion holes. See `maskOps.ts`.
+   */
+  masks?: import('./maskOps').VectorMask[]
+  /**
+   * Optional classical luma key on this overlay (LAY-luma-key). Absent = off.
+   * Linked layers share it with other look fields. See `keyOps.ts`.
+   */
+  key?: import('./keyOps').KeySpec
   /** Seconds into the clip where it starts (GIFs and videos). */
   in?: number
   end?: LayerEnd

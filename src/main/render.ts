@@ -64,6 +64,8 @@ import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shar
 import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
 import { attachGradesToTimeline } from '../shared/colour/clipGrade'
 import { attachLensToTimeline } from '../shared/colour/clipLens'
+import { attachKeysToTimeline, ffFlattenKeyed, ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
+import { attachMasksToTimeline, ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
 import { attachUserLutsToTimeline } from '../shared/colour/clipUserLut'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { ensureGradeCube } from './gradeCubes'
@@ -315,6 +317,8 @@ export function planScene(
   attachGradesToTimeline(arrangement, index, all)
   attachUserLutsToTimeline(arrangement, index, all)
   attachLensToTimeline(arrangement, index, all)
+  attachKeysToTimeline(arrangement, index, all)
+  attachMasksToTimeline(arrangement, index, all)
   const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
   // Stacking order (G2): lanes and their rectangles back to front, as the Preview draws them.
   const stacked = inDrawOrder(shown.lanes, shown.rects)
@@ -536,12 +540,23 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const gradeFx = ffGrade(seg.clip.grade, gradeCube)
     const lutFx = ffUserLut(userCube)
     const lookFx = (w: number, h: number): string => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
+    // LAY-luma-key: after looks/LUT so the keyer sees the graded picture (shared softstep with preview).
+    // Show-through slices keep alpha; opaque cells flatten keyed holes onto the cell background.
+    const keyFx = keyActive(seg.clip.key)
+      ? ffLumaKeySuffix(seg.clip.key) + (seg.pad ? ',format=yuva420p' : `,${ffFlattenKeyed(seg.look.background)}`)
+      : ''
+    // LAY-masks: rect/ellipse via geq; polygon/Bezier need drawn alphamerge (unit path covers geq; harness for drawn).
+    const maskList = seg.clip.masks
+    const maskFx =
+      masksActive(maskList) && masksGeQCapable(maskList)
+        ? ffMasksSuffix(maskList) + (seg.pad || keyActive(seg.clip.key) ? '' : `,${ffFlattenKeyed(seg.look.background)}`)
+        : ''
     // SF-11: lens correction before grade (shared coeffs with preview CPU warp).
     // Default: lens → grade → looks → user LUT; lut-then-grade puts the user LUT before the colour grade.
     const fx: Fx =
       ul?.order === 'lut-then-grade'
-        ? (w, h) => ffLens(seg.clip.lens, w) + lutFx + gradeFx + lookFx(w, h)
-        : (w, h) => ffLens(seg.clip.lens, w) + gradeFx + lookFx(w, h) + lutFx
+        ? (w, h) => ffLens(seg.clip.lens, w) + lutFx + gradeFx + lookFx(w, h) + keyFx + maskFx
+        : (w, h) => ffLens(seg.clip.lens, w) + gradeFx + lookFx(w, h) + lutFx + keyFx + maskFx
     const picture = segmentPicture(seg, F, fx, hdrOf(s))
     if (seg.pad) {
       // Show-through: centred on its slice of the scene's background instead of padded with a colour.

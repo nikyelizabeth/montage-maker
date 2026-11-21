@@ -378,7 +378,15 @@ test('preview and export agree: blend modes map one to one, and the 8-bit alpha 
     screen: ['screen', 'screen'],
     multiply: ['multiply', 'multiply'],
     overlay: ['overlay', 'overlay'],
-    add: ['lighter', 'addition']
+    add: ['lighter', 'addition'],
+    darken: ['darken', 'darken'],
+    lighten: ['lighten', 'lighten'],
+    softLight: ['soft-light', 'softlight'],
+    hardLight: ['hard-light', 'hardlight'],
+    difference: ['difference', 'difference'],
+    exclusion: ['exclusion', 'exclusion'],
+    colorDodge: ['color-dodge', 'dodge'],
+    colorBurn: ['color-burn', 'burn']
   }
   for (const m of BLEND_MODES) assert.deepEqual([COMPOSITE[m], FF_BLEND[m]], expected[m], m)
   for (const o of [0, 0.004, 0.1, 0.25, 0.4, 0.5, 0.666, 0.999, 1, -1, 2, 0.5 + 1 / 512]) {

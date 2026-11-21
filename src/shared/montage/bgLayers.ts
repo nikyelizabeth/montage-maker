@@ -1,6 +1,7 @@
 import type { Scoped } from './effects'
-import { BLEND_MODES, MAX_BG_LAYERS, type BackgroundRule, type BgFit } from './background'
+import { MAX_BG_LAYERS, type BackgroundRule, type BgFit } from './background'
 import { normalizeArea, type BgArea } from './bgAreas'
+import { isBlendMode } from './blendOps'
 import type { BlendMode } from './model'
 
 /**
@@ -58,7 +59,7 @@ export function patchLayer(r: BackgroundRule, p: LayerPatch): BackgroundRule {
     else out.opacity = o
   }
   if (p.blend !== undefined) {
-    if (p.blend === 'normal' || !BLEND_MODES.includes(p.blend)) delete out.blend
+    if (p.blend === 'normal' || !isBlendMode(p.blend)) delete out.blend
     else out.blend = p.blend
   }
   if (p.enabled !== undefined) {

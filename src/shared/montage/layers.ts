@@ -1,5 +1,7 @@
 import type { LayerPreset, MediaItem, Project } from '../types'
+import { isAdjustmentLayer } from './adjustmentLayers'
 import { gutterPx, panelRects, parseResolution, type PxRect } from './layouts'
+import { isBlendMode } from './blendOps'
 import type { Arrangement, BlendMode, ClipInstance, Layer, Scene, ShapeStyle } from './model'
 import { OVERLAY_PRESETS } from './overlayPresets'
 import { clipFrames, sceneFrames } from './resolve'
@@ -37,8 +39,8 @@ export interface OverlayMask {
   f1: number
 }
 
-/** Blend of a layer; unset is normal. */
-export const blendOf = (l: Pick<Layer, 'blend'>): BlendMode => l.blend ?? 'normal'
+/** Blend of a layer; unset or unknown is normal. */
+export const blendOf = (l: Pick<Layer, 'blend'>): BlendMode => (l.blend && isBlendMode(l.blend) ? l.blend : 'normal')
 
 /** Where a clip shows: its scene, its panel's position in the scene and its output frames [f0, f1). */
 export interface ClipPlace {
@@ -190,7 +192,9 @@ export function placeLayers(p: Pick<Project, 'layerMedia' | 'render' | 'arrangem
   layers.forEach((layer, index) => {
     if (layer.hidden) return
     const item = layerItem(p, layer)
-    if (layer.sourceId ? !item || item.missing : !layer.shape && !layer.preset) return
+    const adjustment = isAdjustmentLayer(layer)
+    // Adjustments need no media/shape/preset; ordinary overlays still require one.
+    if (!adjustment && (layer.sourceId ? !item || item.missing : !layer.shape && !layer.preset)) return
     const frames = layerFrames(layer, a, fps, item, places)
     const t = frames && targetRect(layer, a, W, H, gutter, places)
     if (!frames || !t) return
@@ -323,7 +327,28 @@ export const shapeScale = (W: number, H: number): number => Math.min(W, H) / 108
 // ---------- Edits (pure: each returns a new layer list) ----------
 
 /** What linked copies share. Timing, scope, lock, visibility and name stay per copy. */
-export const LOOK_KEYS = ['sourceId', 'shape', 'preset', 'blend', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'fadeIn', 'fadeOut', 'in', 'end', 'sound', 'gain'] as const satisfies readonly (keyof Layer)[]
+export const LOOK_KEYS = [
+  'sourceId',
+  'shape',
+  'preset',
+  'adjustment',
+  'grade',
+  'blend',
+  'key',
+  'masks',
+  'x',
+  'y',
+  'w',
+  'h',
+  'rotation',
+  'opacity',
+  'fadeIn',
+  'fadeOut',
+  'in',
+  'end',
+  'sound',
+  'gain'
+] as const satisfies readonly (keyof Layer)[]
 
 const isLook = (k: string): boolean => (LOOK_KEYS as readonly string[]).includes(k)
 

@@ -28,6 +28,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-send-to | Send to another studio | [music-video/send-to.md](music-video/send-to.md) | send to, live link, copy, Ctrl K, Edit, Tools, song, clip | Live — Edit/Tools › Send to + Ctrl K (REACH-01/12) |
 | whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
 | heic-photos | HEIC and HEIF photos | [video/heic-photos.md](video/heic-photos.md) | HEIC, HEIF, Windows HEIF, libheif, Convert decoder | COLOUR-HEIC — OS prefer + label |
+| preset-browser | Preset browser | [video/preset-browser.md](video/preset-browser.md) | presets, effects library, favourites, tags, apply, import | FX-preset-browser — Tools › Preset browser… |
 | colour-correction | Colour correction | [video/colour-correction.md](video/colour-correction.md) | grade, exposure, wheels, curves, match colour, before after | COLOUR-K5 — Inspector Colour |
 | luts | LUTs (.cube) | [video/luts.md](video/luts.md) | LUT, .cube, intensity, Library LUT | COLOUR-K6 — user LUT |
 | lut-export | Export grade as LUT | [video/lut-export.md](video/lut-export.md) | export .cube, 17, 33, 65, bake grade | COLOUR-SF12 |

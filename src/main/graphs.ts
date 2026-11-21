@@ -1,3 +1,5 @@
+import { keyActive } from '../shared/montage/keyOps'
+import { masksActive } from '../shared/montage/maskOps'
 import { barBlurRadius, croppedSize, fitRect, resolveFit } from '../shared/montage/resolve'
 import { dissolveExpr, fadeInExpr, fadeOutExpr, type Join } from '../shared/montage/transitions'
 import { isShaped } from '../shared/montage/txmath'
@@ -21,7 +23,8 @@ export const ffColor = (hex: string): string => (hex.toLowerCase() === BLACK ? '
 export const seeThroughClip = (clip: Clip): boolean => !!clip.item?.alpha && (clip.item.kind === 'image' || clip.item.kind === 'gif')
 
 /** SDR picture laid on a background slice: its alpha plane survives to the slice composite (every other route flattens it first). */
-export const keepsAlpha = (clip: Clip, onSlice: boolean, hdrExport?: HdrSettings | null): boolean => seeThroughClip(clip) && onSlice && !hdrExport
+export const keepsAlpha = (clip: Clip, onSlice: boolean, hdrExport?: HdrSettings | null): boolean =>
+  (seeThroughClip(clip) || keyActive(clip.key) || masksActive(clip.masks)) && onSlice && !hdrExport
 
 /**
  * Whether a scene can use the original single-pass xstack graph: a built-in grid with no gap, on
@@ -29,14 +32,23 @@ export const keepsAlpha = (clip: Clip, onSlice: boolean, hdrExport?: HdrSettings
  * centres the lanes it is given, so a scene with a hidden panel (left out of `lanes`) or a
  * see-through one goes through the overlay path, which puts each panel at its own rectangle.
  */
-export function plainStack(o: { mediaBackground: boolean; plainGrid: boolean; background: string; rects: { w: number; h: number }[]; lanes: Pick<Lane, 'opacity' | 'z' | 'edges' | 'bg'>[]; panels: number }): boolean {
+export function plainStack(o: {
+  mediaBackground: boolean
+  plainGrid: boolean
+  background: string
+  rects: { w: number; h: number }[]
+  lanes: Pick<Lane, 'opacity' | 'z' | 'edges' | 'bg' | 'key' | 'masks'>[]
+  panels: number
+}): boolean {
   const r = o.rects
   return (
     !o.mediaBackground &&
     o.plainGrid &&
     o.background === BLACK &&
     r.every((x) => x.w === r[0].w && x.h === r[0].h) &&
-    o.lanes.every((l) => l.opacity === undefined && l.z === undefined && l.edges === undefined && l.bg === undefined) &&
+    o.lanes.every(
+      (l) => l.opacity === undefined && l.z === undefined && l.edges === undefined && l.bg === undefined && !keyActive(l.key) && !masksActive(l.masks)
+    ) &&
     o.lanes.length === o.panels
   )
 }

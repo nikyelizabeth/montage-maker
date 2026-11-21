@@ -21,8 +21,9 @@ test('every filter, blend mode and transition in the product is registered', () 
   for (const f of Object.keys(FILTER_HELP).filter((k) => k !== 'none')) assert.ok(operation(`look.${f}`), `look.${f}`)
   for (const b of Object.keys(COMPOSITE)) assert.ok(operation(`blend.${b}`), `blend.${b}`)
   for (const t of Object.keys(TRANSITION_LABELS).filter((k) => k !== 'cut')) assert.ok(operation(`transition.${t}`), `transition.${t}`)
-  for (const id of ['composite.opacity', 'transform.affine', 'geometry.crop', 'text.render']) assert.ok(operation(id), id)
-  assert.equal(OPERATIONS.length, 11 + 5 + 9 + 4)
+  for (const id of ['composite.opacity', 'transform.affine', 'geometry.crop', 'text.render', 'key.luma', 'mask.vector']) assert.ok(operation(id), id)
+  // looks + blends (COMPOSITE) + transitions (non-cut) + opacity/transform/crop/text + key.luma + mask.vector
+  assert.equal(OPERATIONS.length, 11 + Object.keys(COMPOSITE).length + 9 + 6)
 })
 
 test('transition params match the settings each kind uses', () => {

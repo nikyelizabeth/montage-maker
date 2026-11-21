@@ -15,6 +15,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | New Browser window | `file.newBrowserWindow` | `window.api.browser.do('newWindow')` |
 | File | New Music Project (DAW-B6; File > New submenu, Home tile; hidden while the `musicStudio` flag is off) | `file.newMusic` | `App.newMusicProject`: first-run sheet, then the empty project plus `starterMusicSection`, opened in Music Studio |
 | View | Audio device setup (DAW-B6; hidden while the flag is off; opened from the Music Studio status line) | `music.deviceSetup` | `App.setShowAudioSetup`: `AudioDeviceSetup` in a dialog |
+| Tools | Preset browser… (FX-preset-browser; Montage workspace) | `fx.openPresetBrowser` | `App.setShowFxPresetBrowser`: `FxPresetBrowser` dialog (W1 effect/transition/look presets; search, favourites, tags, apply via existing clip paths) |
 | Tools | Plugins… (DAW-E2; Music / Music Video only, hidden while the flag is off) | `music.pluginBrowser` | `App.setShowPlugins`: `PluginBrowser` in a dialog (list, search, scan, quarantine, folders) |
 | Tools | Loop browser… (REACH-02/03; Music / Music Video only) | `music.loopBrowser` | `LoopBrowserHost.open`: `LoopBrowser` dialog (Library audio ∪ installed pack loops, audition, drag onto arrangement) |
 | Tools | Controller mapping… (FIX-DAW-E8b; Music / Music Video only, Command Search; the Mixer > Tools button is a second access point) | `music.controllerMapping` | `Mixer` registers it (editor window): opens `MidiLearnDialog` (profile-level MIDI controller bindings) |

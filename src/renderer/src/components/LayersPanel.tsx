@@ -19,10 +19,14 @@ import { OVERLAY_PRESETS, PRESET_KINDS, PRESET_LOOP } from '../../../shared/mont
 import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
-import { addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { adjustmentGradeOf, isAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
+import { addAdjustmentLayer, addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import * as store from '../store/project'
 import { useSelection } from '../store/selection'
 import { BLEND_LABELS, OverlayRuleFields } from './OverlayRuleFields'
+import { AddAdjustmentButton, AdjustmentGradeFields } from '../ui/AdjustmentGradeFields'
+import { LumaKeyFields } from '../ui/LumaKeyFields'
+import { MaskFields } from '../ui/MaskFields'
 
 const SHAPES: { type: ShapeType; label: string }[] = [
   { type: 'rect', label: 'Rectangle' },
@@ -48,6 +52,7 @@ export function layerWarnings(p: Project): string[] {
 }
 
 function kindIcon(p: Project, l: Layer): string {
+  if (isAdjustmentLayer(l)) return '◐'
   if (l.preset) return '✦'
   if (l.shape) return '◆'
   const m = layerItem(p, l)
@@ -78,6 +83,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
         <button title="Choose a picture, GIF or video to lay over the whole montage (transparent PNGs and videos keep their transparency)" onClick={() => void add()}>
           Add picture or video…
         </button>
+        <AddAdjustmentButton onClick={() => addAdjustmentLayer()} />
         <select
           aria-label="Add a shape"
           title="Add a rectangle, ellipse, line or other shape as a new overlay layer"
@@ -451,20 +457,44 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         )}
       </div>
       {slider('Rotation', l.rotation ?? 0, -180, 180, 1, `${l.rotation ?? 0}°`, (v) => set({ rotation: v || undefined }, 'Rotate layer', 'rotation'), 'Turn the layer, −180° to 180°')}
-      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'), 'How solid the layer is, 0–100 %; lower lets the montage show through')}
+      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'), isAdjustmentLayer(l) ? 'How strongly the grade mixes with the picture beneath, 0–100 %' : 'How solid the layer is, 0–100 %; lower lets the montage show through')}
       {slider('Fade in', l.fadeIn ?? 0, 0, 3, 0.05, `${(l.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Layer fade in', 'fadeIn'), 'Seconds the layer takes to fade in when it appears, 0–3')}
       {slider('Fade out', l.fadeOut ?? 0, 0, 3, 0.05, `${(l.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Layer fade out', 'fadeOut'), 'Seconds the layer takes to fade out before it ends, 0–3')}
 
-      <label className="field">
-        <span>Blend</span>
-        <select value={l.blend ?? 'normal'} disabled={locked} title={tip('How the layer mixes with the picture under it; Normal simply covers it')} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
-          {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
-            <option key={b} value={b}>
-              {BLEND_LABELS[b]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {isAdjustmentLayer(l) ? (
+        <AdjustmentGradeFields
+          grade={adjustmentGradeOf(l)}
+          locked={locked}
+          onChange={(grade, label, coalesce) => set({ grade }, label, coalesce)}
+        />
+      ) : (
+        <label className="field">
+          <span>Blend</span>
+          <select value={l.blend ?? 'normal'} disabled={locked} title={tip('How the layer mixes with the picture under it; Normal simply covers it')} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
+            {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
+              <option key={b} value={b}>
+                {BLEND_LABELS[b]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!isAdjustmentLayer(l) && (
+        <LumaKeyFields
+          testId="layer-luma-key"
+          value={l.key}
+          disabled={locked}
+          onChange={(key, label, coalesce) => set({ key }, label, coalesce)}
+        />
+      )}
+
+      <MaskFields
+        testId="layer-vector-mask"
+        value={l.masks}
+        disabled={locked}
+        onChange={(masks, label, coalesce) => set({ masks }, label, coalesce)}
+      />
 
       {l.shape && <ShapeFields shape={l.shape} locked={locked} onChange={(shape, coalesce) => set({ shape }, 'Shape style', coalesce ? 'shape' : undefined)} />}
       {l.preset && <PresetFields preset={l.preset} locked={locked} onChange={(preset, coalesce) => set({ preset }, 'Preset settings', coalesce ? 'preset' : undefined)} />}

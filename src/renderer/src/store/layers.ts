@@ -1,5 +1,6 @@
 import { castDraft, current } from 'immer'
 import { useSyncExternalStore } from 'react'
+import { defaultAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
 import { usedExtraMedia } from '../../../shared/montage/background'
 import { clipPanel, defaultLayerBox, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
 import { keepInside, nudgeBy } from '../../../shared/montage/textSnap'
@@ -43,6 +44,9 @@ export function editLayers(label: string, fn: (layers: Layer[], p: Project) => L
       if (!next) return
       if (next.length) d.arrangement.layers = castDraft(next)
       else delete d.arrangement.layers
+      // Hand-edited overlays: skip settle's regenerate so layers (incl. adjustments) stay on the
+      // same arrangement the preview engine just received.
+      d.arrangement.edited = true
       // Overlay files no layer (or background) uses any more are dropped with them.
       const used = usedExtraMedia({ render: p.render, arrangement: { ...p.arrangement, layers: next } })
       if (d.layerMedia && d.layerMedia.some((m) => !used.has(m.id))) {
@@ -127,6 +131,16 @@ export function addPreset(preset: OverlayPreset, look?: LayerPreset['look'], nam
     if (blend !== 'normal') layer.blend = blend
     for (const k of Object.keys(layer) as (keyof Layer)[]) if (layer[k] === undefined) delete layer[k]
     return [...layers, layer]
+  })
+  if (id) selectLayer(id)
+}
+
+/** Adds an adjustment layer over the whole frame from the playhead (5 s). Grades everything beneath. */
+export function addAdjustmentLayer(): void {
+  let id = ''
+  editLayers('Add adjustment layer', (layers, p) => {
+    id = newLayerId(layers)
+    return [...layers, defaultAdjustmentLayer(id, { target: 'frame', ...timing(p, null) })]
   })
   if (id) selectLayer(id)
 }

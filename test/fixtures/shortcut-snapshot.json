@@ -2315,6 +2315,15 @@
     "local": false,
     "menu": []
   },
+  "fx.openPresetBrowser": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
   "section.notes": {
     "shortcut": null,
     "also": [],

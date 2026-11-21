@@ -1,6 +1,14 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
 import { focusFor, reframeAspectOf, type AspectId } from '../../../shared/montage/aspectReframe'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
+import {
+  adjustmentGradeOf,
+  applyAdjustmentRgba8,
+  isAdjustmentLayer
+} from '../../../shared/montage/adjustmentLayers'
+import { applyLumaKeyRgba, keyActive, lumaParamsOf } from '../../../shared/montage/keyOps'
+import { applyMasksRgba, masksActive, samplePrimaryMask } from '../../../shared/montage/maskOps'
+import { sampleKeys } from '../../../shared/montage/keyframes'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
@@ -1158,6 +1166,42 @@ export class PreviewEngine {
         const kf = F - pl.f0
         const alpha = layerAlpha(l, kf, pl.f1 - pl.f0, fps)
         const { box, item } = pl
+        // LAY-adjustment: grade the picture already drawn beneath this layer's box (below-only).
+        if (isAdjustmentLayer(l)) {
+          if (alpha <= 0) continue
+          const tw = Math.max(1, Math.round(box.w * k))
+          const th = Math.max(1, Math.round(box.h * k))
+          const sx = Math.round(box.x * k)
+          const sy = Math.round(box.y * k)
+          try {
+            const img = g.getImageData(sx, sy, tw, th)
+            applyAdjustmentRgba8(img.data, tw, th, adjustmentGradeOf(l), alpha, l.masks)
+            // putImageData ignores clip; draw via a temp canvas so panel scopes stay cut.
+            const off =
+              typeof OffscreenCanvas !== 'undefined'
+                ? new OffscreenCanvas(tw, th)
+                : Object.assign(document.createElement('canvas'), { width: tw, height: th })
+            const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+            if (!og) {
+              exact = false
+              continue
+            }
+            og.putImageData(img, 0, 0)
+            g.save()
+            g.setTransform(k, 0, 0, k, 0, 0)
+            if (pl.clip) {
+              g.beginPath()
+              g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
+              g.clip()
+            }
+            g.drawImage(off as unknown as CanvasImageSource, box.x, box.y, box.w, box.h)
+            g.restore()
+          } catch {
+            // Tainted canvas: skip this frame (CPU/offline export still applies). Honest fallback.
+            exact = false
+          }
+          continue
+        }
         let src: CanvasImageSource | null = null
         if (l.preset) {
           src = this.presetFrame(l.id, l.preset, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)), presetPhase(l.preset, F, fps))
@@ -1188,6 +1232,26 @@ export class PreviewEngine {
           }
         }
         if (!src || alpha <= 0) continue
+        let drawSrc: CanvasImageSource = src
+        if (keyActive(l.key) || masksActive(l.masks)) {
+          const tw = Math.max(1, Math.round(box.w * k))
+          const th = Math.max(1, Math.round(box.h * k))
+          const off = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(tw, th) : Object.assign(document.createElement('canvas'), { width: tw, height: th })
+          const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+          if (og) {
+            og.clearRect(0, 0, tw, th)
+            og.drawImage(src, 0, 0, tw, th)
+            try {
+              const img = og.getImageData(0, 0, tw, th)
+              if (keyActive(l.key)) applyLumaKeyRgba(img.data, lumaParamsOf(l.key))
+              if (masksActive(l.masks)) applyMasksRgba(img.data, tw, th, l.masks)
+              og.putImageData(img, 0, 0)
+              drawSrc = off as unknown as CanvasImageSource
+            } catch {
+              // Tainted canvas: draw unmasked/unkeyed rather than break preview (honest CPU fallback).
+            }
+          }
+        }
         g.save()
         g.setTransform(k, 0, 0, k, 0, 0)
         if (pl.clip) {
@@ -1206,7 +1270,7 @@ export class PreviewEngine {
         g.globalAlpha = Math.min(1, alpha)
         g.translate(box.x + box.w / 2, box.y + box.h / 2)
         if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
-        g.drawImage(src, -box.w / 2, -box.h / 2, box.w, box.h)
+        g.drawImage(drawSrc, -box.w / 2, -box.h / 2, box.w, box.h)
         g.restore()
       }
     }
@@ -1352,6 +1416,20 @@ export class PreviewEngine {
       }
       // A see-through panel: its paints are drawn on their own and laid over what is behind them.
       if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+      if (keyActive(panel.key)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], panelKey: panel.key }
+      if (masksActive(panel.masks)) {
+        const tSec = localFrame / this.project!.render.fps
+        const primary = panel.masks![0]!
+        const mkf: Parameters<typeof samplePrimaryMask>[1] = {}
+        if (panel.kf?.maskX?.length) mkf!.maskX = sampleKeys(panel.kf.maskX, tSec, primary.x ?? 0.1)
+        if (panel.kf?.maskY?.length) mkf!.maskY = sampleKeys(panel.kf.maskY, tSec, primary.y ?? 0.1)
+        if (panel.kf?.maskW?.length) mkf!.maskW = sampleKeys(panel.kf.maskW, tSec, primary.w ?? 0.8)
+        if (panel.kf?.maskH?.length) mkf!.maskH = sampleKeys(panel.kf.maskH, tSec, primary.h ?? 0.8)
+        if (panel.kf?.maskFeather?.length) mkf!.maskFeather = sampleKeys(panel.kf.maskFeather, tSec, primary.feather ?? 0)
+        if (panel.kf?.maskOpacity?.length) mkf!.maskOpacity = sampleKeys(panel.kf.maskOpacity, tSec, primary.opacity ?? 1)
+        const sampled = samplePrimaryMask(panel.masks, Object.keys(mkf!).length ? mkf : undefined)
+        if (sampled) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], panelMasks: sampled }
+      }
       // Empty cell + keyed opacity: no paintKeyed path, so fold into the panel opacity field (with static opacity).
       else if (pst && pst.opacity < 1) {
         for (let k = start; k < paints.length; k++) {
@@ -1549,7 +1627,22 @@ export class PreviewEngine {
     const lensSpec = lensOf(shot.clip)
     const lensFx = hasLens({ lens: lensSpec }) ? { lens: lensSpec } : {}
     const userLutFx = this.userLutFxOf(shot.clip)
-    const fx ={ filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
+    const keyFx = keyActive(shot.clip.key) ? { key: shot.clip.key } : {}
+    let masksFx: { masks?: ReturnType<typeof samplePrimaryMask> } = {}
+    if (masksActive(shot.clip.masks)) {
+      const tSec = (shot.k ?? 0) / this.project!.render.fps
+      const primary = shot.clip.masks![0]!
+      const mkf: Parameters<typeof samplePrimaryMask>[1] = {}
+      if (shot.clip.kf?.maskX?.length) mkf!.maskX = sampleKeys(shot.clip.kf.maskX, tSec, primary.x ?? 0.1)
+      if (shot.clip.kf?.maskY?.length) mkf!.maskY = sampleKeys(shot.clip.kf.maskY, tSec, primary.y ?? 0.1)
+      if (shot.clip.kf?.maskW?.length) mkf!.maskW = sampleKeys(shot.clip.kf.maskW, tSec, primary.w ?? 0.8)
+      if (shot.clip.kf?.maskH?.length) mkf!.maskH = sampleKeys(shot.clip.kf.maskH, tSec, primary.h ?? 0.8)
+      if (shot.clip.kf?.maskFeather?.length) mkf!.maskFeather = sampleKeys(shot.clip.kf.maskFeather, tSec, primary.feather ?? 0)
+      if (shot.clip.kf?.maskOpacity?.length) mkf!.maskOpacity = sampleKeys(shot.clip.kf.maskOpacity, tSec, primary.opacity ?? 1)
+      const sampled = samplePrimaryMask(shot.clip.masks, Object.keys(mkf!).length ? mkf : undefined)
+      if (sampled) masksFx = { masks: sampled }
+    }
+    const fx = { filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx, ...keyFx, ...masksFx }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }

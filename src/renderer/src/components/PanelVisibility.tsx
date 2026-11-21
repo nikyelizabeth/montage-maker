@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import { linkedPanels } from '../../../shared/montage/effects'
+import type { Arrangement } from '../../../shared/montage/model'
+import { setKey, type KeySpec } from '../../../shared/montage/keyOps'
+import { setMasks, type VectorMask } from '../../../shared/montage/maskOps'
 import { describeDelete, planPanelDelete, sharingScenes, type DeleteScope } from '../../../shared/montage/panelDelete'
 import { panelLabel } from '../../../shared/montage/panelName'
 import { isHidden, opacityOf } from '../../../shared/montage/panelOpacity'
@@ -8,8 +11,11 @@ import { usePreviewState } from '../preview/active'
 import { useAdvancedMode } from '../store/editorMode'
 import { deleteScenePanel, setPanelOpacity } from '../store/panelEdits'
 import { useProjectState } from '../store/project'
-import { PanelEdgesFields } from './PanelEdgesFields'
+import * as store from '../store/project'
+import { LumaKeyFields } from '../ui/LumaKeyFields'
+import { MaskFields } from '../ui/MaskFields'
 import { PanelBackgroundFields } from './PanelBackgroundFields'
+import { PanelEdgesFields } from './PanelEdgesFields'
 
 let drags = 0
 
@@ -106,6 +112,40 @@ export function PanelVisibility({
       )}
       {!quick && <PanelEdgesFields sceneId={sceneId} panelId={panelId} />}
       {!quick && <PanelBackgroundFields sceneId={sceneId} panelId={panelId} />}
+      {!quick && (
+        <LumaKeyFields
+          testId="panel-luma-key"
+          value={panel.key}
+          onChange={(key, label, coalesce) => {
+            store.edit(
+              label,
+              (d) => {
+                const a = d.arrangement as unknown as Arrangement
+                for (const { panel: pn } of linkedPanels(a, sceneId, panelId)) setKey(pn, key as KeySpec | undefined)
+                a.edited = true
+              },
+              coalesce ? { coalesce, sticky: true } : {}
+            )
+          }}
+        />
+      )}
+      {!quick && (
+        <MaskFields
+          testId="panel-vector-mask"
+          value={panel.masks}
+          onChange={(masks, label, coalesce) => {
+            store.edit(
+              label,
+              (d) => {
+                const a = d.arrangement as unknown as Arrangement
+                for (const { panel: pn } of linkedPanels(a, sceneId, panelId)) setMasks(pn, masks as VectorMask[] | undefined)
+                a.edited = true
+              },
+              coalesce ? { coalesce, sticky: true } : {}
+            )
+          }}
+        />
+      )}
       <div className="row wrap">
         {hidden || (!quick && opacity < 1) ? (
           <button

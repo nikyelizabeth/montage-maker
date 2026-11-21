@@ -13,12 +13,21 @@ import { classify } from './scan'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
 import { extraMediaPaths } from '../shared/montage/background'
+import {
+  adjustmentGradeOf,
+  isAdjustmentLayer
+} from '../shared/montage/adjustmentLayers'
+import { FF_BLEND } from '../shared/montage/blendOps'
+import { filterPath } from '../shared/jpeg2000'
+import { ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
+import { ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, scrollCropExpr, scrollOf, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
+import { ensureGradeCube } from './gradeCubes'
 
 /**
  * Overlay layers in the export: stills and shapes are drawn once at their box size (sharp), moving
@@ -150,6 +159,11 @@ export async function layersPlan(
   const shared = new Map<string, { k: number; users: number[] }>()
   let count = 0
   chains.forEach((c, i) => {
+    if (c.adjustment) {
+      // No media input — graph grades a crop of the picture beneath.
+      at[i] = -1
+      return
+    }
     if (typeof c.input === 'string') {
       let sh = shared.get(c.input)
       if (!sh) {
@@ -185,6 +199,37 @@ export async function layersPlan(
         const next = g === groups.length - 1 ? '[olv]' : `[olb${g}]`
         let c: Timed & { blend: BlendMode } = group[0]
         let top: string
+        // LAY-adjustment: crop under → lut3d → opacity/mask alpha → overlay back (below-only).
+        if (group.length === 1 && group[0].adjustment) {
+          const adj = group[0]
+          const a = adj.adjustment!
+          const on = shown(adj)
+          parts.push(`${cur}split[olu${g}][olk${g}]`)
+          cur = `[olu${g}]`
+          const op = Math.max(0, Math.min(1, a.opacity))
+          const steps = [
+            `trim=start_frame=${adj.f0}:end_frame=${adj.f1}`,
+            `crop=${adj.w}:${adj.h}:${adj.x}:${adj.y}`,
+            ...(hdr ? [outputToSdr(hdr)] : []),
+            'format=gbrp',
+            ...(a.cube ? [`lut3d=file=${filterPath(a.cube)}`] : []),
+            'format=rgba',
+            ...(op < 1 ? [`colorchannelmixer=aa=${n6(op)}`] : [])
+          ]
+          const maskBody = a.maskSuffix.startsWith(',') ? a.maskSuffix.slice(1) : a.maskSuffix
+          if (maskBody) steps.push(maskBody)
+          parts.push(`[olk${g}]${steps.join(',')}[olx${g}]`)
+          top = `[olx${g}]`
+          if (hdr) {
+            parts.push(`${top}${graphicsToOutput(hdr, 'yuva444p10le')}[olh${g}]`)
+            top = `[olh${g}]`
+          }
+          parts.push(
+            `${cur}${top}overlay=x=${adj.x}:y=${adj.y}:eof_action=pass:repeatlast=0${hdr ? ':format=yuv420p10' : ''}:enable='${on}'${next}`
+          )
+          cur = next
+          return
+        }
         if (group.length === 1) top = laid(group[0])
         else {
           // Chains that don't touch, drawn on one transparent canvas over their bounds.
@@ -211,9 +256,10 @@ export async function layersPlan(
           parts.push(`${top}split[olc${g}][ola${g}]`, `[ola${g}]alphaextract[olm${g}]`, `[olc${g}]format=gbrp[olg${g}]`)
           if (c.blend === 'add') {
             // Canvas 'lighter': the layer's light weighted by its transparency, added (clipped at white).
-            parts.push(`[olg${g}][olm${g}]alphamerge,premultiply=inplace=1,format=gbrp[olp${g}]`, `[olr${g}][olp${g}]blend=all_mode=addition:enable='${on}',format=rgba[olx${g}]`)
+            parts.push(`[olg${g}][olm${g}]alphamerge,premultiply=inplace=1,format=gbrp[olp${g}]`, `[olr${g}][olp${g}]blend=all_mode=${FF_BLEND.add}:enable='${on}',format=rgba[olx${g}]`)
           } else {
-            parts.push(`[olr${g}][olg${g}]blend=all_mode=${c.blend}:enable='${on}',format=gbrap[olx0${g}]`, `[olx0${g}][olm${g}]alphamerge,format=rgba[olx${g}]`)
+            // Shared FF_BLEND map (LAY-blend): same names as background stackJob.
+            parts.push(`[olr${g}][olg${g}]blend=all_mode=${FF_BLEND[c.blend]}:enable='${on}',format=gbrap[olx0${g}]`, `[olx0${g}][olm${g}]alphamerge,format=rgba[olx${g}]`)
           }
           top = `[olx${g}]`
         }
@@ -237,6 +283,11 @@ interface Chain extends Timed {
   /** The chain from the input's label. */
   chain: (src: string) => string
   blend: BlendMode
+  /**
+   * LAY-adjustment: grade the picture under the box (no media input). `cube` may be '' for
+   * identity grade (opacity/mask still apply). Graph builder must not call `chain`/`laid`.
+   */
+  adjustment?: { cube: string; opacity: number; maskSuffix: string }
 }
 
 /**
@@ -273,6 +324,30 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
   const n = pl.f1 - pl.f0
   const D = n / F
   const blend = blendOf(l)
+  // LAY-adjustment: no media — graph grades a crop of the picture beneath.
+  if (isAdjustmentLayer(l)) {
+    const cut = pl.clip ?? { x: 0, y: 0, w: W, h: H }
+    const c = clipToPanel(box.x, box.y, box.w, box.h, cut)
+    if (!c) return null
+    const cube = await ensureGradeCube(work, adjustmentGradeOf(l))
+    const op = l.opacity ?? 1
+    const maskSuffix =
+      masksActive(l.masks) && masksGeQCapable(l.masks) ? ffMasksSuffix(l.masks) : ''
+    // Identity grade + full opacity + no mask: skip (no picture change).
+    if (!cube && op >= 1 && !maskSuffix) return null
+    return {
+      input: [],
+      chain: () => '',
+      x: c.x,
+      y: c.y,
+      w: c.w,
+      h: c.h,
+      f0: pl.f0,
+      f1: pl.f1,
+      blend: 'normal',
+      adjustment: { cube, opacity: Math.max(0, Math.min(1, op)), maskSuffix }
+    }
+  }
   const rot = ((l.rotation ?? 0) % 360 + 360) % 360
   const o = rotatedOrigin(box, rot)
   let x = o.x
@@ -301,6 +376,14 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     steps.push('format=rgba', 'setsar=1')
     if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
     if (crop) steps.push(crop.slice(1))
+    if (keyActive(l.key)) {
+      const key = ffLumaKeySuffix(l.key)
+      if (key) steps.push(key.slice(1))
+    }
+    if (masksActive(l.masks) && masksGeQCapable(l.masks)) {
+      const mask = ffMasksSuffix(l.masks)
+      if (mask) steps.push(mask.slice(1))
+    }
     const op = l.opacity ?? 1
     if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
     const c: Chain = {
@@ -353,6 +436,16 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
   steps.push('setsar=1')
   if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
   if (crop) steps.push(crop.slice(1))
+  // LAY-luma-key: shared softstep on alpha before opacity/fades (same params as preview).
+  if (keyActive(l.key)) {
+    const key = ffLumaKeySuffix(l.key)
+    if (key) steps.push(key.slice(1))
+  }
+  // LAY-masks vector shapes (distinct from panel-exclusion drawbox holes below).
+  if (masksActive(l.masks) && masksGeQCapable(l.masks)) {
+    const mask = ffMasksSuffix(l.masks)
+    if (mask) steps.push(mask.slice(1))
+  }
   const op = l.opacity ?? 1
   if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
   if (l.fadeIn && l.fadeIn > 0) steps.push(`fade=t=in:st=0:d=${n6(l.fadeIn)}:alpha=1`)

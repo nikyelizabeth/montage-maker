@@ -11,9 +11,15 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
 - [Film look](film-look.md) — Grain, Soft glow, and Vignette (first-slice film-style looks; no brand names)
+- [Blend modes](blend-modes.md) — overlay / background layer blend registry (preview = export; no brand names)
+- [Luma key](luma-key.md) — threshold / softness / invert on clips, overlays and panels (preview = export; colour key later)
+- [Adjustment layers](adjustment-layers.md) — grade everything beneath within range + mask (shared GradeSpec; preview = export)
+- [Vector masks](masks.md) — rect / ellipse / polygon / Bezier + garbage mattes (preview = export; distinct from whole-frame overlay exclusion)
+- [Preset browser](preset-browser.md) — effect stacks, transition sets and looks (search, favourites, apply)
 - [Panel animation](panel-animation.md) — fade / slide / zoom / stagger and layout morph on panel keyframes (M2)
 - [Value and speed graph](keyframe-graph.md) — per-property keyframe graph (handles, presets, multi-select; same data as the keyframe lane)
 - [Colour correction](colour-correction.md) — nondestructive grade (exposure…vibrance); preview/export share one LUT bake
+- [Shot matching](shot-matching.md) — multi-panel look unify via Match colour (COLOUR-C3 reuse; editable GradeSpec)
 - [Copy and paste look](copy-paste-look.md) — Paste Attributes checklist (colour / curves / wheels / LUT / effects) and named look presets
 - [Video scopes](scopes.md) — Waveform Monitor, Vectorscope (skin-tone line), Histogram from the post-colour Preview
 - [Colour grade and HDR](colour-and-hdr.md) — tonemap before grade in preview; SDR-limited HDR export with a grade; MaxCLL/MaxFALL preserved

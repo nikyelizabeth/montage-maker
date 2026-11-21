@@ -1,9 +1,10 @@
 import type { OverlayRule, Scoped } from '../../../shared/montage/effects'
+import { BLEND_LABELS } from '../../../shared/montage/blendOps'
 import type { BlendMode, OverlayLook, OverlayPresetKind } from '../../../shared/montage/model'
 import { OVERLAY_PRESETS, PRESET_KINDS } from '../../../shared/montage/overlayPresets'
 import { EffectSample } from './EffectSample'
 
-export const BLEND_LABELS: Record<BlendMode, string> = { normal: 'Normal', screen: 'Screen (lighten)', multiply: 'Multiply (darken)', add: 'Add (glow)', overlay: 'Overlay (contrast)' }
+export { BLEND_LABELS }
 
 type Mode = 'off' | 'single' | 'stack' | 'random' | 'cycle'
 
