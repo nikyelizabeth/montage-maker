@@ -1,43 +1,35 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: d876fa223 FIX-DAW-E6-3-review (task already done; this session closes a stale re-promotion)
-Done: cp1 23f529c19, cp2+cp3 bae93bb14, cp4+cp5 d38737e09, UIREVIEW 4ef9c4407, fix d876fa223
-Next action: none; task done.
-Failing: none (audioPdc + pdcDisplay 17/17 pass on re-check)
-Files in progress (uncommitted): none (pre-existing dirty files from other sessions left untouched)
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: a670654b1 DAW-E6-3: stale re-promotion closed
+Done: cp1 7eb02e201; cp2 MX-2d; cp3 MX2g/MX2h/MX2j; cp4 6b79c7441; cp5 1d3b59592 + e8d47a22a (stale re-promotion; monitor tests 24/24 pass)
+Next action: none, task closed
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: DAW-E6-3
+Model: sonnet
+Id: MX2c-monitoring-latency-solo-feedback-ui
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E6-2 (3560b)
-Owns: src/main (audio session: getPdc polling), src/shared, src/renderer (mixer strip latency/CPU readout, plugin slot details), docs/help, test/, planning/app/checks, planning/reports
-Must-not-touch: native/, stable 1.2.0 checkout and data
+Size: large
+Depends: MX2b-monitoring-engine-wiring-and-ui (cp1 committed 97985f34)
+Owns: native/audio-service/src/Main.cpp, native/audio-service/src/MonitorMix.h, native/audio-service/test/monitor_mix_test.cpp, src/main/audio/*, src/main/audioService.ts, src/shared/monitorProtocol.ts, src/shared/audioProtocol.ts, src/renderer/ mixer monitor section, docs/help/ (mixer monitoring page), test/monitor*.test.ts, test/native/monitorNative.test.ts
+Must-not-touch: stable 1.2.0 data, RtEngine.h render path (monitoring never enters the track graph)
 
-## Goal
-The user-visible half of DAW-E6 (original text: planning/roadmap/tasks/DAW-E6-original.md): show the compensated latency total, latency and CPU per track/plugin, and underruns; warn when a plugin latency changes during recording. The full performance panel and dropout log stay in 3565-DAW-E6c (do not build them here).
+## Done already (MX2b cp1, 97985f34)
+Protocol 22 (monitorSource / monitorCue / monitorSend / monitorTalkback press|release|config / monitorStatus) in Main.cpp + src/shared/monitorProtocol.ts; MonitorMix runs in the device callback (main bus before the device write, cue pairs after it; skipped while a round trip is measured and when nothing monitors); status returns active, sources, talkback, latency {inputMs, outputMs, extraMs, totalMs}, warnings. Tests: test/monitorProtocol.test.ts, test/native/monitorNative.test.ts.
 
-## Checkpoints
-1. Main polls `getPdc` (protocol >= 17, music session only, never for video-only projects) on graph/slot changes and at most 2 Hz while the Mix view is open; ids only cross IPC (no plugin paths; nothing shown for protected items when locked). Done when: unit test of the poller + IPC validator.
-2. Mixer strip + plugin slot details: per-strip latency in ms and samples (ADDENDUM-MIXER-UX), slot CPU % of budget, memory, underruns next to the CPU figure; master shows "PDC total". Overload (cpu > 0.9 of budget) shows the shared warning style; no plugin-count cap. Explanations behind the "?" popover (owner rule: no hint paragraphs). Shared components and tokens only. Done when: renderer tests.
-3. Recording warning: a `pdcChanged` notice with `duringRecording` shows a toast ("Plugin latency changed while recording; timing of this take may be off") once per take. Done when: renderer test.
-4. In-app check (one): stub plugin with latency on a track -> strip shows the latency figure and track CPU figure; screenshot in all 7 themes at 1366x768 (planning/app/shots/daw-e6-*.png). Long-session soak: report as manual.
-5. Help page docs/help (mixer latency/CPU), UI-FEATURE-INVENTORY row, fidelity self-check table vs MixerV2 board; queue 3560c1-UIREVIEW (already queued). Report planning/reports/DAW-E6-3.md, Status: done.
+## Checkpoints (done when ...)
+1. Main-process client: src/main/audio wrapper (typed requests for the five monitor commands, only when the service is started and protocol >= 22; video-only projects never start the service) and RecEngine track arm state feeding monitorSource armed/mode. Done when: a main-side test with a fake service sees the right requests; a video-only project sends none.
+2. Latency/PDC finish: main reads getPdc for the monitored path and sends extraFrames; native latency test with the stub latency plugin (MirageStubLatency). Done when: test reports extraMs equal to the stub's latency.
+3. Solo modes + monitor section (owner ADDENDUM-MIXER-UX): solo-in-place, AFL/PFL to a cue/monitor bus, solo-safe, exclusive solo, momentary/latch; main/alt speaker sets + trim, dim, mono check, mute, source select, reference-level mark. Done when: deterministic routing tests (C++ and TS).
+4. Feedback detection (ME-3): level growth with correlation between a monitored mic and the speakers warns / auto-mutes; shared-device warning before enabling. Done when: simulated loop triggers it, normal signal does not.
+5. UI: mixer monitor + cue sections with shared components, registered commands (Ctrl K), talkback button, hearing limiter toggle, help page, real harness screenshots in every theme (MM_TEST_WINDOW_MODE=desktop), in-app check of monitoring on/off and a cue mix, ui:inventory updated. Done when: check passes. Full npm test + build before the last commit.
 
-## Platform fit
-Reuses: mixer strip components, shared warning/toast, "?" popover. Registers: nothing new in the command registry (read-only display). Specialised: Music Studio mixer only. Tests: renderer + harness. New shared pattern: no.
-
-## Manager decisions (claude-opus, 2026-11-12)
-- Display lives in the existing mixer strip and slot details; the dedicated performance panel is 3565 (DAW-E6c) and reuses this data.
-- Latency shown in ms (1 decimal) and samples; total from getPdc.totalSamples.
-
-## As delivered by DAW-E6-2 (claude-opus, 2026-11-12; report planning/reports/DAW-E6-2.md)
-- `pluginSlot` event / `pluginSlotStatus` entries carry optional `cpu` and `peakCpu` (fraction of the block budget; 1 = whole budget), `memoryMb` (host private bytes) and `underruns` (device xruns since the slot became ready), beside `hostLate`; validated in src/shared/plugins/pluginSlotProtocol.ts. Sent at most 1/s per slot.
-- Service event `pdcChanged` (`validPdcChangedEvent`, src/shared/audioProtocol.ts) = getPdc body + `duringRecording`. src/main/audioService.ts currently coalesces it (latest per event name): add it to the never-coalesced names next to `pluginSlot`/`clipAck` so a duringRecording notice is not overwritten by a later re-plan.
-
-## Tests
-`npm run typecheck` + touched tests; CSS/token changes => full npm test before the last commit (manager rule 2026-11-10).
+## Manager decisions already made
+- Monitoring bypasses the track graph; pre-fader = raw input, post-fader = input x monitor fader.
+- Default mode Off; a cue with no output pair is silent; nothing routed by default.
+- ME-5 two-device clock-drift correction stays a separate task 3586c.
+- monitorSend sets a whole send (level required); monitorTalkback config sets the whole talkback (absent fields = defaults); monitorSource/monitorCue are partial updates.
+- UI follows with a UIREVIEW task <prefix>1-UIREVIEW-MX2c per the UI reviewer rule.
