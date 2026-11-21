@@ -546,12 +546,16 @@ static void testInstrument (const std::wstring& inst)
         CHECK (exact * 10 >= total * 8, "at least 80% of blocks: note edge exactly at sample k of the next block (one block latency)");
         CHECK (slot.client.latencySamples() == kFrames, "handoff latency = one block");
         // crash: the dry path of an instrument is silence
-        slot.kill(); Sleep (100);
+        const DWORD deadPid = slot.pid();
+        slot.kill();
+        // kill() is an asynchronous TerminateProcess: wait on the process itself, never a fixed sleep, so poll() always sees a dead host.
+        CHECK (waitPidExit (deadPid, 10000), "killed instrument host process ended");
         uint64_t quiet = 0;
         // the first block after the kill may still carry the host's real answer for the last block it finished
         for (int j = 0; j < 20; ++j) { zero (b); const MidiEvt e = noteEv (0, true); slot.client.process (b.p, (int) kFrames, &e, 1); if (j > 0 && stepEq (b, 0, false, false)) ++quiet; }
         CHECK (quiet == 19, "dead instrument host: silence (never stale data)");
         const HostState after = slot.poll (2000, true);
+        if (! (slot.crashes == 1 && after == HostState::Ready)) std::printf ("  instrument crash: crashes %u, state %s\n", slot.crashes, hostStateName (after));
         CHECK (slot.crashes == 1 && after == HostState::Ready, "instrument crash detected, host restarted");
         slot.stop();
     }

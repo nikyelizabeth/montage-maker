@@ -1,4 +1,5 @@
-﻿2026-11-20 | 4850-TL-compound-render | Agent: claude | 39a3b9cdd | waiting | Depends 4845/4848 only partial (4845cb, 4848b still queued); no code changed
+﻿2026-11-20 | FIX-QA-1.6.19b | Agent: claude | (this commit) | partial | instrument section waits on killed process; pluginHostNative 10/10; full test:native still exit 1 (cause not visible), follow-up 0600z2ca
+2026-11-20 | 4850-TL-compound-render | Agent: claude | 39a3b9cdd | waiting | Depends 4845/4848 only partial (4845cb, 4848b still queued); no code changed
 2026-11-20 | REVIEW-1.6.20 | Agent: claude | ffffb6030 | waiting | 2nd re-check: AE-download still not on develop (no activateVerified in src) and UIREVIEW-COLOUR-C1-fix not logged; no tests run, nothing claimed
 2026-11-20 | UX-cross-app-handoff-b | Agent: claude | 80039df87 | done | cp1 already committed (help screenshot + check); help.test 6/6 pass; cp2 deferred (no Image Studio)
 2026-11-20 | FIX-FEATURE-acoustic-space-designer-ui-review | Agent: claude-opus | f4dd56303 | done | re-promoted after completion: fix f4dd56303 on HEAD, spaceDesigner/convIrPanel/spaceSave 15/15 re-run, no code change
