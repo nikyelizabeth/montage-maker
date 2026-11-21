@@ -56,5 +56,8 @@ No critical issues found. Minor: the empty-state hint is a sentence in the dialo
 ## Automation allow-list
 No id added to docs/automation/exposed-commands.json.
 
+## Re-promotion check (2026-11-21, Agent: claude-opus)
+Promoted again although cp1-cp3 were already committed (a7fd85b18, 8fac354ed, 43ef9aea6). Re-ran `node --import ./test/ts-hooks.mjs --test test/burnDataDisc.test.ts test/burnDataDiscIpc.test.ts` on HEAD 14f9ac38f: tests 12, pass 11, fail 0, skipped 1 (opt-in real IMAPI2). No code change; Status set to done again. Result: done.
+
 ## Follow-ups
 None required. Real-disc burning stays untested here (no optical drive), as recorded in the help page and COVERAGE.

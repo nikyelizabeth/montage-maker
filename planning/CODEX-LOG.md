@@ -217,3 +217,4 @@
 2026-11-21 | PREP-1.6.23 | Agent: Claude | (this commit) | done | version 1.6.23, whats-new Capture engine core section (game capture binding not shipped), typecheck clean, help tests 11/11
 2026-11-21 | ST6c-timecode-sync-app-wiring-and-ui | Agent: claude-opus | (this commit) | done | stale re-promotion: already done 2026-11-13 (cp1-5,7 + ST6c2 MTC send, review PASS); 29/29 ST6c tests green on HEAD; no code change; drift run stays in queue-hold/3587cca
 2026-11-21 | FEATURE-convolution-reverb-user-ir | Agent: claude-opus | (this commit) | done | stale re-promotion: cp1-6 already shipped (98292a288..cad6c9484, review fixes d485433cd); convIr*/audioInsertsCompat/insertEditor 48/48 green on HEAD; no code change
+2026-11-21 | R12b-burn-data-disc-b | Agent: claude-opus | (this commit) | done | stale re-promotion: cp1 a7fd85b18, cp2 8fac354ed, cp3 43ef9aea6 already shipped; burnDataDisc + burnDataDiscIpc 11/11 pass (1 opt-in skip) on HEAD; no code change
