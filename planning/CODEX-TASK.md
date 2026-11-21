@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-21T19:12:00Z by cursor)
-Last commit: (this commit) VERIFY-installer-live-dev done — Dev install/vault/guard PASS; owner mtimes unchanged (cursor)
+﻿## STATE (updated 2026-11-21T19:13:00Z by cursor)
+Last commit: adbe3b16d VERIFY-installer-live-dev: Dev identity live install/vault/guard PASS; owner mtimes unchanged (cursor)
 Done: step0–6 all PASS (build SHA 3dbadccc…; INSTALL/UNINSTALL_EXIT=0; NEW_VAULT_COUNT=0; OWNER_*_MTIME_UNCHANGED=True)
 Next action: none — Status done
 Failing: none
@@ -18,7 +18,7 @@ Size: small
 Depends: 1.6.22 cut (R-release-1.6.22 published first)
 Owns: planning/reports/VERIFY-installer-live-dev.md, dist-dev/ (build output only)
 Must-not-touch: %LOCALAPPDATA%\Programs\Montage Maker (owner's stable install), %APPDATA%\Montage Maker Stable, any registry key of com.montagemaker.app (stable), dist/, the release repo (NO --upload, NO publish), hardware settings, the owner's open apps
-Output: see git log for VERIFY-installer-live-dev commit (cursor)
+Output: adbe3b16d
 
 # Goal
 OWNER APPROVED (2026-11-21 04:12 PT, in chat, to the manager) ONE live installer test using the separate DEV identity (appId com.montagemaker.app.dev, productName "Montage Maker Dev"), which cannot collide with the owner's stable install. Verify the NSIS guard (build/installer.nsh) and the vault on a real install. Use ONLY the dev identity. Never private-dev (it shares the stable identity) and never the stable Setup.
