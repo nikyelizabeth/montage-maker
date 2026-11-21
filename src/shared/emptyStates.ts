@@ -101,6 +101,8 @@ export const LIBRARY_FIRST: Pick<EmptyModel, 'id' | 'icon' | 'actions'> = {
  * Documents workspace empty state (DOC-workspace + DOC-script-math-maps).
  * Actions are owned by the Documents view handlers (createText / createMindMap / createMath), like Library —
  * not in EMPTY_STATE_COMMANDS (editor workspace only; not a pop-out allow-list surface).
+ * While this empty state is showing, the Documents header create row is hidden
+ * (`showDocumentsHeaderCreate`) so create CTAs appear once (FIX-UIREVIEW-DOC-workspace M2).
  */
 export const DOCUMENTS_EMPTY: EmptyModel = {
   id: 'documents',
@@ -116,6 +118,11 @@ export const DOCUMENTS_EMPTY: EmptyModel = {
     { id: 'documents.newMath', label: 'New math', title: 'Create a math document' },
     { id: 'documents.newPdf', label: 'New PDF', title: 'Create a PDF for annotate and visual stamps' }
   ]
+}
+
+/** Header create row (New text / New Markdown / …) only after the tree has a document; empty state owns create CTAs. */
+export function showDocumentsHeaderCreate(documentCount: number): boolean {
+  return documentCount > 0
 }
 
 /** Home's Recent list with no projects yet. Shown in the editor window only; the Hub runs the commands itself (not in EMPTY_STATE_COMMANDS). */

@@ -17,6 +17,7 @@ import {
 import { assertSafeAttachments, findInText, replaceInText } from '../src/shared/documents/textDocument'
 import { safeViewerFor } from '../src/shared/documents/viewers'
 import { openTab, reconcileTabs, treeFromBlock, emptyWorkspaceState } from '../src/shared/documents/workspace'
+import { showDocumentsHeaderCreate } from '../src/shared/emptyStates'
 import { adoptNotesAsDocumentBody, textBodyToNotes } from '../src/shared/montage/notes'
 import { DOCUMENT_KINDS } from '../src/shared/documents/model'
 
@@ -115,6 +116,12 @@ test('safe viewer: text edits when writable; studio kinds unsupported', () => {
   assert.equal(safeViewerFor({ kind: 'text-document', format: 'markdown', readOnlyProject: false }).mode, 'edit-text')
   assert.equal(safeViewerFor({ kind: 'text-document', format: 'txt', readOnlyProject: true }).mode, 'view-text')
   assert.equal(safeViewerFor({ kind: 'video-timeline', readOnlyProject: false }).mode, 'unsupported')
+})
+
+test('header create row hidden while documents tree empty', () => {
+  assert.equal(showDocumentsHeaderCreate(0), false)
+  assert.equal(showDocumentsHeaderCreate(1), true)
+  assert.equal(showDocumentsHeaderCreate(3), true)
 })
 
 test('workspace tree and tabs stay reconciled', () => {

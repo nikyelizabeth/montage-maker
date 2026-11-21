@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DocumentsChordAside } from './DocumentsChordAside'
 import { DocumentsGraphAside } from './DocumentsGraphAside'
 import { DocumentsTimingAside } from './DocumentsTimingAside'
-import { DOCUMENTS_EMPTY } from '../../../../shared/emptyStates'
+import { DOCUMENTS_EMPTY, showDocumentsHeaderCreate } from '../../../../shared/emptyStates'
 import { TEXT_DOCUMENT_MAX } from '../../../../shared/documents/textDocument'
 import { parseScriptElements, scriptSceneList } from '../../../../shared/documents/scriptDocument'
 import { splitScript } from '../../../../shared/montage/text'
@@ -156,37 +156,34 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     setStatus('refused' in r ? 'No matches.' : 'Replaced matches.')
   }
 
-  const emptyActions = {
-    'documents.newTxt': () => createText('txt'),
-    'documents.newMarkdown': () => createText('markdown'),
-    'documents.newScript': () => createText('script'),
-    'documents.newMindMap': () => createMindMap(),
-    'documents.newMath': () => createMath(),
-    'documents.newPdf': () => createPdf()
-  }
+  const headerCreate = showDocumentsHeaderCreate(tree.length)
 
   return (
     <div className="documents-workspace" data-testid="documents-workspace">
       <header className="documents-workspace-bar row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Documents</h2>
-        <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="New plain text document">
-          New text
-        </Button>
-        <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="New Markdown document">
-          New Markdown
-        </Button>
-        <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="New screenplay / script document">
-          New script
-        </Button>
-        <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="New mind map">
-          New mind map
-        </Button>
-        <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
-          New math
-        </Button>
-        <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="New PDF for annotate, form fill and visual stamps">
-          New PDF
-        </Button>
+        {headerCreate && (
+          <>
+            <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="New plain text document">
+              New text
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="New Markdown document">
+              New Markdown
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="New screenplay / script document">
+              New script
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="New mind map">
+              New mind map
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
+              New math
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="New PDF for annotate, form fill and visual stamps">
+              New PDF
+            </Button>
+          </>
+        )}
         {protection && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
       </header>
 
@@ -223,21 +220,29 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       )}
 
       {!tree.length ? (
-        <EmptyState
-          model={{
-            ...DOCUMENTS_EMPTY,
-            actions: [
-              { id: 'documents.newTxt', label: 'New text', title: 'Create a plain text document', primary: true },
-              { id: 'documents.newMarkdown', label: 'New Markdown', title: 'Create a Markdown document' },
-              { id: 'documents.newScript', label: 'New script', title: 'Create a screenplay document' },
-              { id: 'documents.newMindMap', label: 'New mind map', title: 'Create a mind map' },
-              { id: 'documents.newMath', label: 'New math', title: 'Create a math document' },
-              { id: 'documents.newPdf', label: 'New PDF', title: 'Create a PDF for annotate and visual stamps' }
-            ]
-          }}
-          handlers={emptyActions}
-          disabled={readOnly}
-        />
+        <EmptyState model={{ ...DOCUMENTS_EMPTY, actions: [] }} disabled={readOnly}>
+          {/* One create path while empty (header create hidden); keep documents-new-* testids for harness. */}
+          <div className="row empty-state-actions" data-testid="documents-empty-create">
+            <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="Create a plain text document">
+              New text
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="Create a Markdown document">
+              New Markdown
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="Create a screenplay document">
+              New script
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="Create a mind map">
+              New mind map
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="Create a math document">
+              New math
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="Create a PDF for annotate and visual stamps">
+              New PDF
+            </Button>
+          </div>
+        </EmptyState>
       ) : (
         <div className="documents-workspace-body" style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 220px) 1fr', gap: 12, minHeight: 360 }}>
           <nav aria-label="Document list" data-testid="documents-tree" style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
