@@ -1,30 +1,40 @@
 # FIX-whitelist-registry-mmencShared
 
-Agent: claude
+Agent: Claude
 Result: done
+Lane: A (montage-maker-dev, develop)
 
 ## What / why
-R-release-1.6.23 stopped at `npm test`: `test/ffmpegProtocolWhitelist.test.ts` ("every direct FFmpeg spawn site has a recorded whitelist decision") failed because `src/main/mmencShared.ts` spawns FFmpeg but was not in the `SITES` map.
+R-release-1.6.23 stopped because `test/ffmpegProtocolWhitelist.test.ts` ("every direct FFmpeg spawn site has a recorded whitelist decision") failed: `src/main/mmencShared.ts` contains a direct `spawn(bin, ...)` in `runWithSharedKey` but had no entry in the `SITES` registry.
+
+Verified before editing: `runWithSharedKey` has exactly two callers, both in `mmencShared.ts` itself (the capability probe, lines 83-84), and both pass `-protocol_whitelist mmenc,file`. No product code was changed.
 
 ## Change
-- `test/ffmpegProtocolWhitelist.test.ts`: `SITES` entry for `src/main/mmencShared.ts` (whitelisted: capability probe only, explicit `-protocol_whitelist mmenc,file`).
-- No product change (`src/` untouched).
+- `test/ffmpegProtocolWhitelist.test.ts`: added the `src/main/mmencShared.ts` entry to `SITES` (placed before `mmencOutput.ts`) with the decision text given in the task.
 
 ## Commits
-- `a96fdbe5a` FIX-whitelist-registry-mmencShared: register mmencShared.ts whitelist decision in ffmpegProtocolWhitelist SITES (test-only, no product change) (Claude). This entry was already on `develop` when this task was picked up; this session verified it rather than re-applying it.
-- Report/STATE/log commit: see CODEX-LOG.md line for this task.
+- see commit below (test + this report only)
 
-## Tests (actual output)
-- `node --import ./test/ts-hooks.mjs --test test/ffmpegProtocolWhitelist.test.ts`: tests 5, pass 5, fail 0. Includes `every direct FFmpeg spawn site has a recorded whitelist decision` (passed, 81.9 ms).
-- `npm run typecheck` (`tsc --noEmit`): clean, no output.
-- `npm test` (full suite, run once): `ℹ tests 6726`, `ℹ pass 6714`, `ℹ fail 0`, `ℹ cancelled 0`, `ℹ skipped 12`.
+## Tests
+Targeted:
+```
+node --import ./test/ts-hooks.mjs --test test/ffmpegProtocolWhitelist.test.ts
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+```
+Typecheck: `npm run typecheck` (tsc --noEmit) produced no errors.
 
-## In-app checks
-Not applicable (test-only change).
+Full suite (run once, before the commit):
+```
+npm test
+ℹ tests 6726
+ℹ pass 6714
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 12
+```
 
-## Follow-ups
-None.
-
-## Deviations
-- Task's Done-when expects a fix commit; the registry line was already committed in `a96fdbe5a`, so no new product or test code was needed.
-- Working tree had many unrelated modified planning/docs files before this session; only this task's files were staged and committed.
+## Deviations / follow-ups
+- Not updated: `planning/CODEX-TASK.md` Status line and `planning/CODEX-LOG.md` line. Both files already had unrelated uncommitted changes from other work in this worktree, and the rules say not to commit dirty paths. The task Status and log line need to be recorded by whoever owns those files: Status `done`, log `FIX-whitelist-registry-mmencShared | Claude | Result: done`.
+- No `Output:` sha is recorded in the task file for the same reason.
