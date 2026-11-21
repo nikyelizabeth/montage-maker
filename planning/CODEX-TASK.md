@@ -1,30 +1,38 @@
-﻿# Task
+﻿## STATE (updated 2026-11-20 by claude)
+Last commit: see git log (REVIEW-1.6.20 report commit)
+Done: REVIEW-1.6.20 (typecheck clean; npm test 6421 tests, 6411 pass, 0 fail, 10 skipped; build ok)
+Next action: run queued FIX-REVIEW-1.6.20-ml (0700z1), then QA-1.6.20.
+Failing: none
+Files in progress (uncommitted): none of mine (entry tree dirty: planning/app, docs/HEALTH.md, journeys results)
+
+# Task
 
 Status: done
-Model: sonnet
-Agents: claude-opus,claude,cursor
-Id: PREP-1.6.19
-Release: 1.6.19
+Id: REVIEW-1.6.20
+Release: 1.6.20
 Lane: A
-Size: small
-Depends: QA-1.6.19, FIX-QA-1.6.19, QA-1.6.19b, FIX-QA-1.6.19b, QA-1.6.19c, FIX-QA-1.6.19c, FIX-QA-1.6.19d
-Owns: package.json version fields, docs/whats-new, release notes, docs/HANDOFF.md, docs/CHECKLIST.md, planning/reports/PREP-1.6.19.md
-Must-not-touch: stable checkout/data, release-auto.ps1, runner files
-Tests: npm run typecheck; npm test; npm run build
-Patent: none known
-Common: COMMON.md
+Model: opus
+Agents: claude-opus,claude
+Size: large
+Depends: COLOUR-C1, COLOUR-C2, COLOUR-C3, COLOUR-C4, NF3-detect, NF3-apply, AE-manifest, AE-download, UIREVIEW-COLOUR-C1, R-release-1.6.19
+Owns: planning/reports/REVIEW-1.6.20.md; bounded fixes via new numbered tasks before QA
+Must-not-touch: stable checkout/data; runner/release scripts
+Tests: npm run typecheck; npm test; npm run build (evidence in report); security-first review of all 1.6.20 commits since prior release
+Patent: review user-initiated AI/network paths (Aâ€“E)
 
-## Goal
-Release prep: what's-new for Shared colour (grade model, K5 correction, LUT import/export, lens correction, HEIC labelling, RAW if shipped), version bump to 1.6.19, HANDOFF/CHECKLIST current, clean main checkout preconditions (CURRENT-RULES: golden files LF).
+# Goal
+Review every 1.6.20 commit vs task acceptance and security first (protected media/analysis/model stores, untrusted LUT/grade paste, model pin/verify, no GPL in product, preview/export colour parity, no brand names). Fix small findings in-session; queue FIX-REVIEW-1.6.20-ml (and friends) before QA.
 
-## Checkpoints
-1. Latest QA is `Result: done`, no critical/high (check content, never ancestry). Done when quoted.
-2. Notes + version + docs committed. Done when full test + build output is quoted in `planning/reports/PREP-1.6.19.md`.
+# Acceptance
+- Findings table ranked critical/high/medium/low in the report.
+- No untracked critical/high remains unqueued.
+- Result: done only when review complete; CODEX-LOG line appended.
 
-## Manager addition (2026-11-20 17:55 UTC): licence check
-- HEIC fallback: confirm the libheif fallback (heic-decode / libheif-js, LGPL-3) ships as a separate, replaceable module in the packaged app (not merged into a bundle chunk) and is listed with its licence in the notices. If it is bundled, STOP and report (do not ship). Quote the packaged path and the notices line.
-- Lens: confirm no Lensfun code or data in the package.
-- RAW: confirm the RAW library (if shipped) is licence-clean; otherwise RAW stays deferred.
+# Checkpoints
+1. Inventory commits/ids; security pass.
+2. Fix small or file FIX-REVIEW-* before QA.
+3. Report + log.
 
-## Manager addition (2026-11-20 19:20 UTC, REPLACES the 18:25 installer-check note)
-DO NOT run any silent install or uninstall of the built installer (not to %TEMP%, not anywhere). On 2026-11-20 a %TEMP% verify install + silent uninstall of 1.6.17 deleted the owner's real install (%LOCALAPPDATA%\Programs\Montage Maker). Until FIX-NSIS-temp-install-isolation is done AND the owner explicitly approves a live installer test, installer checks are static only: hash the installer, list its contents (7z l / electron-builder output), confirm the vault sidecar + .sha256 are inside and match, and record "live install test deferred (manager hold)". Never touch %LOCALAPPDATA%\Programs\Montage Maker.
+
+## Runner 2026-11-20T14:26:58: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
