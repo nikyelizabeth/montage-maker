@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-21 by cursor)
-Last commit: (pending this commit) PERF-parallelism-64gb: raise test concurrency 12 + qa:ui shards default 6 (cursor)
+Last commit: 3eac2cbc7 PERF-parallelism-64gb: raise npm test concurrency to 12 and qa:ui default shards to 6 (cursor)
 Done: Host 20 CPUs / ~40 GB free. Raised test concurrency 8→12 and qa:ui default shards min(4,…)→min(6,…). Stability: 3× npm test @12 (sole fail documentPdf/pdf-lib missing, same as @8 re-baseline; ~163 s mean vs 200 s @8). 2× qa:ui (blocking 24 both; run2 696/30 matches Claude baseline). Report planning/reports/PERF-parallelism-64gb.md.
 Next action: none — task done.
 Failing: none from this change (documentPdf = missing node_modules pdf-lib, env)

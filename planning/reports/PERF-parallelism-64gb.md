@@ -1,6 +1,7 @@
 # PERF-parallelism-64gb
 Agent: cursor
 Result: done
+Commits: 3eac2cbc7
 
 ## Host
 - Logical CPUs: 20 (`os.cpus().length`)
