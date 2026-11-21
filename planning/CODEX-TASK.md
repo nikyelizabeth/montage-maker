@@ -1,29 +1,47 @@
-﻿# Task
+﻿## STATE (updated 2026-11-20T00:00 by claude-opus)
+Last commit: 8b38b3d86 FIX-R12b-stems-midi-review cp3 (help, re-shots, difference table, full npm test) (Claude)
+Done: cp1 (a0292c56f), cp2 (d093abf9e), cp3 (8b38b3d86), all committed earlier; re-promoted task re-verified 2026-11-20: fixes still in source, exportGoals tests 19/19 pass
+Next action: none; task closed
+Failing: none
+Files in progress (uncommitted): none (other dirty files in the tree are not this task's and were left uncommitted)
+
+# Task
 
 Status: done
-Id: PREP-1.6.20
-Release: 1.6.20
+Output: a0292c56f, d093abf9e, 8b38b3d86
+Model: opus
+Agents: claude-opus
+Id: FIX-R12b-stems-midi-review
+Release: 1.6.12
 Lane: A
-Model: sonnet
-Agents: claude
 Size: small
-Depends: QA-1.6.20
-Owns: docs/whats-new / release notes for 1.6.20, planning/reports/PREP-1.6.20.md, version bump files only as release-auto expects
-Must-not-touch: stable checkout/data; publishing by hand; runner/release-auto internals except documented prep inputs
-Tests: npm run typecheck; npm test; npm run build (prep evidence)
-Patent: none
+Depends: UIREVIEW-R12b-stems-midi
+Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css (render-mix-* rules only), src/shared/exportGoals.ts (mix choice helpers only), docs/help/music/export-wav.md, docs/help/music/images/export-*.png, planning/app/checks/r12b-stems-midi.mjs, planning/reports/FIX-R12b-stems-midi-review.md
+Must-not-touch: native/, src/main/, other studios' export code, any baseline, planning/reports/fidelity/SIGNOFF.md, stable checkout/data
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/exportGoals.test.ts (and the test file that covers mixAlsoFormats/mixSummary if different; add a small case there â€” Owns extension for that one test file is allowed)
+Patent: none known
 
 # Goal
-Prep 1.6.20 for release-auto: whatâ€™s new / release notes covering C1â€“C4, scene detect/apply, optional enhance model packs (download); confirm QA Result done and no critical/high; gather one-line notes from feature tasks.
+Fix the findings of planning/reports/UIREVIEW-R12b-stems-midi.md (Music "Mix as audio file", "Also save as").
 
-# Acceptance
-- Release notes truthful (no mock features); deferred AE still/video enhance stated as not in this cut if UI mentions packs.
-- PREP report green before R-release.
+## Findings to fix
+- **H1 (high)** Normal view cannot leave "Custom settings" while extra formats are ticked: `audioRecipeChoices` (src/shared/exportGoals.ts) keeps `also`, and `recognizeAudioGoal` returns null whenever extras exist. Goal cards and "Reset to recommended" appear dead; hidden extras keep rendering. Evidence: shot `planning/app/shots/r12b-stems-midi-review-normal-after-goal-mirage-1366x768.png`, probe `normalAfterGoal/normalAfterReset` custom=true.
+- **M1 (medium)** Disabled "Also save as" boxes (cap of 3 reached; MP3 above 48 kHz) look identical to enabled ones in Mirage/Studio/Hardware/Gray/Pink/HC, label never dimmed (Light: only the box border fades). Shots `r12b-stems-midi-review-cap-{mirage,light,hc}-1366x768.png`.
+- **M2 (medium)** No reason at the disabled boxes at the cap (title empty); only the legend says "(up to 3)".
+- **L1 (low)** Footer/Normal summary say "MP3 192 kb/s" while the control and Activity say "192 kbps": use one unit (kbps, the existing wording) in `mixSummary`.
+- L2â€“L4: no change required (manager decision / existing pattern / cosmetic).
 
-# Checkpoints
-1. Collect release notes from feature reports.
-2. Confirm QA gate + health.
-3. Report ready for R-release-1.6.20.
+## Manager decisions (made by the reviewer, safest option)
+- H1: a goal pick (and Reset) gives exactly that goal's recipe: it CLEARS the extra formats (`also: []`). Extras stay an Advanced-only choice; no Normal control for them. Keep `recognizeAudioGoal` returning null when extras exist (they are Custom). Data is not lost: only a dialog choice is reset by an explicit user action.
+- M1: disabled checkbox = dimmed box and label using the shared Checkbox/disabled tokens (fix in the shared component's disabled style only if it is missing there, else in render-mix-* rules); must be visible in all 7 themes incl. HC (HC: keep text contrast >= 4.5:1, show disabled with a dashed/dimmed box border, not only colour).
+- M2: when the cap is reached, the disabled boxes get `title="Up to 3 extra formats. Untick one to choose another."` (MP3 above 48 kHz keeps its label suffix and gets `title="MP3 is written at 48 kHz or lower."`). No extra inline text line (help-text rule).
 
-## Manager addition (2026-11-20 19:20 UTC, REPLACES the 18:25 installer-check note)
-DO NOT run any silent install or uninstall of the built installer (not to %TEMP%, not anywhere). On 2026-11-20 a %TEMP% verify install + silent uninstall of 1.6.17 deleted the owner's real install (%LOCALAPPDATA%\Programs\Montage Maker). Until FIX-NSIS-temp-install-isolation is done AND the owner explicitly approves a live installer test, installer checks are static only: hash the installer, list its contents (7z l / electron-builder output), confirm the vault sidecar + .sha256 are inside and match, and record "live install test deferred (manager hold)". Never touch %LOCALAPPDATA%\Programs\Montage Maker.
+## Checkpoints
+1. H1 + L1 in src/shared/exportGoals.ts (+ unit test: a goal pick on choices with `also` gives `also: []` and is recognised as that goal; summary uses "kbps"). Update any test/harness expectation that pinned "kb/s" (r12b-stems-midi.mjs `summary` criterion). Done when: typecheck clean + the exportGoals test file passes (quote counts).
+2. M1 + M2 in RenderMixDialog.tsx / styles. Done when: `npm run build` then `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-stems-midi.mjs` passAll true, with the probe showing `normalAfterGoal.custom === false` (add it to the pass criteria), disabled boxes have the titles, and the review shots re-taken.
+3. Read the re-shot images yourself (review-cap mirage/light/hc, review-normal-after-goal, also-mirage, also-hc) and compare with the previous shots; difference table in planning/reports/FIX-R12b-stems-midi-review.md. Update docs/help/music/export-wav.md "Several formats at once" (one sentence: choosing a goal in Normal clears the extra formats). Full `npm test` (CSS change rule) + build before the last commit.
+
+Commit rule: one commit per checkpoint, subject ends with `(<Agent>)`. Per the review-loop cap, NO second UIREVIEW follows unless a blocking/major defect remains; self-review in the report.
+
+## Platform fit
+Reuses: shared Checkbox, Dialog, export-window family, exportGoals helpers. Registers: nothing new. Specialised: Music mix choices only. New shared pattern: no.
