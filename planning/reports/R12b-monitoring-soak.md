@@ -55,3 +55,7 @@ None. A bass-management soak on a 3+ output interface can reuse the spike script
 
 ## Manager: delete
 - planning/QUIET (contains FINISHED).
+
+## Re-run 2026-11-20 (claude-opus)
+The task was promoted again with `Status: ready` and no STATE block. Nothing was redone, because cp1 (0929b3fdd) and cp2 (981116c67) were already verified. The manager's 04:10 UTC decision (defer cp2 to the owner) arrived while I was waiting for QUIET. No device run happened this session. Re-validation of the committed code: typecheck clean; test:native 128/126/0 fail/2 skip; monitor targeted 26/26 pass; full npm test 6424/6412 pass/1 fail/11 skip. The one failure was the registry tag on my uncommitted duplicate check script; I tagged it and checkRegistry passes 2/2. npm run build ok.
+Manager: delete (uncommitted duplicates written before I found 981116c67): test/monitorDeviceSoak.test.ts, planning/app/checks/r12b-monitor-soak.mjs, planning/queue-hold/R12b-monitoring-soak-cp2-owner.md (marked Status: done / superseded), planning/QUIET (released by manager).
