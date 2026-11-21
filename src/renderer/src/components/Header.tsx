@@ -24,6 +24,7 @@ import { HomeTopBar } from './HomeTopBar'
 import { Icon } from './icons'
 import { Button } from '../ui/Button'
 import { MonitorRecordIndicator } from './music/MonitorRecordIndicator'
+import { CaptureRecordIndicator } from './CaptureRecordIndicator'
 import { useWindowChrome } from '../store/windowChrome'
 import { usePlayerQueue } from '../store/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
@@ -450,6 +451,7 @@ export function Header(p: Props): React.JSX.Element {
         <div className="header-spacer" />
         <div className="header-spacer" />
         <MonitorRecordIndicator />
+        <CaptureRecordIndicator />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command, setting and help article (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
         </Button>

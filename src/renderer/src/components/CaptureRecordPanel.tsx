@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   CAPTURE_DELAY_PRESETS_MS,
   CAPTURE_INTERVAL_PRESETS_MS,
@@ -12,25 +12,29 @@ import {
   type ReplayStatus
 } from '../../../shared/captureReplay'
 import { Button, Checkbox, Dialog, Notice, Select } from '../ui'
+import {
+  captureUiSessionState,
+  refreshCaptureUiSession,
+  setCaptureUiReplayPrefs,
+  startCaptureUiSession,
+  stopCaptureUiSession,
+  toggleCaptureUiPause,
+  useCaptureUiSession
+} from '../store/captureUiSession'
 
 interface CaptureApi {
   state: () => Promise<unknown>
-  start: (userInitiated: boolean) => Promise<unknown>
-  chunk: (bytes: Uint8Array) => Promise<unknown>
-  pause: () => Promise<unknown>
-  resume: () => Promise<unknown>
-  stop: () => Promise<unknown>
-  recoverable: () => Promise<unknown>
   library: () => Promise<unknown>
   discard: (id: string, userInitiated: boolean) => Promise<unknown>
+  recoverable: () => Promise<unknown>
   marker: (opts?: { name?: string; color?: string }) => Promise<unknown>
   replayConfig: (seconds: number | null) => Promise<unknown>
   replayPreview: () => Promise<unknown>
   replaySave: (userInitiated: boolean) => Promise<unknown>
   arm: (body: { mode: CaptureScheduleMode; everyMs: number; maxFires?: number }, userInitiated: boolean) => Promise<unknown>
   armCancel: (userInitiated: boolean) => Promise<unknown>
-  onScheduleFire?: (cb: (payload: unknown) => void) => () => void
 }
+
 interface LibraryRow { id: string; label: string; createdAt: number; chunks: number; protected: boolean; locked: boolean; problems: string[] }
 interface Recoverable { id: string; journal?: { sourceLabel?: string; createdAt?: number } | null }
 interface StateView {
@@ -85,15 +89,12 @@ export function formatReplayPreviewSummary(p: ReplayPreview): string {
 }
 
 /**
- * Screen recording (CAP-record-ui + CAP-schedule + CAP-markers-ui). Dark: while the main-process flag is off every capture call
- * rejects and this renders nothing. Delayed / interval arming is explicit; cancel before the timer fires leaves no
- * capture. When a timer fires, main starts the session (same broker + indicator rules) and this attaches MediaRecorder.
- * Markers (M) and Save-last use the existing capture IPC only.
+ * Screen recording panel (CAP-record-ui + CAP-schedule + CAP-markers-ui + FIX-UIREVIEW-CAP-record-core).
+ * Dark when the main-process flag is off. The live MediaRecorder session lives in captureUiSession so
+ * Preferences can close without losing the take or the app-wide Stop indicator.
  */
 export function CaptureRecordPanel(): React.JSX.Element | null {
-  const [available, setAvailable] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const [paused, setPaused] = useState(false)
+  const session = useCaptureUiSession()
   const [error, setError] = useState('')
   const [library, setLibrary] = useState<LibraryRow[]>([])
   const [recover, setRecover] = useState<Recoverable[]>([])
@@ -106,15 +107,10 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [preview, setPreview] = useState<ReplayPreview | null>(null)
   const [markerNotice, setMarkerNotice] = useState('')
-  const recorder = useRef<MediaRecorder | null>(null)
-  const stream = useRef<MediaStream | null>(null)
-  const pending = useRef<Promise<unknown>>(Promise.resolve())
-  const attachMedia = useRef<() => Promise<void>>(async () => {})
-  const recordingRef = useRef(false)
-  const pausedRef = useRef(false)
 
-  recordingRef.current = recording
-  pausedRef.current = paused
+  const recording = session.recording
+  const paused = session.paused
+  const available = session.available
 
   const refreshReplay = useCallback(async () => {
     const c = api()
@@ -124,6 +120,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       if (r?.status) {
         setReplayStatus(r.status)
         setReplayOn(r.status.enabled)
+        setCaptureUiReplayPrefs(r.status.enabled, r.status.keepSeconds || REPLAY_DEFAULT_SECONDS)
         if (r.status.enabled && r.status.keepSeconds) setReplaySeconds(r.status.keepSeconds)
       }
     } catch { /* flag off */ }
@@ -134,102 +131,43 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
     if (!c) return
     try {
       const v = (await c.state()) as StateView
-      setAvailable(true)
       setLibrary((await c.library()) as LibraryRow[])
       setRecover((await c.recoverable()) as Recoverable[])
       if (v?.schedule) setSchedule(v.schedule)
-      const live = v?.session?.state === 'recording' || v?.session?.state === 'paused'
-      if (!live) {
-        setRecording(false)
-        setPaused(false)
-      }
+      await refreshCaptureUiSession()
       await refreshReplay()
     } catch {
-      setAvailable(false)
+      await refreshCaptureUiSession()
     }
   }, [refreshReplay])
 
-  const finish = useCallback(async () => {
-    stream.current?.getTracks().forEach((t) => t.stop())
-    stream.current = null
-    recorder.current = null
-    setRecording(false)
-    setPaused(false)
-    setPreviewOpen(false)
-    setPreview(null)
-    setMarkerNotice('')
-    try {
-      await pending.current
-      await api()?.stop()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not finish the recording.')
-    }
-    await refresh()
-  }, [refresh])
-
-  const attachRecorder = useCallback(async () => {
-    const c = api()
-    if (!c) return
-    setError('')
-    try {
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-      stream.current = s
-      const r = new MediaRecorder(s, { mimeType: 'video/webm' })
-      recorder.current = r
-      pending.current = Promise.resolve()
-      r.ondataavailable = (ev) => {
-        if (ev.data.size === 0) return
-        pending.current = pending.current.then(async () => c.chunk(new Uint8Array(await ev.data.arrayBuffer())))
-      }
-      r.onstop = () => void finish()
-      s.getVideoTracks()[0]?.addEventListener('ended', () => { if (r.state !== 'inactive') r.stop() })
-      r.start(2000)
-      setRecording(true)
-      setPaused(false)
-      if (replayOn) {
-        try { await c.replayConfig(replaySeconds) } catch { /* buffer optional */ }
-      }
-      await refreshReplay()
-    } catch (e) {
-      stream.current?.getTracks().forEach((t) => t.stop())
-      stream.current = null
-      try { await c.stop() } catch { /* nothing was recording */ }
-      setError(e instanceof Error ? e.message : 'Could not start recording.')
-      await refresh()
-    }
-  }, [finish, refresh, refreshReplay, replayOn, replaySeconds])
-
-  attachMedia.current = attachRecorder
-
   useEffect(() => {
     void refresh()
-    const c = api()
-    const off = c?.onScheduleFire?.((payload) => {
-      const p = payload as { ok?: boolean; notice?: string | null }
-      if (p?.notice) setError(p.notice)
-      if (p?.ok) void attachMedia.current()
-      else void refresh()
-    })
     const poll = window.setInterval(() => {
       void (async () => {
         try {
           const v = (await api()?.state()) as StateView | undefined
           if (v?.schedule) setSchedule(v.schedule)
-          if (recordingRef.current) await refreshReplay()
+          // Read live session each tick — do not re-run this effect when recording flips.
+          // Re-calling refreshCaptureUiSession on that flip races attachRecorder / harness forceRecording
+          // and can clear the post-fire indicator while Cameras is still open (FIX-UIREVIEW-CAP-schedule).
+          if (captureUiSessionState().recording) await refreshReplay()
         } catch { /* flag off */ }
       })()
     }, 250)
     return () => {
-      off?.()
       window.clearInterval(poll)
-      recorder.current?.state !== 'inactive' && recorder.current?.stop()
-      stream.current?.getTracks().forEach((t) => t.stop())
+      // Do not stop MediaRecorder here — the header indicator owns Stop while Preferences is closed.
     }
   }, [refresh, refreshReplay])
 
+  useEffect(() => {
+    if (session.error) setError(session.error)
+  }, [session.error])
+
   const addMarker = useCallback(async () => {
     const c = api()
-    if (!c?.marker || !recordingRef.current || pausedRef.current) return
+    if (!c?.marker || !recording || paused) return
     setMarkerNotice('')
     try {
       const r = (await c.marker()) as { marker?: { name?: string } | null; notice?: string | null }
@@ -238,7 +176,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not add a marker.')
     }
-  }, [])
+  }, [recording, paused])
 
   useEffect(() => {
     if (!recording) return
@@ -262,6 +200,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       const st = (await c.replayConfig(on ? seconds : null)) as ReplayStatus
       setReplayOn(st.enabled)
       setReplaySeconds(st.keepSeconds || seconds)
+      setCaptureUiReplayPrefs(st.enabled, st.keepSeconds || seconds)
       setReplayStatus(st)
       if (st.notice) setError(st.notice)
     } catch (e) {
@@ -307,36 +246,19 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
   }, [refresh])
 
   const start = useCallback(async () => {
-    const c = api()
-    if (!c) return
     setError('')
-    try {
-      const v = (await c.start(true)) as StateView
-      if (v?.session?.state !== 'recording') return
-      await attachRecorder()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start recording.')
-      await refresh()
-    }
-  }, [attachRecorder, refresh])
+    setCaptureUiReplayPrefs(replayOn, replaySeconds)
+    await startCaptureUiSession()
+    await refresh()
+  }, [refresh, replayOn, replaySeconds])
 
   const stop = useCallback(() => {
-    const r = recorder.current
-    if (r && r.state !== 'inactive') r.stop()
-    else void finish()
-  }, [finish])
-
-  const togglePause = useCallback(async () => {
-    const c = api()
-    const r = recorder.current
-    if (!c || !r) return
-    try {
-      if (paused) { r.resume(); await c.resume() } else { r.pause(); await c.pause() }
-      setPaused(!paused)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not change the recording.')
-    }
-  }, [paused])
+    stopCaptureUiSession()
+    setPreviewOpen(false)
+    setPreview(null)
+    setMarkerNotice('')
+    void refresh()
+  }, [refresh])
 
   const discard = useCallback(async (id: string) => {
     try {
@@ -411,7 +333,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       {recording ? (
         <div className="row wrap" role="status" data-testid="capture-indicator" style={{ gap: 8 }}>
           <strong>{paused ? 'Recording paused' : 'Recording your screen'}</strong>
-          <Button type="button" onClick={() => void togglePause()}>{paused ? 'Resume' : 'Pause'}</Button>
+          <Button type="button" onClick={() => void toggleCaptureUiPause()}>{paused ? 'Resume' : 'Pause'}</Button>
           <Button
             type="button"
             data-testid="capture-marker"

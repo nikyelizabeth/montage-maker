@@ -172,6 +172,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('capture.applyMeeting', 'Apply Meeting capture profile', 'Tools', 'CaptureProfiles.apply(builtin-meeting)', 'Load the Meeting capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
   // CAP-schedule: open the arming controls; arming never starts capture silently — Cancel is available until the timer fires.
   def('capture.schedule', 'Scheduled recording…', 'Tools', 'App.openPrefsAt(cameras, capture-schedule)', 'Open Preferences at scheduled recording: arm a delay or interval. Recording still needs the system screen picker when the timer fires', { needs: ['unlocked'] }),
+  // FIX-UIREVIEW-CAP-record-core: Record / Stop / Pause stay in the registry (Ctrl K) but are HELD — never add to exposed-commands.json.
+  def('capture.record', 'Record screen…', 'Tools', 'CaptureRecordPanel.start / App.openPrefsAt(cameras)', 'Open the system screen picker to start recording, or open Cameras & capture when capture is unavailable. Recording never starts silently', { needs: ['unlocked'] }),
+  def('capture.stop', 'Stop screen recording', 'Tools', 'captureUiSession.stop', 'Stop the active screen recording immediately. Always available from the header indicator while recording', { needs: ['unlocked'], shortcut: 'Mod+Shift+Escape' }),
+  def('capture.pause', 'Pause or resume screen recording', 'Tools', 'captureUiSession.togglePause', 'Pause or resume the active screen recording', { needs: ['unlocked'] }),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)
@@ -186,6 +190,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('documents.newScript', 'New script document', 'View', 'App.documentsNewScript', 'Create a screenplay / script document in Documents (not video captions)', { needs: ['unlocked'] }),
   def('documents.newMindMap', 'New mind map', 'View', 'App.documentsNewMindMap', 'Create a mind map document in the Documents workspace', { needs: ['unlocked'] }),
   def('documents.newMath', 'New math document', 'View', 'App.documentsNewMath', 'Create a LaTeX / math document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.toggleOutline', 'Toggle document outline', 'View', 'DocumentsTiming.toggleOutline', 'Show or hide the Documents outline pane (headings / scene headings)', { needs: ['unlocked'] }),
+  def('documents.toggleLyricsCues', 'Toggle document lyric cues', 'View', 'DocumentsTiming.toggleLyrics', 'Show or hide line-level lyric cues for the open Documents text (not Music Video lyrics)', { needs: ['unlocked'] }),
+  def('documents.jumpTimecode', 'Jump to document timecode link', 'View', 'DocumentsTiming.jumpTimecode', 'Seek the playhead to the [[tc:…]] link at the caret in Documents', { needs: ['unlocked'] }),
+  def('documents.insertTimecode', 'Insert document timecode link', 'View', 'DocumentsTiming.insertTimecode', 'Insert a [[tc:…]] link at the caret from the current playhead time', { needs: ['unlocked', 'project-writable'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),

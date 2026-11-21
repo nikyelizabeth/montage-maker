@@ -25,9 +25,20 @@ If the app closes while a draft was newer than the last saved body, Documents of
 
 ![After recover](images/doc-workspace-recovered.png)
 
+## Outline, timecode links and speaking time
+
+Open a text, Markdown or script document. Below the editor:
+
+1. **Outline** lists Markdown headings (or script scene headings). Choose a row to jump the caret there. Toggle with **Outline** or Ctrl K › **Toggle document outline**.
+2. Write a timecode link as `[[tc:00:01.000|label]]` (optional `@live`, `@pinned=3`, or `@frozen`). **Jump** seeks the playhead on the open project’s timeline when the link is valid; **Insert timecode** drops a link at the current playhead. Ctrl K: **Jump to document timecode link** / **Insert document timecode link**.
+3. **Speaking time (estimate)** is a word-count estimate at the WPM you set — not AI or voice analysis.
+4. **Lyric cues** (optional): lines like `[00:12.00] lyric text` edit as a line list. This is not the Music Video lyrics panel and has no syllable timing.
+
+![Outline, timecode jump and speaking-time estimate](images/doc-timing-outline.png)
+
 ## Notes
 
 - Attachments are stored as sealed references only; protected projects never keep attachment bytes as plaintext beside the document.
 - Script, mind maps and math: see [Script, mind maps and math](script-mind-math.md).
-- PDF and deeper outline / backlink tools arrive in later Documents tasks.
+- PDF and deeper backlink tools arrive in later Documents tasks.
 - Project **Notes** in the Video inspector remain available; Documents can adopt the same text without a second store.

@@ -19,6 +19,7 @@ SA4 document/link model plus the Documents workspace bridge (DOC-workspace + DOC
 | `recovery.ts` | In-project recovery drafts (encrypted with protected projects) |
 | `viewers.ts` | Safe view vs edit; KaTeX output only for math |
 | `board.ts` | Board cards/links/`SealedRef` (mind-map + storyboard) |
+| `timing.ts` | Timecode links (`[[tc:…]]` + SA4 `LinkMode`), outline, line lyric cues, speaking-time estimate (DOC-timing-outline); no second clock; no syllable timing |
 
 ## Dependencies
 
@@ -32,7 +33,8 @@ Pure shared only (notes cleaner). No Electron, Node I/O, or React. Persistence: 
 - Undo never crosses documents (`undoOwner` / per-op undo).
 - Compatible ops bridge ≠ I07 / G-DOCS production editor adoption.
 - Video ScriptDialog / captions stay separate; Documents script may reuse `splitScript` helpers only.
+- Timecode links seek the existing preview/timeline clock only; Music Video `LyricsPanel` stays separate (Documents uses LRC lines in the body).
 
 ## Tests
 
-`node --import ./test/ts-hooks.mjs --test test/documentLinks.test.ts test/documentWorkspace.test.ts test/documentScriptMathMaps.test.ts`
+`node --import ./test/ts-hooks.mjs --test test/documentLinks.test.ts test/documentWorkspace.test.ts test/documentScriptMathMaps.test.ts test/documentTiming.test.ts`

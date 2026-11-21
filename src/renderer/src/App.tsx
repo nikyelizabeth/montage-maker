@@ -2447,6 +2447,7 @@ export default function App(): React.JSX.Element {
       }
     },
     'capture.schedule': { run: () => openPrefsAt('cameras', { pref: 'capture-schedule' }) },
+    // capture.record / stop / pause: held registry; bound by CaptureRecordIndicator (Home + studio headers).
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
@@ -2492,6 +2493,30 @@ export default function App(): React.JSX.Element {
       run: () => {
         openPage('documents')
         newMathDocument()
+      }
+    },
+    'documents.toggleOutline': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: 'toggleOutline' }))
+      }
+    },
+    'documents.toggleLyricsCues': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: 'toggleLyrics' }))
+      }
+    },
+    'documents.jumpTimecode': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: 'jumpTimecode' }))
+      }
+    },
+    'documents.insertTimecode': {
+      run: () => {
+        openPage('documents')
+        window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: 'insertTimecode' }))
       }
     },
     'workspace.browser': { run: () => openPage('browser') },

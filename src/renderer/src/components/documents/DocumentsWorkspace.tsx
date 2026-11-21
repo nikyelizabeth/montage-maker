@@ -4,6 +4,7 @@
  * Persistence via documentsEdits → project history. Video ScriptDialog / captions stay separate.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { DocumentsTimingAside } from './DocumentsTimingAside'
 import { DOCUMENTS_EMPTY } from '../../../../shared/emptyStates'
 import { TEXT_DOCUMENT_MAX } from '../../../../shared/documents/textDocument'
 import { parseScriptElements, scriptSceneList } from '../../../../shared/documents/scriptDocument'
@@ -53,6 +54,9 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const offers = useMemo(() => recoveryOffers(block), [block])
   const [ws, setWs] = useState<DocumentsWorkspaceState>(() => emptyWorkspaceState(readOnly))
   const [status, setStatus] = useState('')
+  const [caret, setCaret] = useState(0)
+  const [showOutline, setShowOutline] = useState(true)
+  const [showLyrics, setShowLyrics] = useState(false)
 
   useEffect(() => {
     setWs((s) => reconcileTabs({ ...s, readOnly }, block))
@@ -318,6 +322,22 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                         fontFamily: body.format === 'script' ? 'Courier Prime, ui-monospace, Consolas, monospace' : 'ui-monospace, Consolas, monospace'
                       }}
                       onChange={(v) => onText(v)}
+                      onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+                      onClick={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+                      onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
+                    />
+
+                    <DocumentsTimingAside
+                      text={body.text}
+                      format={body.format}
+                      editable={editableText}
+                      caret={caret}
+                      onText={onText}
+                      onStatus={setStatus}
+                      showOutline={showOutline}
+                      showLyrics={showLyrics}
+                      onShowOutline={setShowOutline}
+                      onShowLyrics={setShowLyrics}
                     />
 
                     {body.format === 'markdown' && (

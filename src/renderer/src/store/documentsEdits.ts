@@ -194,6 +194,11 @@ if (typeof window !== 'undefined') {
     setText: setDocumentText,
     setMath: setMathLatex,
     addMindMapCard,
-    addMindMapLink
+    addMindMapLink,
+    /** DOC-timing-outline harness: last successful jump target in ms. */
+    lastJumpMs: () => (window as unknown as { __mmDocumentsLastJumpMs?: number }).__mmDocumentsLastJumpMs,
+    timing: (action: 'toggleOutline' | 'toggleLyrics' | 'jumpTimecode' | 'insertTimecode') => {
+      window.dispatchEvent(new CustomEvent('mm-documents-timing', { detail: action }))
+    }
   }
 }

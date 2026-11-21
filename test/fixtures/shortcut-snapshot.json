@@ -560,6 +560,27 @@
     "local": false,
     "menu": []
   },
+  "capture.record": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "capture.stop": {
+    "shortcut": "Mod+Shift+Escape",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "capture.pause": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "account.saveAndExit": {
     "shortcut": null,
     "also": [],
@@ -651,6 +672,34 @@
     "menu": []
   },
   "documents.newMath": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.toggleOutline": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.toggleLyricsCues": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.jumpTimecode": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.insertTimecode": {
     "shortcut": null,
     "also": [],
     "scope": "global",
