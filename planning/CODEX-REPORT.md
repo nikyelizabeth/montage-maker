@@ -1,13 +1,13 @@
-# 3715c1b-FIX-insert-editor-device-backend-rate
+# R12b-meter-prefader-signal
 
-Journey status: Music Studio › mixer › hardware insert: shared-mode warning and the "measured at another rate" warning show as soon as the editor opens; no journey stage regressed.
+Journey status: Music Studio › mix: strips can be metered pre-fader (live while muted or at -inf), mastering scopes proven with a real signal, both meter surfaces in Ctrl K; no journey stage regressed.
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/3715c1b-FIX-insert-editor-device-backend-rate.md
+Full report: planning/reports/R12b-meter-prefader-signal.md
 
-- New read-only `useOpenDevice` (listens to `audio:state` only); `InsertStrip` passes `deviceRate` + `deviceBackend` to `InsertEditor`.
-- hardwareInsertEditor 5/5, typecheck clean, npm test 6425 tests / 6414 pass / 0 fail / 11 skipped, build ok.
-- Harness `hw-insert-shared-warning.mjs` 9/9 PASS; shots Mirage / Light / HC at 1366x768 in planning/app/shots/hw-insert-shared-warning-*.png; help page updated with the Light shot.
-- Follow-up: 3715c1b1-UIREVIEW-3715c1b (already queued).
+- All four checkpoints were already committed in an earlier session: cp1 403824caa (engine pre-fader meter, test:rt ALL PASSED), cp2 90c70c2ce (UI pre tap), cp4 899131c32 (Ctrl K), cp3 9afc239e7 (harness 22/22 with live values, help shots). That session ended before setting Status/log.
+- This session: closed the task. The one open item, the QUIET soak analysis-on vs off, could not run: lane B was active (LANE-B-ON, AGENT-LOCK-B, no LANE-B-IDLE). Queued as planning/queue/3711ac-R12b-meter-prefader-soak.md.
+- No code changed this session, so no tests were re-run; test evidence is in the full report (verbatim counts from the earlier session).
+- Entry tree had unrelated dirty paths (harness shots, docs/FLAKY.md, docs/HEALTH.md, journeys results, two untracked files); not committed.

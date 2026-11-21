@@ -54,3 +54,4 @@
 2026-11-20 | P-i18n | Agent: claude | none | waiting | Depends P-help-onboarding not done (queue-hold, waiting on P-bench-journeys); no work done, no code changed, nothing committed; worktree has 667 pre-existing dirty paths
 2026-11-20 | P-i18n | Agent: claude | none | waiting | 2nd waiting: P-help-onboarding still Result: waiting (queue-hold); no work done, no code changed, nothing committed
 2026-11-20 | PREP-1.6.21 | Agent: claude | 0420b1fc5 | done | version 1.6.21, What's new, HANDOFF/CHECKLIST; typecheck + help tests 11/11; gate = FIX-QA-1.6.21-health OK, no live install
+2026-11-20 | R12b-meter-prefader-signal | Agent: claude-opus | 403824caa,90c70c2ce,899131c32,9afc239e7 | done | re-promoted but cp1-cp4 already committed (test:rt ALL PASSED, harness 22/22 live values); closed Status/STATE/report; QUIET soak not run (lane B active, no LANE-B-IDLE) -> queue/3711ac-R12b-meter-prefader-soak.md; no code change; dirty entry tree not committed
