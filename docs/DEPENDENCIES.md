@@ -31,6 +31,18 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 
 Add a row each time the gate is run for a release. Advisories for Electron/FFmpeg/libvips/JUCE are not covered by npm audit: check the vendor release notes manually and record them here.
 
+## Runtime support status (MT6-runtime-support-check, 2026-11-21, Agent: claude)
+Installed versions are read from the repo. Vendor end-of-support dates could NOT be verified in this session (no web access for the agent), so the date columns are deliberately "unverified"; no date is guessed. Re-check each against the source column and fill in.
+
+| Component | Installed (source in repo) | Vendor support policy (source to check) | End-of-support date | Status |
+|---|---|---|---|---|
+| Electron | 45.4.1 (`package.json` `^45.4.1`) | Vendor supports only the latest few stable majors; see https://www.electronjs.org/docs/latest/tutorial/electron-timelines | unverified | Newest major line in use; a new major is due on the vendor's roughly 8-week cadence, so a major upgrade will become due within about 3 majors (about 6 months); plan 5225 |
+| Node (dev/build) | `@types/node ^26.6.6`; the runtime in the app is Electron's bundled Node | https://nodejs.org/en/about/previous-releases | unverified | Not a separate shipped runtime; follows Electron |
+| JUCE | 9.0.5 (`native/third_party/JUCE`, VENDORED.txt) | https://github.com/juce-framework/JUCE/releases (no published EOL schedule) | none published | Matches latest as of the 2026-11-06 check; not re-checked today |
+| FFmpeg | self-built n9.0.2 (`scripts/ffmpeg/versions.json`); the table above still lists `ffmpeg-static` b6.1.1 (npm fallback) | https://ffmpeg.org/download.html (release branches get security fixes only while listed) | unverified | The shipped build is the self-built one; the b6.1.1 npm binary is an older branch and should be checked first |
+
+Result: partial. Table written; dates await a manual check against the sources above. No upgrade follow-up was written because no end-of-support date within 6 months was confirmed. If the owner finds one, add a Sonnet task in planning/queue/ after 5225.
+
 ## HRTF sources (IMM-HRTF-licences, 2026-11-21; see docs/spec/binaural-hrtf.md)
 | Source | Code licence | Data licence | Status |
 |---|---|---|---|
