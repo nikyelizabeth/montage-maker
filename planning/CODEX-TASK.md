@@ -1,33 +1,27 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: 43ef9aea6 R12b-burn-data-disc-b cp3: help + report
-Done: cp1 (a7fd85b18), cp2 (8fac354ed), cp3 (43ef9aea6); stale re-promotion closed 2026-11-21, burnDataDisc + burnDataDiscIpc 11/11 pass (1 opt-in IMAPI2 skip) on HEAD 14f9ac38f
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-21 by Claude)
+Last commit: 8d40a0826 SEC-vault-session-key-wrap cp1 (Claude); closing commit follows
+Done: cp1 (design review, approved 2026-11-14), cp2a/2b, cp3-a/3-b, cp4 (process DACL, 12d3581d2), cp5a KDF worker, wiring cp4 (d0cffd808), WER exclusion/crash handler; stale re-promotion
+Next action: none; task closed. Real main/audio-service crash scan is queued as 3710a.
+Failing: none (vaultClient/vaultBackend/generateLease/vaultKdfWorker/startVault: 20 tests, 19 pass, 0 fail, 1 opt-in bench skip, on HEAD)
+Files in progress (uncommitted): none from this task
 
+# Task
 Status: done
 Model: opus
-Agents: claude-opus
-Id: R12b-burn-data-disc-b
-Release: 1.6.12
+Id: SEC-key-vault-process
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: R12b-burn-data-disc
-Owns: src/main/burnDataDisc*.ts, src/main/burnAudioCdIpc.ts (only to register data channels if shared), src/main/index.ts (one register call), src/preload/** (data disc bridge only), src/renderer/src/components/**/burnDataDisc*.tsx, src/renderer/src/**/commands registry entry for the new command, test/**/burnDataDisc*, planning/app/checks/r12b-burn-data-disc.mjs, docs/help/video/burn-data-disc.md + images, docs/help/COVERAGE.md (its row), src/shared/offlineHelpPages.generated.ts (regenerated), planning/reports/R12b-burn-data-disc-b.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; unrelated modules; burnAudioCd.ts BURN_SCRIPT (audio path)
-Patent: none known
-Tests: npm run typecheck; test/burnDataDisc.test.ts (+ new IPC test); opt-in npm run test:imapi2 -- test/burnDataDisc.test.ts; harness r12b-burn-data-disc; full npm test + npm run build before last commit
-Parent: R12b-burn-data-disc (service done in 63fcb46eb: planDataDisc, prepareDataDiscBurn, listDataBurners, writeDataDiscIso, burnDataDisc in src/main/burnDataDisc.ts)
+Size: large
+Depends: 3600s3a, 3600s3d
+Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
+Must-not-touch: MMENC2 format, wrap formats, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
+Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-# Goal
-Make the data disc burner reachable: a "Burn to disc..." dialog (File > Export, all studios) built on the finished service, mirroring the Audio CD dialog's patterns (src/renderer/src/components/music/burnAudioCdDialog.tsx, src/main/burnAudioCdIpc.ts).
+Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
 
-## Checkpoints
-1. IPC `disc:data:*` (editor window only): add files / add folder via main-side dialogs returning opaque tokens (renderer never sends raw paths), plan (label) -> {problems, warnings, totalBytes, estimateBytes, fits, fileSystems}, drives (listDataBurners), save ISO (main-side save dialog, CreateNew), burn (recorder id + token set; one at a time; progress events; cancel only before writing). Refuse while a protected project is open (same rule as music:cd:*). Done when an IPC unit test covers tokens, refusal and the progress relay.
-2. Dialog: item list (name, size, remove), label field, size bar vs the smallest fitting disc / the inserted disc's free space, warnings/errors notice, writer picker with media state + refresh, Save ISO..., Burn, progress + Cancel (disabled once writing). Shared ui components + tokens only; command registered (Ctrl K finds it). Done when harness r12b-burn-data-disc passAll (real ISO saved and read back, no drive -> Burn disabled) with shots mirage/light/hc 1366x768 and a UI self-review in the report.
-3. Help: remove the "Not in the menus yet" note from docs/help/video/burn-data-disc.md, add the menu path + 1-2 real harness shots, update the COVERAGE row, regenerate offline help. Done when full npm test + build pass.
-
-## Manager decisions
-- Blank media only, disc closed, never erase/append (already enforced in the script; keep it).
-- Protected projects: refuse (the files on the disc would not be encrypted), like the Audio CD dialog.
-- No staging copies: files are streamed from where they are.
+Checkpoints
+1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
+2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
+3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
+4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
