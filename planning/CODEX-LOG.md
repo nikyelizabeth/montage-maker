@@ -93,3 +93,4 @@
 2026-11-21 | FIX-LAY-pip-command | Agent: claude-opus | e10491e48 + CP2 commit | done | video.addPipCorner in registry, Ctrl K adds BR M empty PiP panel (harness PASS 2->3, undo "Add PiP panel (BR M)"); help Ctrl K section + image; npm test 6477 pass 0 fail; build ok; automation allow-list unchanged
 2026-11-21 | REVIEW-1.6.22 | Agent: claude | (this commit) | done | 0 critical, 1 high (polygon/Bezier/keyframed masks preview-only, export skips) queued 0900z1-FIX-REVIEW-1.6.22-ml; typecheck clean, npm test 6477 pass/0 fail, build ok
 2026-11-21 | FIX-REVIEW-1.6.22-ml | Agent: Claude | (this commit) | partial | interim guard: export warning + Inspector Notice for polygon/Bezier/keyframed masks, help, 2 tests; typecheck clean, 42/42 mask-area tests; real export queued as 0900z1b
+2026-11-21 | QA-1.6.22 | Agent: Claude | (this commit) | done | 0 critical/high; typecheck clean, npm test 6499 pass 6488/fail 0/skip 11, build ok, health:check OK, qa:ui pr 731 checks 0 fail
