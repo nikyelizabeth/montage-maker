@@ -115,6 +115,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Undo history… (E7; opens the History panel; Edit also has Undo ▸ / Redo ▸ dynamic lists of the last ~15 named steps) | `edit.history` | `setHistoryOpen(true)`; jump via `store.jumpTo` / `jumpHistory` |
 | Edit / Ctrl K | Match frame (F) / Reverse match frame (Shift+R) (CE-match-frame; view-only, no undo) | `edit.matchFrame`, `edit.reverseMatchFrame` | `store/matchFrameApply`: open source monitor at the source frame under the playhead; reverse seeks the next timeline use of the source frame (wraps). Focus mode moved to Shift+F so F can be Match frame. |
+| Ctrl K / Inspector | Picture-in-picture: add corner panel (LAY-pip; empty inset, never inserts media; Ctrl K adds bottom right M, Inspector buttons pick corner + S/M/L; one undo `Add PiP panel (<corner> <size>)`) | `video.addPipCorner` | `PipTemplatesFields.addCorner` → `store/pipTemplates.addPipPanel`; bound only while the Advanced panel Inspector is shown |
 | Edit | Preferences…, Maintenance centre… | `prefs.open`, `prefs.maintenance` | `setShowPrefs`, `openPrefsAt(maintenance)` |
 | AI | AI provider settings… | `prefs.aiProviders` | `openPrefsAt(advanced, assistant-panel)` |
 | AI | Local models… | `prefs.localModels` | `openPrefsAt(advanced, local-models-panel)` |

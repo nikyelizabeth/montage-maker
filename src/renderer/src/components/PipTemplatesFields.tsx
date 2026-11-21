@@ -2,13 +2,14 @@
  * LAY-pip: Picture-in-picture / split templates in the panel Inspector (Advanced).
  * Add-panel insets never insert media; splits reuse the existing 2×1 / 1×2 grids.
  */
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PIP_SPLIT_TEMPLATES, PIP_TEMPLATES, type PipCorner, type PipSize } from '../../../shared/montage/layers'
 import { InfoTip } from './InfoTip'
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Fields'
 import { addPipPanel, applyPipSplit } from '../store/pipTemplates'
 import { useAdvancedMode } from '../store/editorMode'
+import { registerCommand } from '../store/commands'
 
 const CORNERS: { id: PipCorner; label: string }[] = [
   { id: 'tl', label: 'Top left' },
@@ -26,12 +27,21 @@ export function PipTemplatesFields({ sceneId }: Props): React.JSX.Element | null
   const advanced = useAdvancedMode()
   const [note, setNote] = useState<string | null>(null)
   const [size, setSize] = useState<PipSize>('m')
+  // One binding for the Inspector buttons and Ctrl K (Command Search uses the medium bottom-right default).
+  const addCorner = useMemo(
+    () => ({
+      run(corner: PipCorner = 'br', insetSize: PipSize = 'm'): void {
+        setNote(addPipPanel(sceneId, corner, insetSize, true).message)
+      }
+    }),
+    [sceneId]
+  )
+  useEffect(() => {
+    if (advanced) return registerCommand('video.addPipCorner', addCorner)
+    return undefined
+  }, [advanced, addCorner])
   if (!advanced) return null
 
-  const add = (corner: PipCorner): void => {
-    const r = addPipPanel(sceneId, corner, size, true)
-    setNote(r.message)
-  }
   const split = (id: (typeof PIP_SPLIT_TEMPLATES)[number]['id']): void => {
     const r = applyPipSplit(sceneId, id)
     setNote(r.message)
@@ -62,7 +72,7 @@ export function PipTemplatesFields({ sceneId }: Props): React.JSX.Element | null
             data-testid={`pip-add-${c.id}`}
             className="ui-btn ui-btn-secondary"
             title={`Add an empty ${c.label} panel at size ${size.toUpperCase()} (border + shadow). Undo removes it.`}
-            onClick={() => add(c.id)}
+            onClick={() => addCorner.run(c.id, size)}
           >
             Add {c.label}
           </Button>

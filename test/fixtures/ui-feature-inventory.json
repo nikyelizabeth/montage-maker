@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 424,
+    "commands": 425,
     "menuEntries": 244,
     "withShortcut": 129,
     "localShortcuts": 131,
-    "commandSearchOnly": 188,
+    "commandSearchOnly": 189,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -3075,6 +3075,43 @@
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "video.addPipCorner",
+      "label": "Picture-in-picture: add corner panel",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "studio:not-music",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PipTemplatesFields.addCorner",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

@@ -138,6 +138,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // (same as the Color timeline preset). Player fullscreen still owns F while the media player has focus.
   def('edit.matchFrame', 'Match frame', 'Edit', 'store/matchFrameApply.applyMatchFrame', 'Open the clip under the playhead in the source monitor at the same source frame', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Match' }),
   def('edit.reverseMatchFrame', 'Reverse match frame', 'Edit', 'store/matchFrameApply.applyReverseMatchFrame', 'Move the timeline playhead to the next place that uses the source monitor’s current frame (wraps; Ctrl K lists Match frame / Reverse match frame)', { shortcut: 'Shift+R', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Rev match' }),
+  def('video.addPipCorner', 'Picture-in-picture: add corner panel', 'Tools', 'PipTemplatesFields.addCorner', 'Add an empty PiP inset at the bottom right (medium) of the selected scene', { needs: ['unlocked', 'workspace:montage', 'studio:not-music', 'project-writable'] }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
   def(
     'prefs.maintenance',

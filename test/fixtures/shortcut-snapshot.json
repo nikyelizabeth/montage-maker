@@ -481,6 +481,13 @@
     "local": false,
     "menu": []
   },
+  "video.addPipCorner": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "prefs.open": {
     "shortcut": null,
     "also": [],
