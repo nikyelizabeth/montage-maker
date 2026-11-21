@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-21T13:03:00Z by cursor)
-Last commit: b85081a29 VERIFY-installer-live-dev: record waiting STATE sha (cursor)
+﻿## STATE (updated 2026-11-21T13:04:00Z by cursor)
+Last commit: 639d04499 VERIFY-installer-live-dev: 2nd waiting — R-1.6.22 cut still not published (cursor)
 Done: none (Depends unmet — 2nd waiting re-check)
 Next action: wait for R-release-1.6.22 published (release-result currently STOPPED: stable app running), then run steps 0–6
 Failing: none
