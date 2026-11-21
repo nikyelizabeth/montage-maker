@@ -97,3 +97,31 @@ test('background pieces: multi-piece join, stack and slice pad from sealed files
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+/**
+ * Checkpoint 2 measurement (recorded exception, docs/SECURITY.md): scene composites are encoded in the export's own codec and
+ * stream-copied into the output. The sealed concat filter decodes and re-encodes, so the output would be a second lossy
+ * generation: not frame-equal to the copy-join (an FFV1 intermediate would be equal, but the output cannot be FFV1).
+ */
+test('scene composites: a filter join followed by the export codec is not frame-equal to the stream-copy join', { skip }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-compj-'))
+  try {
+    const parts: string[] = []
+    for (let i = 0; i < 2; i++) {
+      const p = path.join(dir, `c${i}.mp4`)
+      const r = spawnSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=160x96:rate=${FPS}`, '-vf', `hue=h=${i * 90}`, '-frames:v', '12', '-an', '-c:v', 'libx264', '-crf', '23', '-pix_fmt', 'yuv420p', p], { encoding: 'utf8' })
+      assert.equal(r.status, 0, r.stderr)
+      parts.push(p)
+    }
+    const list = path.join(dir, 'l.txt')
+    writeFileSync(list, parts.map(listLine).join('\n'))
+    const copyJoin = path.join(dir, 'copy.mp4')
+    assert.equal(spawnSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', copyJoin]).status, 0)
+    const viaFilter = path.join(dir, 'filter.mp4')
+    const r = spawnSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', parts[0], '-i', parts[1], '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-c:v', 'libx264', '-crf', '23', '-pix_fmt', 'yuv420p', viaFilter], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.notDeepEqual(md5s(['-i', viaFilter]), md5s(['-i', copyJoin]), 'a re-encoded join differs from the stream-copy join')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
