@@ -1,35 +1,35 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (LIVE-blur-frame-model-pack-wiring cp1+cp2)
-Done: cp1 provider, cp2 download button, cp3 docs text
-Next action: none; frame path queued as 1200cc-LIVE-blur-frame-model-pack-frame-path (lint:boundaries verified passing at 5f723488d)
-Failing: none
-Files in progress (uncommitted): none
+﻿# Task
 
 Status: done
-Overlap-ok: yes
-Model: sonnet
-Id: LIVE-blur-frame-model-pack-wiring
+Id: UIREVIEW-LIVE-privacy
 Release: 1.7.0
 Lane: A
+Model: opus
 Size: medium
-Depends: LIVE-blur-frame-model-pack-followup
-Owns: src/renderer/src/components/live/LiveWorkspace.tsx, src/shared/live/yunetTracker.ts (extend only), src/main/models/manager.ts (live-track role only), docs/help/live/*, test/live-yunet-tracker.test.ts, test/live-blur-effects.test.ts
-Must-not-touch: encryption, key vault, RT audio, export defaults
+Overlap-ok: yes
+Depends: LIVE-privacy
+Owns: planning/reports/UIREVIEW-LIVE-privacy.md; follow-up FIX task file only if high/medium findings (manager places)
+Must-not-touch: product code unless filing a FIX task; stable checkout/data; runner/release scripts; queues (except naming FIX Id in report)
+Tests: none (read-only review); Read board/app PNGs per UIREVIEW-TEMPLATE
+Patent: none
+Common: planning/templates/UIREVIEW-TEMPLATE.md
 
-## Goal
-Finish cp3 of LIVE-blur-frame-model-pack: use the installed pinned YuNet model in the Live workspace.
+# Goal
+Independent UI review of privacy curtain affordances (hotkey discoverability, safe-scene confirmation, notification-warn states, Stop still reachable) against ux-guidelines and privacy-first rules.
 
-## Manager decisions (already made)
-- Model pin, sha256 and licence (MIT) are in src/shared/models.ts `yunet-2023mar`; never download in an agent session, only on explicit user opt-in through the model manager (sha256 verified).
-- Tracker adapter `createYunetTracker(session, makeTensor)` exists and is unit-tested on synthetic tensors. Load the session with the existing verified ort runtime (src/main/index/ortRuntime.ts, `loadOrtRuntime`), in the index utilityProcess or a worker, never on the frame path.
-- Segmentation pack is deferred (DEFERRED-FEATURES 2026-11-21); blur/remove keep the simple backend.
+# Acceptance
+- Difference table + verdict PASS only with 0 critical/high; medium â†’ one FIX + re-review Ids.
+- Reviewer Reads real harness shots from LIVE-privacy.
+- Confirm curtain visibly replaces program content; Stop remains one-click; no faux â€œbroadcast liveâ€ chrome.
 
-## Checkpoints
-1. Session provider: when `yunet-2023mar` is installed and verified, build an OrtSession via `loadOrtRuntime` + `InferenceSession.create`, expose it to LiveWorkspace as a LiveTracker (null when not installed). Done when a test with a fake importer/session returns a SubjectBox and a missing/unverified model returns null.
-2. LiveWorkspace: replace the null tracker with the provider; Inspector "Auto-frame" shows "Download face model" when not installed. Done when live-blur-effects + live-framing tests pass and typecheck is clean.
-3. docs/help/live page section for auto-framing + one real harness screenshot (label real-camera accuracy "hardware unverified"); report, STATE, log.
+# Manager decisions (2026-11-21 20:05 UTC)
+- Agents must NEVER create planning/OWNER-PRESENT or planning/QUIET. Real-device steps only if planning/OWNER-PRESENT already exists and is dated today; otherwise null-device path only and report real-device evidence as not done.
+- Never change hardware/driver settings, gain, INST, Focusrite Control. Test windows on desktops 2/3/4; never close the owner's apps.
+- No network sending, no RTMP/RTMPS, no OBS/libobs, no kernel driver, no AWS/hosting, no purchases, no GPL/AGPL (LGPL only dynamically linked). Browser sources load only URLs the user explicitly adds (no default remote URLs). Local AI models: no download or network call without explicit user opt-in.
+- Capture/Live: explicit user start, always-visible indicator + one-click Stop; dark behind dev flag; nothing added to docs/automation/exposed-commands.json.
+- No install/uninstall of any Montage Maker installer (installer HOLD).
 
 
-## Runner automatic check FAILED (2026-11-21T14:16:51)
-After commit(s) 45106bb..4ed10ec: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261121-141644.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+## Moved from lane B (2026-11-21T14:31:25)
+Reason: no lane B agent available until Sat 14:58. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
