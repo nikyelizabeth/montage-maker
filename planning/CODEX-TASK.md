@@ -1,27 +1,29 @@
 ﻿# Task
 
 Status: done
-Id: QA-1.6.20
+Id: PREP-1.6.20
 Release: 1.6.20
 Lane: A
 Model: sonnet
 Agents: claude
-Size: large
-Depends: REVIEW-1.6.20, FIX-REVIEW-1.6.20-ml
-Owns: planning/reports/QA-1.6.20.md, docs/FLAKY.md (flake rows only)
-Must-not-touch: stable checkout/data; weakening security/parity tests; runner/release scripts
-Tests: npm run typecheck; npm test; npm run build; npm run build:native + test:native if touched; npm run health:check; npm run qa:ui -- --matrix=pr (blocking); journeys relevant to colour + scene; hardware via hw.ps1 when needed
-Patent: none beyond feature tasks
+Size: small
+Depends: QA-1.6.20
+Owns: docs/whats-new / release notes for 1.6.20, planning/reports/PREP-1.6.20.md, version bump files only as release-auto expects
+Must-not-touch: stable checkout/data; publishing by hand; runner/release-auto internals except documented prep inputs
+Tests: npm run typecheck; npm test; npm run build (prep evidence)
+Patent: none
 
 # Goal
-Release QA for 1.6.20 remainder bridge: colour C1â€“C4, NF3, AE manifest/download. Result: done only with no critical/high open. Hardware lacking = â€œuntestedâ€, not a blocker unless it hides critical/high risk.
+Prep 1.6.20 for release-auto: whatâ€™s new / release notes covering C1â€“C4, scene detect/apply, optional enhance model packs (download); confirm QA Result done and no critical/high; gather one-line notes from feature tasks.
 
 # Acceptance
-- Quote real command output/counts; record flakes in FLAKY.md.
-- qa:ui pr matrix blocking failures = high.
-- Report lists journey status first.
+- Release notes truthful (no mock features); deferred AE still/video enhance stated as not in this cut if UI mentions packs.
+- PREP report green before R-release.
 
 # Checkpoints
-1. Run typecheck, full test, build, health.
-2. qa:ui pr + relevant harness/journeys.
-3. Report Result done|partial with follow-ups numbered before prep if needed.
+1. Collect release notes from feature reports.
+2. Confirm QA gate + health.
+3. Report ready for R-release-1.6.20.
+
+## Manager addition (2026-11-20 19:20 UTC, REPLACES the 18:25 installer-check note)
+DO NOT run any silent install or uninstall of the built installer (not to %TEMP%, not anywhere). On 2026-11-20 a %TEMP% verify install + silent uninstall of 1.6.17 deleted the owner's real install (%LOCALAPPDATA%\Programs\Montage Maker). Until FIX-NSIS-temp-install-isolation is done AND the owner explicitly approves a live installer test, installer checks are static only: hash the installer, list its contents (7z l / electron-builder output), confirm the vault sidecar + .sha256 are inside and match, and record "live install test deferred (manager hold)". Never touch %LOCALAPPDATA%\Programs\Montage Maker.

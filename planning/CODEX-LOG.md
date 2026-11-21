@@ -14,3 +14,4 @@
 2026-11-20 | REVIEW-1.6.20 | Agent: claude | pending | done | deps landed; typecheck clean, npm test 6411/6421 pass 0 fail, build OK; 0 critical/high, 2 medium (preset effects uncleaned, Real-ESRGAN weights licence open), queued FIX-REVIEW-1.6.20-ml (0700z1)
 2026-11-20 | FIX-REVIEW-1.6.20-ml | Agent: claude | pending | done | preset effects cleaned (known keys, modes, 64 KB, depth 8; bad = preset dropped); remove already deletes folder, test added; typecheck clean, colourLook+models 32/32
 2026-11-21 | QA-1.6.20 | Agent: claude | pending | done | typecheck clean, npm test 6423 (6413 pass, 0 fail, 10 skipped), build OK, health OK, qa:ui pr PASS 731 checks 0 fail 5 untested; no native change; no critical/high
+2026-11-21 | PREP-1.6.20 | Agent: claude | pending | done | version 1.6.20, What's new, HANDOFF/CHECKLIST; typecheck clean, npm test 6423 (6413 pass, 0 fail, 10 skipped), build OK; installer static-only (hold)
