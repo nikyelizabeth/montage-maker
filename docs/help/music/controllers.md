@@ -44,7 +44,10 @@ Sync lives in the **Timecode sync** section of the music sync settings and is of
 
 - **Send MIDI Clock** (pick an output): sends Start, Continue, Stop, Song Position and 24 pulses per quarter note from the project tempo, including tempo changes.
 - **Follow MIDI Clock** (pick an input): when the other device starts, the transport locates to its position and plays; when it stops, a transport that clock was driving stops. If the position drifts more than about 50 ms the transport locates again. Following does **not** change the project tempo: set the project tempo to match the other device, otherwise the transport keeps re-locating. If you choose MTC or LTC as the timecode source, that source is followed instead of MIDI Clock. MIDI Clock and MTC can share one input only if you pick the same device for both.
-- Not yet verified on real hardware, and no screenshot of this section is included yet.
+- Ctrl K has **Toggle MIDI Clock leader** to switch sending on or off without opening Settings (the output is still chosen in the section).
+- Not yet verified on real hardware (tested with a simulated hour-long loopback and the system MIDI output only).
+
+![Send MIDI Clock and Follow MIDI Clock in Settings > Audio & MIDI > Timecode sync](images/midi-clock-sync.png)
 
 How the sync core behaves, as implemented in `src/shared/music/midiSync.ts`:
 

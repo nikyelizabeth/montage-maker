@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: see git log (ST6a2 cp4)
 Done: cp4 (e2f60a796: build:native ok; test:native 129 tests, 127 pass, 0 fail, 2 skipped); cp5 code (rows existed from ST6a cp4a/b; added clockSend status/error text, Ctrl K timecodeSync.toggleClockLeader, inventory + command map; typecheck ok, commands 29/29, timecodeSyncSettings ok). Harness screenshot of the row deferred to cp7.
-Next action: cp6 follower: clock input feeds MidiClockFollower tempo/position into the transport (transient tempo follow), loopback + 1 h drift test.
+cp6 verified done (ae28b5728; loopback 1 h 3/3); cp7 docs + shot done.
+Next action: none, task done (see planning/reports/ST6a2-midi-clock-ui-follow-native-verify.md).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude
 Id: ST6a2-midi-clock-ui-follow-native-verify

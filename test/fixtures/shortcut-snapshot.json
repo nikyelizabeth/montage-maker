@@ -1567,6 +1567,13 @@
     "local": false,
     "menu": []
   },
+  "timecodeSync.toggleClockLeader": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "timecodeSync.toggleLeader": {
     "shortcut": null,
     "also": [],

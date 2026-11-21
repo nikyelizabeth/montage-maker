@@ -94,7 +94,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault', 'window.popOutMusicMixer', 'window.popOutPianoRoll', 'window.popOutArrangement',
   'output.pictureOpen', 'output.pictureStop', 'output.pictureCalibrate',
   'perf.open', 'storage.open', 'ai.openAssistant',
-  'timecodeSync.openSettings', 'timecodeSync.toggleLeader', // ST6c
+  'timecodeSync.openSettings', 'timecodeSync.toggleLeader', 'timecodeSync.toggleClockLeader', // ST6c, ST6a
   'notifications.open', 'help.tutorial', 'help.whatsNew', 'help.setup', 'help.replayIntro', 'help.checkUpdates', 'help.reportProblem', 'help.sendFeedback', 'help.about'
 ]
 
