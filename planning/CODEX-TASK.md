@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-21T13:02:00Z by cursor)
-Last commit: ee1d91804 VERIFY-installer-live-dev: waiting on R-release-1.6.22 cut (cursor)
-Done: none (Depends unmet)
-Next action: wait for R-release-1.6.22 published, then run steps 0–6 of VERIFY-installer-live-dev
+﻿## STATE (updated 2026-11-21T13:03:00Z by cursor)
+Last commit: b85081a29 VERIFY-installer-live-dev: record waiting STATE sha (cursor)
+Done: none (Depends unmet — 2nd waiting re-check)
+Next action: wait for R-release-1.6.22 published (release-result currently STOPPED: stable app running), then run steps 0–6
 Failing: none
-Files in progress (uncommitted): none (685 dirty entry paths left untouched)
+Files in progress (uncommitted): none (684 dirty entry paths left untouched)
 
 # Task
 
