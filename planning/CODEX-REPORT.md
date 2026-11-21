@@ -1,12 +1,12 @@
-# 3715c1b1a-FIX-3715c1b-review
+# 0900b21a-FIX-LAY-pip-review
 
-Journey status: Music Studio › mixer › hardware insert unchanged in function; the shared-mode icon now reads as a warning and meets the hit target. No journey stage regressed.
+Journey status: no journey stage changed; no product code changed.
 
 Agent: claude-opus
-Result: done
+Result: partial
 
-- D1 warning glyph (icons.tsx `warning`), D2 24x24 hit target (token), D5 150 % shots: fixed; harness 18/18 PASS at 1366x768 100 % and 150 %; hardwareInsertEditor 5/5; typecheck clean; build OK; full npm test exit 0 on rerun (first run exit 1, failing test not visible in truncated output).
-- D3 (tooltip covers rate warning) and D6 (Light warn text 3.47:1) measured; fixes need shared Tooltip/token files outside Owns → planning/queue/3715c1b1aa-FIX-hw-insert-tooltip-side-warn-contrast.md.
-- Review queued: planning/queue/3715c1b1b-UIREVIEW-3715c1b1a.md.
-
-Full report: planning/reports/3715c1b1a-FIX-3715c1b-review.md
+- LAY-pip code is only on lane-b (b5aea4847); `PipTemplatesFields.tsx` is absent on develop, so the Inspector/Place/all-theme shots (cp1-3) cannot be taken in lane A.
+- cp4: registry gap: Inspector Add corner calls `addPipPanel` directly; `src/shared/commands.ts` has no PiP entry (Ctrl K finds nothing). Layers Place is a different operation (moves an overlay layer, undo `Layer: <label>`).
+- cp5: preview-toolbar clipping at 1366x768 is pre-existing (b5aea4847 touches no toolbar code).
+- Follow-ups: planning/queue/0900b21aa-FIX-LAY-pip-review-b.md (waits for LAY-pip on develop), planning/queue/0900b21b-UIREVIEW-LAY-pip.md.
+- Full report: planning/reports/FIX-LAY-pip-review.md.
