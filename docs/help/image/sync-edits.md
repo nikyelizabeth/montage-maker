@@ -5,8 +5,8 @@ Copy the **quick-edit settings** from one picture and apply chosen parts to many
 ## Copy and sync
 
 1. Open a picture on the **Image** page and set Turn, Crop, Adjust and/or Filter.
-2. Press **Copy settings** (optional — Sync can also use the open picture as the source).
-3. Press **Sync edits…**.
+2. Press **Copy settings** (optional — Sync can also use the open picture as the source). **Copy settings** stays disabled until the open picture has edits; it never claims “Settings copied” for an empty stack.
+3. Press **Sync edits…** (also disabled until there is something to sync).
 4. Tick only the settings to copy (for example **Adjust** and **Filter**, leave **Crop** unticked).
 5. Press **Choose pictures…** and select the targets.
 6. Jobs shows progress; Cancel there stops the batch. Each target keeps any settings you did not tick.

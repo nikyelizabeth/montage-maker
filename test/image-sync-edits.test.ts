@@ -50,6 +50,8 @@ test('checklist: only present groups offered; hostile ids dropped; apply keeps u
     presentSyncGroups(src).map((g) => g.id),
     ['turn', 'crop', 'adjust', 'filter']
   )
+  // UIREVIEW-IMG-sync-edits M2: Copy/Sync stay off when the stack is empty (nothing present).
+  assert.equal(presentSyncGroups(identityQuickEdit()).length, 0)
   assert.equal(syncGroupPresent(identityQuickEdit(), 'turn'), false)
   assert.deepEqual(cleanSyncChecklist(['adjust', 'nope', 'turn', 'turn']), ['turn', 'adjust'])
 

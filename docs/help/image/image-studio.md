@@ -15,8 +15,8 @@ Image Studio is off unless it is enabled for this build. When it is on, an **Ima
 
   ![A picture open on the Image page](images/image-studio-opened.png)
 - **Camera and location data:** by default the new file **keeps** the picture’s camera, GPS and other EXIF/IPTC/XMP tags. Tick **Remove camera and location data** only when you want those removed from the export (opt-in). The original is never changed. Editing individual tags is not in this build. Video export metadata privacy stays later.
-- **Quick edit:** Crop (turn + shape), Adjust (shared colour grade) and Filter beside the picture. **Show original** / **Reset edits**. Export applies the stack to a **new** file.
-- **Copy settings** / **Sync edits…:** copy the stack from one picture and apply a per-setting checklist to many others through **Jobs** (see [Sync edits](sync-edits.md)).
+- **Quick edit:** Crop (turn + shape), Adjust (shared colour grade) and Filter beside the picture. The preview sits centred in the stage; on the Crop tab a guide shows the crop on the original while you adjust. The caption reports the **edited** pixel size (and the source size when they differ). **Show original** / **Reset edits**. Export applies the stack to a **new** file.
+- **Copy settings** / **Sync edits…:** copy the stack from one picture and apply a per-setting checklist to many others through **Jobs** (see [Sync edits](sync-edits.md)). Both stay disabled until there are edits to copy.
 - A picture kept in a protected area is not exported to a plain file here (no plaintext copy, EXIF dump or sidecar).
 - Nothing leaves your computer. There is no online step.
 

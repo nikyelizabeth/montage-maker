@@ -25,6 +25,9 @@ import {
   type SyncSettingId
 } from '../../../../shared/imageSyncEdits'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
+import { editedOutputSize } from './editedOutputSize'
+
+export { editedOutputSize } from './editedOutputSize'
 
 interface Opened { path: string; width: number; height: number; preview: string }
 
@@ -79,6 +82,7 @@ export function ImageWorkspace(): React.JSX.Element {
   const [syncOpen, setSyncOpen] = useState(false)
   const [syncGroups, setSyncGroups] = useState<SyncSettingId[]>([])
   const [syncNote, setSyncNote] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const asked = usePendingImageHandoff()
   const seq = useRef(0)
 
@@ -138,6 +142,10 @@ export function ImageWorkspace(): React.JSX.Element {
   }
 
   const copySettings = (): void => {
+    if (isIdentityQuickEdit(stack)) {
+      setSyncNote('Nothing to copy — adjust the picture first.')
+      return
+    }
     setCopied(cleanQuickEdit(stack))
     setSyncNote('Settings copied. Open Sync edits… to apply them to other pictures.')
   }
@@ -146,12 +154,13 @@ export function ImageWorkspace(): React.JSX.Element {
     const src = copied ?? stack
     const present = presentSyncGroups(src).map((g) => g.id)
     setSyncGroups(present)
+    setSyncError(null)
     setSyncOpen(true)
   }
 
   const runSync = async (): Promise<void> => {
     if (!syncGroups.length) return
-    setBusy(true); setError(null); setSyncNote(null)
+    setBusy(true); setError(null); setSyncNote(null); setSyncError(null)
     const paths = await imageStudioClient.pickMany()
     const sourcePath = opened?.path
     const targets = paths
@@ -159,7 +168,7 @@ export function ImageWorkspace(): React.JSX.Element {
       .map((p) => ({ path: p, stack: loadStack(p) }))
     if (!targets.length) {
       setBusy(false)
-      setError('Choose at least one other picture to sync onto.')
+      setSyncError('Choose at least one other picture to sync onto.')
       return
     }
     const source = copied ?? stack
@@ -191,6 +200,11 @@ export function ImageWorkspace(): React.JSX.Element {
   const shown = opened ? (showBefore || !edited ? opened.preview : edited) : null
   const syncSource = copied ?? stack
   const syncList = presentSyncGroups(syncSource)
+  const canCopy = Boolean(opened) && !busy && !identity
+  const canSync = !busy && presentSyncGroups(syncSource).length > 0
+  const outSize = opened ? editedOutputSize(opened, stack) : null
+  const showingSource = Boolean(opened && (showBefore || !edited))
+  const cropGuide = panel === 'crop' && showingSource && (crop.x > 0 || crop.y > 0 || crop.w < 1 || crop.h < 1)
 
   return (
     <section className="image-workspace" aria-label="Image" data-testid="image-workspace">
@@ -219,17 +233,82 @@ export function ImageWorkspace(): React.JSX.Element {
           </Popover>
         </span>
         <Button onClick={() => void exportNew()} disabled={!opened || busy} data-testid="image-export">Export as new file</Button>
-        <Button onClick={copySettings} disabled={!opened || busy} data-testid="image-copy-settings">Copy settings</Button>
-        <Button onClick={openSync} disabled={(!opened && !copied) || busy} data-testid="image-sync-edits">Sync edits…</Button>
+        <Button
+          onClick={copySettings}
+          disabled={!canCopy}
+          data-testid="image-copy-settings"
+          title={identity ? 'Nothing to copy — adjust the picture first.' : 'Copy the current edit stack'}
+        >
+          Copy settings
+        </Button>
+        <Button
+          onClick={openSync}
+          disabled={!canSync}
+          data-testid="image-sync-edits"
+          title={canSync ? 'Choose which settings to sync onto other pictures' : 'Nothing to sync — adjust the picture or copy settings first.'}
+        >
+          Sync edits…
+        </Button>
       </div>
       {error ? <ErrorNotice title="Image">{error}</ErrorNotice> : null}
       {saved ? <Notice tone="accent" testId="image-saved">Saved a new file: {saved}. The original was not changed.</Notice> : null}
       {syncNote ? <Notice tone="accent" testId="image-sync-note">{syncNote}</Notice> : null}
       {opened ? (
-        <div className="image-edit" data-testid="image-quick-edit" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <figure className="image-stage" style={{ flex: '1 1 320px', margin: 0 }}>
-            <img src={shown ?? opened.preview} alt={showBefore ? 'The original picture' : 'The open picture with your edits'} className="image-preview" data-testid="image-preview" style={{ maxWidth: '100%' }} />
-            <figcaption className="ui-hint">{opened.width} × {opened.height} px. The original stays untouched; export makes a new file.</figcaption>
+        <div
+          className="image-edit"
+          data-testid="image-quick-edit"
+          style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap', minHeight: 'min(70vh, 560px)' }}
+        >
+          <figure
+            className="image-stage"
+            style={{
+              flex: '1 1 360px',
+              margin: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: 'min(60vh, 480px)',
+              background: 'var(--surface-2, transparent)',
+              borderRadius: 'var(--radius-2, 4px)',
+              padding: 12,
+              boxSizing: 'border-box'
+            }}
+          >
+            <div
+              data-testid="image-preview-frame"
+              style={{ position: 'relative', maxWidth: '100%', maxHeight: 'min(60vh, 520px)', lineHeight: 0 }}
+            >
+              <img
+                src={shown ?? opened.preview}
+                alt={showBefore ? 'The original picture' : 'The open picture with your edits'}
+                className="image-preview"
+                data-testid="image-preview"
+                style={{ maxWidth: '100%', maxHeight: 'min(60vh, 520px)', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', objectFit: 'contain' }}
+              />
+              {cropGuide ? (
+                <div
+                  data-testid="qe-crop-guide"
+                  aria-hidden
+                  style={{
+                    position: 'absolute',
+                    left: `${crop.x * 100}%`,
+                    top: `${crop.y * 100}%`,
+                    width: `${crop.w * 100}%`,
+                    height: `${crop.h * 100}%`,
+                    boxSizing: 'border-box',
+                    border: '2px solid var(--accent, #6cf)',
+                    boxShadow: '0 0 0 9999px rgba(0,0,0,0.35)',
+                    pointerEvents: 'none'
+                  }}
+                />
+              ) : null}
+            </div>
+            <figcaption className="ui-hint" data-testid="image-size-caption" style={{ marginTop: 8, textAlign: 'center' }}>
+              {outSize && (outSize.width !== opened.width || outSize.height !== opened.height || !identity)
+                ? `Edited ${outSize.width} × ${outSize.height} px (source ${opened.width} × ${opened.height}). The original stays untouched; export makes a new file.`
+                : `${opened.width} × ${opened.height} px. The original stays untouched; export makes a new file.`}
+            </figcaption>
           </figure>
           <div className="image-edit-panel" style={{ flex: '0 1 300px', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <SegmentedControl<Panel>
@@ -294,10 +373,10 @@ export function ImageWorkspace(): React.JSX.Element {
       {syncOpen ? (
         <Dialog
           title="Sync edits"
-          onClose={() => setSyncOpen(false)}
+          onClose={() => { setSyncOpen(false); setSyncError(null) }}
           actions={
             <>
-              <Button onClick={() => setSyncOpen(false)}>Cancel</Button>
+              <Button onClick={() => { setSyncOpen(false); setSyncError(null) }}>Cancel</Button>
               <Button
                 kind="primary"
                 disabled={!syncGroups.length || busy}
@@ -314,6 +393,7 @@ export function ImageWorkspace(): React.JSX.Element {
             <p className="ui-hint">
               Tick which settings to copy. Only settings the source picture has are listed. Originals stay untouched; progress and cancel are in Jobs.
             </p>
+            {syncError ? <ErrorNotice title="Sync">{syncError}</ErrorNotice> : null}
             <div style={{ display: 'grid', gap: 6, margin: '8px 0' }} data-testid="image-sync-checklist">
               {syncList.length === 0 ? (
                 <p className="ui-hint">The source has no edits to sync. Adjust the open picture (or copy settings from one that has edits) first.</p>
