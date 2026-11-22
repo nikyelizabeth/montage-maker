@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (CF-conform checkpoint 1+2a: pure matcher)
-Done: CP1 audit (Owns confirmed: relink = src/main/library/service.ts relinkAssets + scan.relink; Asset.reel/tcStart/sha256 exist; slow-mo montage/conform.ts untouched); CP2a src/shared/ingest/conform.ts (matchOffline/planConform/conformReport) + test/ingest-conform.test.ts 11/11
-Next action: CP2b main-side candidate scan + apply as one undoable project transaction (src/main/ingest/conform*.ts), then Media > Conform dialog + command conform.* + harness shots (follow-up CF-conform-b)
+Last commit: see git log (CF-conform-b: library service + IPC)
+Done: CP1 audit; CP2a src/shared/ingest/conform.ts + test/ingest-conform.test.ts 11/11; CF-conform-b CP1 src/main/ingest/conform.ts + test/ingest-conform-main.test.ts 2/2; service conformPreview/conformApply/conformUndo in src/main/library/service.ts, IPC library:conformPreview/Apply/Undo (folder via native dialog), preload library.conform*; typecheck green
+Next action: renderer Media > Conform to originals dialog (model on RelinkDialog.tsx, uses window.api library.conformPreview/Apply/Undo, shows LibraryConformPreview rows + report) + Ctrl K command conform.* in src/shared/commands.ts + harness shots Quick/Standard/Pro (queue/1800b-CF-conform-b.md CP2-3), then full npm test + build + report
 Failing: none
 Files in progress (uncommitted): none
 

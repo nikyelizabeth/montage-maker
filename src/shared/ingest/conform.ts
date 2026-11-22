@@ -153,6 +153,14 @@ export function planConform(offline: ConformOffline[], candidates: ConformCandid
   return { results, apply, counts }
 }
 
+/** What the Conform dialog shows after a scan (no paths of other profiles; `to` is the chosen original). */
+export interface LibraryConformPreview {
+  token: number
+  counts: Record<ConformStatus, number>
+  report: string
+  rows: Array<{ id: string; name: string; status: ConformStatus; method: ConformMethod | null; detail: string; to?: string }>
+}
+
 /** Plain-text mismatch report: one line per clip that was not matched, with its reason. */
 export function conformReport(plan: ConformPlan, nameOf: (offlineId: string) => string): string {
   const lines = [`Conform: ${plan.counts.matched} matched, ${plan.counts.ambiguous} ambiguous, ${plan.counts.mismatch} mismatched, ${plan.counts.missing} missing.`]

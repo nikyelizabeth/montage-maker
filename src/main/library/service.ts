@@ -36,6 +36,8 @@ import { CHANNEL } from '../channel'
 import type { DomainKey } from '../chunked'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
+import { applyConform, defaultConformDeps, offlineFromAsset, scanOriginals, type ConformDeps } from '../ingest/conform'
+import { conformReport, planConform, type ConformCandidate, type ConformPlan, type LibraryConformPreview } from '../../shared/ingest/conform'
 import { freeBytes, workRoot } from '../work'
 import { indexGuard } from './commit'
 import { copyVerified, encryptVerified, hashFile, removeVerifiedOriginal, type OriginalRemoval } from './copy'
@@ -379,6 +381,65 @@ export async function relinkAssets(ids: string[], folder: string): Promise<{ fou
   }
   await saveChanged(s, changed)
   return { found: to.size, total: targets.length }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Conform to originals (CF-conform-b). Preview scans a folder and plans; apply is one all-or-nothing transaction with undo.
+
+let pendingConform: { plan: ConformPlan; candidates: ConformCandidate[]; token: number } | null = null
+let lastConform: { undo: () => void; domains: (string | null)[] } | null = null
+let conformToken = 0
+
+/** Scan `folder` for originals and plan a conform of the given reference assets (all missing reference assets when `ids` is empty). Changes nothing. */
+export async function conformPreview(ids: string[], folder: string, deps?: ConformDeps): Promise<LibraryConformPreview> {
+  const s = await currentLibrary()
+  if (!s) return { counts: { matched: 0, missing: 0, ambiguous: 0, mismatch: 0 }, report: 'No Library is open.', rows: [], token: 0 }
+  const want = new Set(ids)
+  const targets = s.openIndexes().flatMap((ix) => ix.assets.filter((a) => a.storage.type === 'reference' && (want.size ? want.has(a.id) : a.missing)))
+  const candidates = await scanOriginals(folder, deps ?? (await defaultConformDeps()), new AbortController().signal)
+  const plan = planConform(targets.map((a) => offlineFromAsset(a)), candidates)
+  const names = new Map(targets.map((a) => [a.id, a.originalName]))
+  const nameOf = (id: string): string => names.get(id) ?? id
+  const candName = new Map(candidates.map((c) => [c.id, c.path]))
+  const token = ++conformToken
+  pendingConform = { plan, candidates, token }
+  return {
+    token,
+    counts: plan.counts,
+    report: conformReport(plan, nameOf),
+    rows: plan.results.map((r) => ({ id: r.offlineId, name: nameOf(r.offlineId), status: r.status, method: r.method, detail: r.detail, to: r.candidateId ? candName.get(r.candidateId) : undefined }))
+  }
+}
+
+/** Apply the last previewed plan (matched clips only). One transaction; `conformUndo` restores it exactly. */
+export async function conformApply(token: number): Promise<{ changed: number }> {
+  const s = await currentLibrary()
+  if (!s) throw new Error('No Library is open.')
+  if (!pendingConform || pendingConform.token !== token) throw new Error('The conform preview is out of date. Scan again.')
+  const { plan, candidates } = pendingConform
+  const all = s.openIndexes().flatMap((ix) => ix.assets.map((a) => ({ ix, a })))
+  const applied = await applyConform(all.map((x) => x.a), plan, candidates)
+  const touched = new Set(applied.changed)
+  const domains = all.filter((x) => touched.has(x.a.id)).map((x) => x.ix.domain)
+  try {
+    await saveChanged(s, domains)
+  } catch (e) {
+    applied.undo()
+    throw e
+  }
+  lastConform = { undo: applied.undo, domains }
+  pendingConform = null
+  return { changed: applied.changed.length }
+}
+
+export async function conformUndo(): Promise<boolean> {
+  const s = await currentLibrary()
+  if (!s || !lastConform) return false
+  const last = lastConform
+  lastConform = null
+  last.undo()
+  await saveChanged(s, last.domains)
+  return true
 }
 
 // ---------------------------------------------------------------------------------------------

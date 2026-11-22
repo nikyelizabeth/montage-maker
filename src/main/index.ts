@@ -312,6 +312,9 @@ import {
   onLibraryChange,
   recordProjectUse,
   relinkAssets,
+  conformApply,
+  conformPreview,
+  conformUndo,
   renameProjectUse,
   runOp,
   saveSmart,
@@ -3376,6 +3379,14 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     return relinkAssets(ids.map(str), res.filePaths[0])
   })
+  // Conform to originals (CF-conform-b): the folder is always chosen through the native dialog; the renderer never passes a path.
+  handle('library:conformPreview', async (_e, ids: string[]) => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Folder with the original files…', properties: ['openDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return conformPreview(Array.isArray(ids) ? ids.map(str) : [], res.filePaths[0])
+  })
+  handle('library:conformApply', (_e, token: number) => conformApply(Number(token)))
+  handle('library:conformUndo', () => conformUndo())
   handle('library:emptyRemoved', () => emptyRemoved())
 
   // Backups, restores and moves copy the Library folder byte for byte (nothing is decrypted).

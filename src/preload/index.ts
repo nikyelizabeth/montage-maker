@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { LibraryConformPreview } from '../shared/ingest/conform'
 import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
 import type { FitRequest, FitResult } from '../shared/music/fitToLengthRequest'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
@@ -761,6 +762,9 @@ const api = {
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
     checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
+    conformPreview: (ids: string[]): Promise<LibraryConformPreview | null> => ipcRenderer.invoke('library:conformPreview', ids),
+    conformApply: (token: number): Promise<{ changed: number }> => ipcRenderer.invoke('library:conformApply', token),
+    conformUndo: (): Promise<boolean> => ipcRenderer.invoke('library:conformUndo'),
     emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
     /** Each asks for a folder first; null when that's cancelled. */
     backup: (): Promise<{ dir: string; files: number; bytes: number } | null> => ipcRenderer.invoke('library:backup'),
