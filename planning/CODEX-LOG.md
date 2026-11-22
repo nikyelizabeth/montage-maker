@@ -80,3 +80,5 @@
 2026-11-21 | G-batch-export | Agent: Cursor | none | waiting | Re-check 5: 5278a1-G-audit-contract still Status: queued (Depends QA-1.8.11b); dirty unrelated tree listed in report; nothing changed
 2026-11-21 | G-batch-export | Agent: claude-opus | none | waiting | Re-check 6: 5278a1-G-audit-contract still Status: queued; nothing changed; task should go to queue-hold until 5278a1 is done
 2026-11-22 | UIREVIEW-R12b-reference-match | Agent: claude-opus | (this commit) | done | FAIL 1 high: Reference match box 191 px (was 404) since lane B 9002c807b made .monitor-speakers 2-up; Strength Full + Reference line clipped; harness 19/20 at 1366 + 1440; fix 3713a1a queued
+2026-11-22 | FIX-REVIEW-1.7.2-ml | Agent: Claude | 13e151894 | done | edited Image Studio export now keeps EXIF/ICC/XMP (Orientation 1), budget comment fixed, decoy test covers all 5 channels; 19 tests pass, typecheck clean
+2026-11-22 | QA-1.7.2 | Agent: claude | (this commit) | partial | typecheck, 6877 tests, build, audit, journeys, image suites green; health:check 3 regressions + stale MAP filed as 1400z2a-FIX-QA-1.7.2-health-map
