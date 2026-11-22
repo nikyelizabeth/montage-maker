@@ -338,6 +338,9 @@ const api = {
     captionSources: (ids: string[]): Promise<Record<string, string>> => ipcRenderer.invoke('text:captionSources', ids),
     captionsFromAsset: (id: string): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> =>
       ipcRenderer.invoke('text:captionsFromAsset', id),
+    /** CA-text-edit: the transcript segments of a Library item (not for protected items). */
+    transcriptSegments: (id: string): Promise<{ segments: { start: number; end: number; text: string }[]; name: string; lang: string; by: string } | { error: string }> =>
+      ipcRenderer.invoke('text:transcriptSegments', id),
     /** K9: saves captions as .srt or .vtt where the user picks. */
     saveSubtitles: (suggested: string, kind: 'srt' | 'vtt', text: string): Promise<{ ok: true; name: string } | null> =>
       ipcRenderer.invoke('text:saveSubtitles', suggested, kind, text)

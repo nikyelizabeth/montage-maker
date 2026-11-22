@@ -323,6 +323,7 @@ import {
   libraryHashes,
   libraryLoudness,
   libraryTranscriptSrt,
+  libraryTranscriptSegments,
   libraryAnalysisSources,
   forgetPathHashes,
   libraryBusy,
@@ -2199,6 +2200,7 @@ function registerIpc(): void {
     Array.isArray(ids) && ids.length <= 500 && ids.every((i) => typeof i === 'string' && i.length < 200) ? libraryAnalysisSources(ids as string[]) : {}
   )
   handle('text:captionsFromAsset', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSrt(id) : { error: 'Pick one Library item.' }))
+  handle('text:transcriptSegments', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSegments(id) : { error: 'Pick one Library item.' }))
   // K9: write a caption text as .srt / .vtt to a file the user picks.
   handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {
     if (typeof text !== 'string' || !text || text.length > 5 * 1024 * 1024) throw new Error('There are no captions to save.')

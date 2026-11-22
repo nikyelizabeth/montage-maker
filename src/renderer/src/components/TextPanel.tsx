@@ -20,6 +20,7 @@ import { formatTime } from '../../../shared/timeline'
 import type { Project, TextPreset } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { Button } from '../ui'
+import { TranscriptPanel } from './TranscriptPanel'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
@@ -173,6 +174,13 @@ export function TextPanel({ project: p, presets, onPresets, quick }: Props): Rea
       {card && <SceneForm project={p} draft={card} onDraft={setCard} onClose={() => setCard(null)} quick={quick} />}
 
       <SceneList project={p} quick={quick} />
+
+      {!quick && (
+        <details className="transcript-details" data-testid="transcript-details">
+          <summary title="Cut a video by selecting its spoken words; review fillers and pauses">Edit by transcript</summary>
+          <TranscriptPanel project={p} />
+        </details>
+      )}
 
       {missing.map((f) => (
         <MissingFont key={f} family={f} />

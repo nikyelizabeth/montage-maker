@@ -848,6 +848,23 @@ export async function libraryTranscriptSrt(
   return { error: 'That item is not in the Library.' }
 }
 
+/** The raw transcript segments of one Library item, for the transcript panel. Protected items refuse (fail closed). */
+export async function libraryTranscriptSegments(
+  assetId: string
+): Promise<{ segments: { start: number; end: number; text: string }[]; name: string; lang: string; by: string } | { error: string }> {
+  const s = await currentLibrary()
+  if (!s) return { error: 'The Library is not open.' }
+  for (const ix of s.openIndexes())
+    for (const a of ix.assets) {
+      if (a.id !== assetId) continue
+      if (ix.domain) return { error: 'Transcripts are not available for protected items yet.' }
+      const t = a.analysis?.transcript
+      if (!t?.segments.length) return { error: 'This item has no speech transcript yet. Turn on speech analysis, then analyse it again.' }
+      return { segments: t.segments.map((g) => ({ start: g.start, end: g.end, text: g.text })), name: a.title || a.originalName || 'Transcript', lang: t.lang, by: t.by }
+    }
+  return { error: 'That item is not in the Library.' }
+}
+
 /** Current analysis `source` of Library items (for the "transcript changed" caption badge). Protected areas are never read. */
 export async function libraryAnalysisSources(assetIds: string[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
