@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
 Last commit: (this commit) 1.8.3 captions: 4925b cp1 main-side stale flag
-Done: cp1 (staleCaptionIds + libraryAnalysisSources + IPC text:captionSources + window.api.text.captionSources; test/captions.test.ts 7/7, typecheck clean)
-Next action: render the "transcript changed" badge in the Text panel (call window.api.text.captionSources with the captions assets, use staleCaptionIds), then cp2 harness check and cp3 frame diff.
+Done: cp1 (staleCaptionIds + libraryAnalysisSources + IPC text:captionSources + window.api.text.captionSources; test/captions.test.ts 7/7, typecheck clean); "Transcript changed" badge in TextPanel (data-testid captions-stale), typecheck clean
+Next action: cp2 in-app harness check (Add captions + Export .srt read-back, copy fixtures to %TEMP%, via planning/hw.ps1), then cp3 frame diff.
 Failing: none
 Files in progress (uncommitted): none
 

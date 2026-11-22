@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { staleCaptionIds } from '../../../shared/montage/captions'
 import { parseResolution } from '../../../shared/montage/layouts'
 import { layerBox, targetRect } from '../../../shared/montage/layers'
 import type { TextAlign, TextScript, TextStyle } from '../../../shared/montage/model'
@@ -346,6 +347,20 @@ function TextInspector({
     requestAnimationFrame(() => document.querySelector('.block-list li.focus')?.scrollIntoView({ block: 'nearest' }))
   }, [focusBlock])
   const [subError, setSubError] = useState('')
+  const [captionStale, setCaptionStale] = useState(false)
+  const captionAsset = t.kind === 'script' ? t.captions?.asset : undefined
+  const captionSource = t.kind === 'script' ? t.captions?.source : undefined
+  useEffect(() => {
+    if (!captionAsset || !captionSource) return setCaptionStale(false)
+    let live = true
+    void window.api.text
+      .captionSources([captionAsset])
+      .then((m) => live && setCaptionStale(staleCaptionIds([{ id: t.id, captions: { asset: captionAsset, source: captionSource } as TextScript['captions'] }], m).length > 0))
+      .catch(() => live && setCaptionStale(false))
+    return () => {
+      live = false
+    }
+  }, [captionAsset, captionSource, t.id])
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
   /** Help text, or why the control is unavailable while the text is locked. */
@@ -431,6 +446,11 @@ function TextInspector({
           <Button title="Save these subtitles as a .vtt (WebVTT) file" onClick={() => void exportSubtitles(t.id, 'vtt').then((r) => r && 'error' in r && setSubError(r.error))}>
             Export .vtt…
           </Button>
+          {captionStale && (
+            <span className="warn-text small" data-testid="captions-stale" title="The transcript of the source changed after these captions were made. They are kept as they are (they may be hand-corrected).">
+              Transcript changed
+            </span>
+          )}
           {subError && <span className="warn-text small">{subError}</span>}
         </div>
       )}
