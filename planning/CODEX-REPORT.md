@@ -1,9 +1,9 @@
-# G-help-demo-adaptive
-Agent: claude-opus
-Result: waiting
+# UIREVIEW-STAB-image
+Agent: cursor
+Result: done
 
-Journey status: unchanged (dependency unmet; nothing built).
+Journey status: Image Studio creators tools unchanged in behaviour; residue layout/honesty items verified from shots + code. No product change.
 
-Depends not met (6th session): G-adaptive-simulator (`planning/queue/5278c3-G-adaptive-simulator.md`) and G-adaptive-export (`planning/queue/5278c4-G-adaptive-export.md`) are still queued, as are 5278c1/c2 ahead of them. `git log --grep=G-adaptive` shows no commits. No code/docs/tests changed, no checks run, nothing committed. Manager: move this task to queue-hold until 5278c1-c4 land; the runner's waiting-twice auto-hold did not fire.
+Verdict: **PASS** (0 critical / 0 high / 0 medium; 4 low). Thumbnail/Social Mirage dialogs show preview + pinned actions; metadata strip is opt-in with “?”; MaskOutline + undo-last-stroke present in code; brush controls in-frame. Lows: stale merges PNG, dialog Light/HC evidence deferred by STAB, MaskOutline hard to see on green fixture, Jobs/extra shots still missing.
 
-Full report: planning/reports/G-help-demo-adaptive.md
+No FIX Id (review-loop / evidence polish only). Full report: `planning/reports/UIREVIEW-STAB-image.md`.

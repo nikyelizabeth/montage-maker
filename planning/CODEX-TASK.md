@@ -1,33 +1,41 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: bd20dd40a STAB-health-complexity-b: split SplitView empty state, equal/every bodies and transport
-Done: JobRow, SplitView (partial); health:check OK (56 -> 50); full npm test 6940 pass 0 fail
-Next action: none here; renderBatch + rest of SplitView are in queue/1600a24-STAB-health-complexity-c.md
+﻿## STATE (updated 2026-11-22T14:30:00Z by cursor)
+Last commit: cc88bd950 STAB-health-complexity-b: report, STATE, log; follow-up 1600a24 (Claude)
+Done: UIREVIEW-STAB-image (PASS 0 high/medium; report planning/reports/UIREVIEW-STAB-image.md)
+Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none after commit
+Files in progress (uncommitted): none (commit owns only)
 
 # Task
 
 Status: done
-Id: STAB-health-complexity-b
+Id: UIREVIEW-STAB-image
 Release: 1.7.4
-Lane: A
-Model: sonnet
-Agents: claude
+Lane: B
+Model: opus
+Agents: claude-opus,cursor
 Size: medium
 Overlap-ok: yes
-Depends: none
-Owns: bounded extract/split of up to 3 high-complexity functions from docs/benchmarks/health-baseline.json (SplitView.tsx, JobsPanel.tsx JobRow, src/main/render.ts renderBatch); planning/reports/STAB-health-complexity-b.md
-Must-not-touch: behaviour changes; docs/automation/exposed-commands.json; stable checkout/data; weakening health gate; baseline edits that delete measurements
-Tests: npm run typecheck; npm run health:check; targeted tests for touched modules; full npm test before last commit
+Depends: STAB-image-residue
+Owns: planning/reports/UIREVIEW-STAB-image.md; FIX follow-up file naming only (manager places)
+Must-not-touch: product code (review-only); stable checkout/data; queues except naming FIX Ids; weakening baselines
+Tests: read board/app shots from STAB-image-residue report; visual difference table required
 Patent: none
+Output: (filled after commit)
 
 # Goal
-Continue STAB-health-complexity (done: audioProtocol.requiredVersion, library.applyOp splits; see planning/reports/STAB-health-complexity.md). Split SplitView, JobRow, renderBatch without behaviour change.
+Independent UI review of Image residue fixes: dialog layout, metadata honesty cues, creators polish leftovers. PASS only with 0 high; mediums follow review-loop cap (one FIX + re-review).
 
-# Checkpoints
-1. Split one function, typecheck + its tests. Done when green; commit.
-2. Repeat for the next two. Done when green; commit each.
-3. health:check + full npm test; report with before/after.
+# Acceptance
+- Difference table (element | expected | app | fixed/MISSING-with-reason).
+- Verdict PASS/FAIL; FIX Id named if medium/high remain.
+- Themes checked for touched screens (Mirage + Light or HC at minimum).
 
-# Manager decisions
-- Same rules as STAB-health-complexity (no features, no baseline weakening). renderBatch touches export: run its tests and the export parity tests.
+# Done when
+Review report committed; Status done.
+
+# Manager rules (1.7.4 Stabilization)
+- No new features, no new dependencies, no data-format changes (unless additive fix), no network calls.
+- Real hardware checks only when planning/OWNER-PRESENT exists dated today; agents never create OWNER-PRESENT or QUIET.
+- Test windows on desktops 2/3/4 only; nothing added to docs/automation/exposed-commands.json; decoy must not reach new channels.
+- Do not weaken gates/baselines (health, qa:ui, decoy cap, no-plaintext tests).
+- PREP task MUST bump package.json/package-lock.json to 1.7.4.
