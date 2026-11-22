@@ -22,6 +22,10 @@ You can import an OBS Studio scene-collection JSON you exported yourself. See [I
 
 You can send the program to a server you type yourself. See [Go Live](go-live.md).
 
+## Chat and alerts
+
+[Chat and alerts](chat.md) shows sanitized messages when a chat service is available. Connect, disconnect, revoke and block lists are user-started; chat never starts at Go Live and never stops a stream.
+
 ## Live setup
 
 [Live setup](setup.md) tests the server address you type and suggests size, frame rate and bitrate. Apply only saves the suggestion — it never starts a public stream.

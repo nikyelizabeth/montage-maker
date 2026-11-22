@@ -1,4 +1,4 @@
-/** BC-chat-alerts-b: the overlay renders event text as text (never markup) and the panel hides under the privacy curtain. */
+/** BC-chat-alerts-b + FIX-UIREVIEW-BC-all H1: overlay text-only; curtain hides panel; moderation + Revoke affordances present. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderToStaticMarkup as html } from 'react-dom/server'
@@ -22,4 +22,15 @@ test('alerts show kind and amount; empty list says so', () => {
 
 test('the panel renders nothing while the privacy curtain is up', () => {
   assert.equal(html(<ChatPanel curtainActive />), '')
+})
+
+test('empty panel shows deferred copy plus block-list and Revoke hint (H1)', () => {
+  const out = html(<ChatPanel curtainActive={false} />)
+  assert.ok(out.includes('data-testid="live-chat-none"'), out.slice(0, 200))
+  assert.ok(/No chat services available/i.test(out), out.slice(0, 300))
+  assert.ok(out.includes('data-testid="live-chat-block-names"'))
+  assert.ok(out.includes('data-testid="live-chat-block-words"'))
+  assert.ok(out.includes('data-testid="live-chat-moderation-apply"'))
+  assert.ok(out.includes('data-testid="live-chat-revoke-hint"'))
+  assert.ok(/Revoke appears/i.test(out))
 })

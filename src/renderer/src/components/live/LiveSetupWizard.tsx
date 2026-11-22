@@ -3,6 +3,7 @@ import { Badge, Button, Checkbox, Dialog, ErrorNotice, Select, TextField } from 
 import { liveService } from '../../store/liveService'
 import { validateIngestUrl } from '../../../../shared/live/broadcastProfile'
 import {
+  SETUP_APPLIED_EVENT,
   SETUP_STORAGE,
   SIMULATED_CAPACITY,
   type CapacityTier,
@@ -54,6 +55,7 @@ function writeApplied(rec: SetupRecommendation, serverUrl: string): void {
     window.localStorage.setItem(SETUP_STORAGE.preset, rec.preset)
     window.localStorage.setItem(SETUP_STORAGE.tier, rec.tier)
     window.localStorage.setItem(SETUP_STORAGE.source, rec.source)
+    window.dispatchEvent(new Event(SETUP_APPLIED_EVENT))
   } catch { /* private storage */ }
 }
 
@@ -112,7 +114,7 @@ export function LiveSetupWizard({ onClose }: { onClose: () => void }): React.JSX
     onClose()
   }
 
-  // Re-open: surface last applied recommendation if present.
+  // Re-open: surface last applied recommendation if present; keep Simulated tier aligned with restored tier (M2).
   useEffect(() => {
     try {
       const w = Number(window.localStorage.getItem(SETUP_STORAGE.width))
@@ -120,9 +122,11 @@ export function LiveSetupWizard({ onClose }: { onClose: () => void }): React.JSX
       const fps = Number(window.localStorage.getItem(SETUP_STORAGE.fps))
       const videoKbps = Number(window.localStorage.getItem(SETUP_STORAGE.videoKbps))
       const preset = window.localStorage.getItem(SETUP_STORAGE.preset) as SetupRecommendation['preset'] | null
-      const tier = (window.localStorage.getItem(SETUP_STORAGE.tier) as CapacityTier | null) ?? 'mid'
+      const rawTier = window.localStorage.getItem(SETUP_STORAGE.tier)
+      const tier: CapacityTier = rawTier === 'low' || rawTier === 'mid' || rawTier === 'high' ? rawTier : 'mid'
       const source = (window.localStorage.getItem(SETUP_STORAGE.source) as SetupRecommendation['source'] | null) ?? 'simulated'
       if (w > 0 && h > 0 && fps > 0 && videoKbps > 0 && preset) {
+        setSimulateTier(tier)
         setRec({
           width: w, height: h, fps, videoKbps, preset, encoder: 'libx264', tier, source,
           label: `${w}×${h} @ ${fps} · ${videoKbps} kbps · ${preset}`,

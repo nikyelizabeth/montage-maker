@@ -5,10 +5,10 @@ Markers mark a moment in the local Live program recording. They are part of Live
 ## Add a local marker
 
 1. Start **Record program** on the Live page (or be recording while live).
-2. Press **Marker** in **Go Live**.
+2. Press **Marker** in **Go Live**, or **Ctrl+Shift+M** (shown on the Marker control). The chord does not steal timeline **M**.
 3. The mark is saved with the recording (same marker model as screen capture). Names never include a stream key.
 
-**M** on the timeline is the project marker shortcut; Live’s **Marker** button is for the program recording.
+**M** on the timeline is the project marker shortcut; Live’s **Marker** button / **Ctrl+Shift+M** is for the program recording.
 
 ## Platform mark (opt-in)
 

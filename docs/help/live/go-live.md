@@ -6,6 +6,8 @@ Go Live sends the Live program to a streaming server you choose. It is part of L
 
 ![Go Live, on air (Mirage)](images/live-go-live-live-mirage-1366x768.png)
 
+![Go Live reconnecting after the local listener was stopped (Mirage)](images/live-go-live-reconnecting-mirage-1366x768.png)
+
 ## What you need
 
 - A server address that starts with `rtmp://` or `rtmps://`. Your streaming service shows it in its stream settings. Montage Mirage has no built-in servers and never fills one in for you.

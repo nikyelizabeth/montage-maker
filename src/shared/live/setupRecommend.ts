@@ -128,3 +128,9 @@ export const SETUP_STORAGE = {
   tier: 'mm.live.setup.tier',
   source: 'mm.live.setup.source'
 } as const
+
+/**
+ * Same-window signal after Apply writes SETUP_STORAGE / server URL.
+ * (`storage` events do not fire in the writing window.)
+ */
+export const SETUP_APPLIED_EVENT = 'mm-live-setup-applied'

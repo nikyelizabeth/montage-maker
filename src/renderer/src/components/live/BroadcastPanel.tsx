@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, ErrorNotice, Section, Select, TextField } from '../../ui'
 import { liveService } from '../../store/liveService'
 import { defaultBroadcastProfile, validateIngestUrl, type BroadcastProfile } from '../../../../shared/live/broadcastProfile'
-import { SETUP_STORAGE } from '../../../../shared/live/setupRecommend'
+import { SETUP_APPLIED_EVENT, SETUP_STORAGE } from '../../../../shared/live/setupRecommend'
 
 /**
  * Go Live panel (BC-stream-core, dark behind `liveStudio` like the rest of Live). The person types the server address and the
@@ -17,6 +17,8 @@ interface Status {
 const PROFILE_ID = 'main'
 const URL_KEY = 'mm.live.broadcast.serverUrl'
 const BACKUP_KEY = 'mm.live.broadcast.backupUrl'
+/** Live mark chord (does not steal timeline M). Shown on the Marker control. */
+export const LIVE_MARKER_SHORTCUT = 'Ctrl+Shift+M'
 const idle: Status = { state: 'idle', attempt: 0, backup: false, framesSent: 0, framesDropped: 0, framesSkipped: 0, bytesSent: 0, encoderPending: 0, targetKbps: null, lastError: null }
 const asStatus = (v: unknown): Status | null => {
   const s = v && typeof v === 'object' ? (v as { status?: unknown }).status : null
@@ -28,8 +30,20 @@ const RES: { label: string; w: number; h: number }[] = [
   { label: '1920 x 1080', w: 1920, h: 1080 }
 ]
 
+/** Read Size + server chrome from the same keys the setup wizard Apply writes. Exported for unit tests. */
+export function readBroadcastChromeFromStorage(
+  getItem: (key: string) => string | null = (k) => { try { return window.localStorage.getItem(k) } catch { return null } }
+): { serverUrl: string; resIdx: number } {
+  const serverUrl = getItem(URL_KEY) ?? ''
+  const w = Number(getItem(SETUP_STORAGE.width))
+  const h = Number(getItem(SETUP_STORAGE.height))
+  const i = RES.findIndex((r) => r.w === w && r.h === h)
+  return { serverUrl, resIdx: i >= 0 ? i : 0 }
+}
+
 export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasElement | null }): React.JSX.Element {
-  const [serverUrl, setServerUrl] = useState(() => { try { return window.localStorage.getItem(URL_KEY) ?? '' } catch { return '' } })
+  const initial = readBroadcastChromeFromStorage()
+  const [serverUrl, setServerUrl] = useState(initial.serverUrl)
   const [backupUrl, setBackupUrl] = useState(() => { try { return window.localStorage.getItem(BACKUP_KEY) ?? '' } catch { return '' } })
   const [keyDraft, setKeyDraft] = useState('')
   const [hasKey, setHasKey] = useState(false)
@@ -38,14 +52,7 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
   const [markNotice, setMarkNotice] = useState<string | null>(null)
   const [platformMark, setPlatformMark] = useState(false)
   const [privateNotice, setPrivateNotice] = useState<string | null>(null)
-  const [resIdx, setResIdx] = useState(() => {
-    try {
-      const w = Number(window.localStorage.getItem(SETUP_STORAGE.width))
-      const h = Number(window.localStorage.getItem(SETUP_STORAGE.height))
-      const i = RES.findIndex((r) => r.w === w && r.h === h)
-      return i >= 0 ? i : 0
-    } catch { return 0 }
-  })
+  const [resIdx, setResIdx] = useState(initial.resIdx)
   const pump = useRef<ReturnType<typeof setInterval> | null>(null)
   const busy = useRef(false)
   const off = useRef<HTMLCanvasElement | null>(null)
@@ -75,6 +82,18 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
   useEffect(() => { void liveService.broadcastKeyHas(PROFILE_ID).then((r) => setHasKey((r as { has?: boolean })?.has === true)).catch(() => undefined) }, [])
   useEffect(() => { try { window.localStorage.setItem(URL_KEY, serverUrl) } catch { /* private storage */ } }, [serverUrl])
   useEffect(() => { try { window.localStorage.setItem(BACKUP_KEY, backupUrl) } catch { /* private storage */ } }, [backupUrl])
+
+  // Wizard Apply writes storage then fires SETUP_APPLIED_EVENT; re-read so Size/server match what Go Live will use.
+  useEffect(() => {
+    if (active) return
+    const sync = (): void => {
+      const next = readBroadcastChromeFromStorage()
+      setServerUrl(next.serverUrl)
+      setResIdx(next.resIdx)
+    }
+    window.addEventListener(SETUP_APPLIED_EVENT, sync)
+    return () => window.removeEventListener(SETUP_APPLIED_EVENT, sync)
+  }, [active])
 
   const stopPump = useCallback(() => { if (pump.current) clearInterval(pump.current); pump.current = null }, [])
   useEffect(() => stopPump, [stopPump])
@@ -123,7 +142,7 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
     const s = asStatus(await liveService.goLiveStop())
     setStatus(s ?? { ...idle, state: 'stopped' })
   }
-  const addMarker = async (): Promise<void> => {
+  const addMarker = useCallback(async (): Promise<void> => {
     setMarkNotice(null)
     setError(null)
     const r = (await liveService.marker({ name: undefined, platformMark, profileId: PROFILE_ID }, true)) as {
@@ -132,7 +151,23 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
     if (!r.ok) { setError(r.error ?? 'Could not add a marker.'); return }
     const plat = r.platform && !r.platform.ok ? r.platform.error : r.platform?.notice
     setMarkNotice([r.notice, r.marker ? `Added ${r.marker.name}` : null, plat].filter(Boolean).join(' · ') || 'Marker added.')
-  }
+  }, [platformMark])
+
+  // Live-local mark chord (Ctrl+Shift+M). Does not register in exposed-commands; does not steal timeline M.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return
+      if (e.key !== 'M' && e.key !== 'm') return
+      const t = e.target as HTMLElement | null
+      const tag = t?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || t?.isContentEditable) return
+      e.preventDefault()
+      void addMarker()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [addMarker])
+
   const privateTest = async (): Promise<void> => {
     setPrivateNotice(null)
     setError(null)
@@ -173,7 +208,7 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
         </div>
         <Select label="Size" value={String(resIdx)} disabled={active} testId="live-broadcast-res" onChange={(v) => setResIdx(Number(v))} options={RES.map((r, i) => ({ value: String(i), label: r.label }))} />
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button data-testid="live-marker" onClick={() => void addMarker()}>Marker</Button>
+          <Button data-testid="live-marker" title={`Marker (${LIVE_MARKER_SHORTCUT})`} onClick={() => void addMarker()}>Marker</Button>
           <Checkbox label="Also try platform mark (opt-in)" checked={platformMark} onChange={setPlatformMark} testId="live-marker-platform" />
           <Button data-testid="live-private-test" onClick={() => void privateTest()}>Private test…</Button>
         </div>
