@@ -616,6 +616,19 @@
       "Edit"
     ]
   },
+  "multicam.nextAngle": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.prevAngle": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleOne": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleTwo": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleThree": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleFour": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleFive": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleSix": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleSeven": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleEight": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.cutAngleNine": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.audioReference": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.audioFollow": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "edit.matchFrame": {
     "shortcut": "F",
     "also": [],

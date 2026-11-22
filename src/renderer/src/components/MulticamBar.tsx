@@ -5,6 +5,7 @@ import { currentAngleIndex, cutToAngleNumber, groupTime, registerMulticamCommand
 import { sayRefusal } from '../store/compoundNav'
 import { useProjectState } from '../store/project'
 import { selectedRefs } from '../store/selection'
+import { Button } from '../ui/Button'
 
 /**
  * Multicam switch bar (MC-switch-export). Shown only when the project has a multicam group, so other projects look
@@ -25,26 +26,24 @@ export function MulticamBar(): React.JSX.Element | null {
       <span className="tl-mc-name">{group.name}</span>
       <div className="tl-mc-angles">
         {group.angles.map((a, i) => (
-          <button
+          <Button
             key={a.id}
-            type="button"
             className="tl-mc-angle"
-            aria-pressed={i === cur}
+            selected={i === cur}
             title={`Cut to ${a.label ?? `angle ${i + 1}`}${i < 9 ? ` (${i + 1})` : ''}`}
             onClick={() => sayRefusal(cutToAngleNumber(i + 1))}
           >
             {a.label ?? i + 1}
-          </button>
+          </Button>
         ))}
       </div>
-      <button
-        type="button"
+      <Button
         className="tl-mc-audio"
         title={mode === 'reference' ? 'Sound stays on the reference track. Click to follow the shown angle.' : 'Sound follows the shown angle. Click to keep the reference track.'}
         onClick={() => sayRefusal(setAudioMode(mode === 'reference' ? 'follow' : 'reference'))}
       >
         {mode === 'reference' ? 'Reference audio' : 'Audio follows video'}
-      </button>
+      </Button>
     </div>
   )
 }
