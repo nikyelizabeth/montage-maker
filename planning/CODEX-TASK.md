@@ -1,34 +1,47 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-compound-b cp3-4)
-Done: cp1, cp2, cp3 harness (tl-compound-ui.mjs, 9 PASS), cp4 (full suite, MAP, report, log). Result partial: nested preview-vs-export parity moved to queue/TL-compound-c-nested-export-parity.md
-Next action: none for this task (Status done); TL-compound-c is queued
+Last commit: see git log (PREP-1.8.0)
+Done: version bump 1.8.0, PREP report
+Next action: runner R-release-1.8.0
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: TL-compound-b
-Release: 1.8.1
+Id: PREP-1.8.0
+Release: 1.8.0
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: small
 Overlap-ok: yes
-Depends: TL-compound
-Owns: src/renderer/src/components/ compound breadcrumb / group-ungroup chrome on timeline+inspector+context menu; src/shared/commands.ts compound commands; test/ compound UI fixtures; planning/reports/TL-compound-b.md; planning/app/checks/ one harness
-Must-not-touch: multicam model; docs/help (B); docs/automation/exposed-commands.json; stable data; runner; src/main/render.ts (flatten already wired)
-Tests: npm run typecheck; test/compound.test.ts; harness group/open/edit/return/trim/ungroup/undo/save-reopen; full suite before stage end
-Patent: none
+Depends: FIX-QA-1.8.0-health, FIX-TL-freeze-reverse-review, UIREVIEW-TL-freeze-reverse-fix, QA-1.8.0
+Owns: package.json; package-lock.json (version bump to **1.8.0** required); planning/reports/PREP-1.8.0.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if remap deps changed)
+Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json
+Tests: static installer checks only; typecheck if docs/version touched; no live install
+Patent: distribution notices only
 
 # Goal
-Finish TL-compound: the UI half. Render/preview side is DONE (TL-compound commit: `flattenCompounds` in src/shared/oplayer/compound.ts, wired in render.ts `batchArrangement`, preview `engine.ts` and `monitorPainter.ts`).
+Prep milestone 1.8.0: **MUST bump package.json and package-lock.json version to 1.8.0 itself.** Static installer checks only (NO live install/uninstall). Confirm notices/DEPENDENCIES cover any new licence-clean deps; no GPL slipped in.
 
-# Checkpoints
-1. Register commands `compound.group` / `compound.ungroup` (+ open compound) in src/shared/commands.ts (ops `compound.group|ungroup` exist in defs.ts); context menu + Inspector entries; respect track locks. Done when command-registry tests pass.
-2. Breadcrumb on the timeline: open a compound host as its sequence (existing active-sequence/tabs), "Parent" crumb returns and selects the host. Done when harness shows open/edit child/return.
-3. Harness: group scene range, open breadcrumb, change child, return, trim parent, undo, ungroup, save-close-reopen; preview vs export frame within ARCH-3 tolerance for a nested project. Done when quoted output passes.
-4. Typecheck + targeted tests + full suite; MAP regenerate; commit.
+# Acceptance
+- `package.json` / `package-lock.json` version field is **1.8.0** (not left at prior release).
+- Static checklist complete in report; no live install by agents.
+- QA-1.8.0 is Result: done with no critical/high open.
+
+# Done when
+Version bump committed; PREP report committed; static checks listed; ready for runner R-release.
+
+# Manager rules (1.8.0 Advanced timeline part 1)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.0.
 
 # Manager decisions
-- Known limits of `flattenCompounds` (record in report): host effects/filter are not applied over the group; partial trims of reverse/boomerang children at the host window edge drop that child; batch>0 arrangements are not flattened.
+- Prep = static only **plus mandatory version bump to 1.8.0**.
+
+## Manager notes
+- QA-1.8.0 ran before FIX-TL-freeze-reverse-review (timeline badge + freeze layout). Confirm that FIX report shows a green full npm test; if not, run it here before prep.
+- Bump package.json AND package-lock.json to 1.8.0.
