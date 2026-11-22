@@ -39,6 +39,7 @@ import { readMarks } from './sourceMarks'
 import { hasJL, JL_FEATURE } from './jl'
 import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
+import { arrangementUsesMulticam, cleanMulticam, MULTICAM_FEATURE } from '../oplayer/multicam'
 import { DOCUMENTS_FEATURE, documentsFeatureUsed, type ProjectDocumentsBlock } from '../documents/projectDocuments'
 
 export const PROJECT_VERSION = 4
@@ -75,7 +76,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   LUMA_KEY_FEATURE,
   VECTOR_MASK_FEATURE,
   ADJUSTMENT_LAYER_FEATURE,
-  'documents-workspace'
+  'documents-workspace',
+  MULTICAM_FEATURE
 ]
 
 /**
@@ -126,7 +128,8 @@ export function deriveRequires(p: {
     [CLIP_LOUDNESS_FEATURE, arrangementUsesClipLoudness],
     [LUMA_KEY_FEATURE, arrangementUsesLumaKey],
     [VECTOR_MASK_FEATURE, arrangementUsesVectorMasks],
-    [ADJUSTMENT_LAYER_FEATURE, arrangementUsesAdjustmentLayers]
+    [ADJUSTMENT_LAYER_FEATURE, arrangementUsesAdjustmentLayers],
+    [MULTICAM_FEATURE, arrangementUsesMulticam]
   ]
   const stampArrangement = (arr: Arrangement): void => {
     for (const [feature, uses] of arrangementFeatures) if (uses(arr) && !out.includes(feature)) out.push(feature)
@@ -320,6 +323,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     arrangement = { ...arrangement }
     if (lyrics) arrangement.lyrics = lyrics
     else delete arrangement.lyrics
+  }
+  if ('multicam' in arrangement) {
+    const multicam = cleanMulticam(arrangement.multicam)
+    arrangement = { ...arrangement }
+    if (multicam) arrangement.multicam = multicam
+    else delete arrangement.multicam
   }
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts

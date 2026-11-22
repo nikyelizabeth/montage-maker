@@ -339,6 +339,43 @@ export interface TitleCard {
 /** Whether a scene was inserted by the user (intro, outro, break) rather than generated. */
 export const isInserted = (s: Scene): boolean => !!s.card
 
+/**
+ * One camera/audio source of a multicam group (MC-model). References a project media item; the original
+ * file and its metadata are never altered. `offset` = seconds of the source that line up with group time 0
+ * (positive: the source started recording earlier). Unknown fields are kept.
+ */
+export interface MulticamAngle {
+  /** Stable id (`a<n>`), unique in its group, never reused while the angle exists. */
+  id: string
+  /** `MediaItem.id` of the source. A missing/offline item is reported by `angleState`, never replaced. */
+  sourceId: string
+  label?: string
+  offset: number
+  [extra: string]: unknown
+}
+
+/** A cut between angles at group time `at` (seconds); a placeholder the multicam switching UI will fill. */
+export interface MulticamSwitch {
+  id: string
+  at: number
+  angleId: string
+  /** What the cut takes from the angle (absent: both). */
+  take?: 'video' | 'audio' | 'both'
+  [extra: string]: unknown
+}
+
+/** A group of synchronised angles. No fixed angle count (admission is a runtime resource decision). */
+export interface MulticamGroup {
+  /** Stable id (`mc<n>`). */
+  id: string
+  name: string
+  angles: MulticamAngle[]
+  /** Angle whose audio is the reference sound (absent: none chosen). */
+  referenceAudioAngleId?: string
+  switches: MulticamSwitch[]
+  [extra: string]: unknown
+}
+
 /** The resolved montage: what plays where and when. Saved so reopening never reshuffles. */
 export interface Arrangement {
   scenes: Scene[]
@@ -365,6 +402,8 @@ export interface Arrangement {
   stretchFill?: StretchFill
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
+  /** Multicam groups (MC-model): angle references + switch events; the clips stay ordinary. Kept when the arrangement is regenerated. */
+  multicam?: MulticamGroup[]
   /**
    * Lyric timing events on the montage clock (R14-lyrics / REACH-04). Optional; stamped via
    * `requires: lyrics` when present. Kept when the arrangement is regenerated.

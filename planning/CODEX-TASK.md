@@ -1,34 +1,43 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-compound-c)
-Done: checkpoints 1-3 (compoundParity.test.ts 3/3, compound.test 7/7, typecheck clean)
-Next action: none; task done
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Overlap-ok: yes
-Id: TL-compound-c
+Id: MC-model
 Release: 1.8.1
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
-Depends: TL-compound-b
-Owns: test/ (one nested-compound parity test); planning/reports/TL-compound-c.md
-Must-not-touch: src/main/render.ts and src/shared/oplayer/compound.ts behaviour (tests only unless a real mismatch is found, then stop and report); docs/automation/exposed-commands.json; stable data; runner
-Tests: npm run typecheck; the new parity test; test/compound.test.ts
+Size: medium
+Overlap-ok: yes
+Depends: TL-compound
+Owns: src/shared/montage/model.ts additive multicam types; src/shared/montage/migrate.ts requires-features; src/shared/oplayer/ multicam model ops (new file under oplayer ok); test/ multicam model fixtures; docs/spec only if fields documented; planning/reports/MC-model.md
+Must-not-touch: TimelineView multicam monitor UI (MC-switch-export); Music Video cmWave2Takes rewrite; docs/help; docs/automation/exposed-commands.json; stable data; runner
+Tests: npm run typecheck; pure serialize/undo/migrate fixtures (1/2/9/32 angles); full suite before stage end if last model commit
 Patent: none
 
 # Goal
-Finish checkpoint 3 of TL-compound-b that was not run: preview vs export agreement for a project that contains a compound clip.
+Add **multicam group/angle references**, reference-audio choice, source offsets, switch-event placeholders and stable ids inside the current sequence model. No fixed angle count; measured resource admission; retain original sources/metadata. Additive fields + `requires-features` only.
+
+# Acceptance
+- Fixtures 1/2/9/32 angles serialize/undo losslessly; unknown fields / newer-format / atomic migration tests pass.
+- Absent angle / offline source gets explicit state â€” never silently substitutes another source.
+- MV CM-3 takes remain a separate studio assist (document coexistence; do not delete).
+
+# Done when
+Pure tests quote real output; typecheck green; model ledger gap closed.
 
 # Checkpoints
-1. Model the new test on the existing real-FFmpeg ramp parity test added in QA-1.8.0 (find it with Grep "parity" in test/). Build a small project with a compound clip (use `groupClips`), render one frame through the export path (`flattenCompounds` wired in render.ts `batchArrangement`) and the preview path, compare within the ARCH-3 tolerance. Done when the test passes with quoted output; skip cleanly (not pass) where FFmpeg is missing.
-2. If a mismatch appears, do not change render code: record it in the report and queue a FIX task.
-3. Typecheck + the new test + test/compound.test.ts; commit with `(Claude)`; report + one CODEX-LOG line.
+1. Audit TL-p2-contract + sequence model + CM-3 boundary. Done when additive schema plan written.
+2. Implement types/ops/migrate. Done when fixture tests pass.
+3. Typecheck + targeted tests; commit.
+
+# Manager rules (1.8.1 Advanced timeline part 2 + multicam)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs.
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.1.
+- Hardware tests only with OWNER-PRESENT.
 
 # Manager decisions
-- Known limits of `flattenCompounds` stay as recorded in TL-compound-b (host effects/filter not applied over the group; partial trims of reverse/boomerang children at the host window edge drop that child; batch>0 arrangements not flattened). The test must not assert those cases.
-- The harness for the UI half (planning/app/checks/tl-compound-ui.mjs) already passes; do not redo it.
+- Merge old 4854 into this Id.
+- Machine LTC/MTC (`timecodeSyncSettings`) is not clip-angle sync â€” do not reuse as multicam model.

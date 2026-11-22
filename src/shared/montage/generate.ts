@@ -80,6 +80,7 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
       ...(fx ? { fx } : {}),
       ...(stretchFill ? { stretchFill } : {}),
       ...(markers?.length ? { markers } : {}),
+      ...(r.arrangement?.multicam?.length ? { multicam: r.arrangement.multicam } : {}),
       ...(lyrics?.length ? { lyrics } : {}),
       ...(musicLocked ? { musicLocked: true } : {}),
       ...(musicSyncLock ? { musicSyncLock: true } : {}),
