@@ -26,7 +26,7 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
       const r = await libraryConformApply(preview.token)
       onApplied(r.changed)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
       setBusy(false)
     }
   }
@@ -49,7 +49,7 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
             }
             onClick={() => void apply()}
           >
-            Conform {counts.matched.toLocaleString()} items
+            Conform {counts.matched.toLocaleString()} {counts.matched === 1 ? 'item' : 'items'}
           </Button>
         </>
       }
