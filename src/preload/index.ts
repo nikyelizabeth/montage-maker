@@ -333,7 +333,13 @@ const api = {
     pickFonts: (): Promise<string[]> => ipcRenderer.invoke('fonts:pick'),
     readFont: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('fonts:read', file),
     /** Asks for a script (.txt) or subtitle (.srt) file and returns its text. */
-    openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind)
+    openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind),
+    /** K9: the speech transcript of a Library item as SRT (not for protected items). */
+    captionsFromAsset: (id: string): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> =>
+      ipcRenderer.invoke('text:captionsFromAsset', id),
+    /** K9: saves captions as .srt or .vtt where the user picks. */
+    saveSubtitles: (suggested: string, kind: 'srt' | 'vtt', text: string): Promise<{ ok: true; name: string } | null> =>
+      ipcRenderer.invoke('text:saveSubtitles', suggested, kind, text)
   },
   /** Used only by the hidden window that draws texts for exports. */
   textWorker: {

@@ -11,9 +11,16 @@ Montage Mirage can turn speech in Library media into a timed transcript using a 
 
 You can **Cancel** while a download runs. **Remove engine** deletes the packs from this PC for every profile.
 
-## Captions as text (engine side, no button yet)
+## Add captions to the montage
 
-A finished transcript becomes one editable subtitle text over the whole picture through the `text.addCaptions` operation (one undo step, visible to the assistant). Long lines split on word boundaries; times keep millisecond precision. The text remembers which analysis it came from and is marked out of date, never rewritten, if that analysis changes. Corrections you type stay. SRT/VTT writers exist in `src/shared/montage/captions.ts`; the on-screen buttons for adding and exporting captions are still to come.
+1. In the **Library**, select one video or sound that has a transcript.
+2. Choose **More ▾ → Add captions to the montage**. A notice tells you when they are added (or why not, for example no transcript yet).
+
+The transcript becomes one editable subtitle text over the whole picture (one undo step, visible to the assistant). Long lines split on word boundaries; times keep millisecond precision. Edit the wording and timing under **Text**; your corrections stay. The text remembers which analysis it came from and is never rewritten if that analysis changes.
+
+## Export subtitles (.srt / .vtt)
+
+Select the captions under **Text** and choose **Export .srt…** or **Export .vtt…**. Times are those shown on the montage. The captions are also drawn into the picture when you export the video, like any other text.
 
 ## What stays private
 

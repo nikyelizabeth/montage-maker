@@ -36,6 +36,7 @@ import {
 import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { getBinding, registerCommands } from '../store/commands'
 import { requestEditInImageStudio } from '../store/imageHandoff'
+import { addCaptionsFromAsset } from '../store/texts'
 import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
@@ -961,6 +962,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           }
         }]
       : []),
+    {
+      label: 'Add captions to the montage',
+      disabled: selection.count !== 1 || (sel()[0]?.kind !== 'video' && sel()[0]?.kind !== 'audio'),
+      title:
+        selection.count !== 1
+          ? 'Select exactly one video or sound to caption it'
+          : 'Adds the speech of this item as editable subtitles over the montage (needs speech analysis; one undo step)',
+      onSelect: () => {
+        const a = sel()[0]
+        if (a) void addCaptionsFromAsset(a.id).then((err) => onNotice?.(err ?? 'Captions added. Edit them under Text.'))
+      }
+    },
     {
       label: 'Show in Explorer',
       disabled: selection.count !== 1 || !sel()[0]?.path,

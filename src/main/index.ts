@@ -320,6 +320,7 @@ import {
   findPathDuplicates,
   libraryHashes,
   libraryLoudness,
+  libraryTranscriptSrt,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -2189,6 +2190,21 @@ function registerIpc(): void {
     const utf16 = buf[0] === 0xff && buf[1] === 0xfe
     const text = utf16 ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
     return { name: path.basename(file), text }
+  })
+  // K9: the speech transcript of a Library item as SRT (read in main, where the analysis lives).
+  handle('text:captionsFromAsset', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSrt(id) : { error: 'Pick one Library item.' }))
+  // K9: write a caption text as .srt / .vtt to a file the user picks.
+  handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {
+    if (typeof text !== 'string' || !text || text.length > 5 * 1024 * 1024) throw new Error('There are no captions to save.')
+    const vtt = kind === 'vtt'
+    const res = await dialog.showSaveDialog(win!, {
+      title: vtt ? 'Export subtitles (WebVTT)' : 'Export subtitles (SRT)',
+      defaultPath: path.join(app.getPath('documents'), (str(suggested) || 'Subtitles').replace(/[\\/:*?"<>|]/g, '_') + (vtt ? '.vtt' : '.srt')),
+      filters: [vtt ? { name: 'WebVTT (.vtt)', extensions: ['vtt'] } : { name: 'Subtitles (.srt)', extensions: ['srt'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, text, 'utf8')
+    return { ok: true as const, name: path.basename(res.filePath) }
   })
   // DAW-D10b cp4b: sampler patch files (JSON patch or SFZ). The renderer parses the text; the sample files are then resolved
   // relative to the patch file's folder and imported through the normal media path (encrypted for protected profiles).

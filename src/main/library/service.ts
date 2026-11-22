@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { captionCues, toSrt } from '../../shared/montage/captions'
 import {
   applyOp,
   contentDomain,
@@ -823,6 +824,28 @@ export async function libraryLoudness(assetIds: string[]): Promise<Record<string
       if (l) out[a.id] = { lufs: l.lufs, peak: l.peak, ...(a.analysis?.silent ? { silent: true } : {}) }
     }
   return out
+}
+
+/**
+ * The speech transcript of one Library item as SRT, for "Add captions". Items in a protected area never give one
+ * (their transcripts stay inside their own encrypted index; protected captions are deferred and fail closed).
+ */
+export async function libraryTranscriptSrt(
+  assetId: string
+): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> {
+  const s = await currentLibrary()
+  if (!s) return { error: 'The Library is not open.' }
+  for (const ix of s.openIndexes())
+    for (const a of ix.assets) {
+      if (a.id !== assetId) continue
+      if (ix.domain) return { error: 'Captions are not available for protected items yet.' }
+      const t = a.analysis?.transcript
+      if (!t?.segments.length) return { error: 'This item has no speech transcript yet. Turn on speech analysis, then analyse it again.' }
+      const srt = toSrt(captionCues(t.segments))
+      if (!srt) return { error: 'There is no readable speech in this item.' }
+      return { srt, name: a.title || a.originalName || 'Captions', source: a.analysis?.source ?? '', lang: t.lang, by: t.by }
+    }
+  return { error: 'That item is not in the Library.' }
 }
 
 const pathHashes = new Map<string, string>()

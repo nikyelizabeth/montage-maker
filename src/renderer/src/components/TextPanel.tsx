@@ -18,11 +18,13 @@ import { insertedLabel } from '../../../shared/montage/scenes'
 import { formatTime } from '../../../shared/timeline'
 import type { Project, TextPreset } from '../../../shared/types'
 import { activePreview } from '../preview/active'
+import { Button } from '../ui'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
   arrangeText,
   duplicateTextById,
+  exportSubtitles,
   fmtSec,
   importFonts,
   onForgetText,
@@ -343,6 +345,7 @@ function TextInspector({
     if (focusBlock >= shown && !find.trim()) setShown(focusBlock + 50)
     requestAnimationFrame(() => document.querySelector('.block-list li.focus')?.scrollIntoView({ block: 'nearest' }))
   }, [focusBlock])
+  const [subError, setSubError] = useState('')
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
   /** Help text, or why the control is unavailable while the text is locked. */
@@ -420,6 +423,17 @@ function TextInspector({
         <span>Name</span>
         <input type="text" value={t.name} disabled={locked} title={tip('Name shown in the text list (not drawn on the video)')} onChange={(e) => set({ name: e.target.value }, 'Rename text', 'name')} />
       </label>
+      {t.kind === 'script' && t.blocks.some((b) => b.at !== undefined) && (
+        <div className="row wrap" data-testid="text-export-subtitles">
+          <Button title="Save these subtitles as a .srt file (times as shown on the montage)" onClick={() => void exportSubtitles(t.id, 'srt').then((r) => r && 'error' in r && setSubError(r.error))}>
+            Export .srt…
+          </Button>
+          <Button title="Save these subtitles as a .vtt (WebVTT) file" onClick={() => void exportSubtitles(t.id, 'vtt').then((r) => r && 'error' in r && setSubError(r.error))}>
+            Export .vtt…
+          </Button>
+          {subError && <span className="warn-text small">{subError}</span>}
+        </div>
+      )}
       {!quick && (
         <label className="field">
           <span>Shows on</span>

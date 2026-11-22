@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) 1.8.3 captions: 4925-CA-K9-timed-track cp1+cp2 engine
-Done: cp1 audit (mapping in report), cp2 engine: shared/montage/captions.ts, op text.addCaptions, TextScript.captions marker, tests (6 new pass)
-Next action: add the renderer entry (Add captions from a transcribed Library item via text.addCaptions) + SRT/VTT export button, then cp3: Preview-vs-export frame diff, screenshots planning/app/shots/4925-*.png, full npm test + build.
+Last commit: (this commit) 1.8.3 captions: 4925-CA-K9-timed-track cp2b UI entry + SRT/VTT export
+Done: cp1 audit, cp2 engine, cp2b UI: Library More > "Add captions to the montage" (IPC text:captionsFromAsset), Text panel Export .srt/.vtt (IPC text:saveSubtitles), help page; full npm test green after fixing the raw-controls allowlist
+Next action: cp3 remaining: in-app harness check (add captions from a transcribed item, export .srt), Preview-vs-export frame diff, screenshots planning/app/shots/4925-*.png, stale badge UI, npm run build, then report Result done.
 Failing: none
 Files in progress (uncommitted): none from this task (other dirty planning/ files pre-existed)
 

@@ -19,8 +19,14 @@ src/shared/montage/captions.ts (new), src/shared/montage/model.ts (`captions?`),
 - `node --import ./test/ts-hooks.mjs --test test/captions.test.ts test/oplayer.test.ts test/text.test.ts`: tests 26, pass 26, fail 0
 - `... assistantGrammar assistantSuggest commands`: tests 48, pass 48, fail 0
 
+## Update cp2b (UI entry, same task, Agent: Claude)
+- Library selection menu "More ▾ > Add captions to the montage" (one video/sound) -> `window.api.text.captionsFromAsset` -> main `libraryTranscriptSrt` (protected items refused, fail closed) -> `text.addCaptions` via `applyProjectBatch` in `store/texts.ts addCaptionsFromAsset` (one undo).
+- Text panel: "Export .srt…/.vtt…" on timed scripts (`exportSubtitles`, IPC `text:saveSubtitles`, save dialog).
+- Full suite: one failure (raw controls allowlist, TextPanel 53 > 51); fixed by using the shared `Button`; `test/ui/qaUi.test.ts` 13/13 pass, typecheck clean, windows/captions tests pass. Help page captions.md updated, offline help regenerated.
+
 ## Not done
-- Renderer entry (add captions from a transcribed item), SRT/VTT export button, stale badge UI
+- Stale badge UI (renderer has no analysis source; needs a main-side flag)
+- In-app harness check of the new menu item / export button (not run)
 - Preview-vs-export pixel comparison, screenshots 4925-*.png (nothing visual yet; burn-in uses the unchanged text path)
 - Full npm test and npm run build (reserved for the last commit)
 - Language selection UI (lang is recorded; engine language choice is in K9 runtime settings)

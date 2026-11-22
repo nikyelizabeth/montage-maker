@@ -16,6 +16,10 @@ import {
 import { newTextFadeIn, newTextFadeOut, newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
 import { nudgeBy } from '../../../shared/montage/textSnap'
 import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
+import { scriptToCues, toSrt, toVtt } from '../../../shared/montage/captions'
+import { opByName } from '../../../shared/oplayer/defs'
+import { applyProjectBatch } from '../../../shared/oplayer/plan'
+import { opsContext } from './ops'
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { loadImportedFonts } from '../text/fonts'
@@ -204,6 +208,32 @@ export function addScript(name: string, blocks: Omit<TextBlock, 'id'>[], extra: 
     return [...texts, t]
   })
   if (id) selectLayer(id)
+}
+
+/**
+ * K9: captions from a Library item's speech transcript, through the `text.addCaptions` operation (one undo step).
+ * Returns an error text or null. Times start at the beginning of the montage plus `offset` seconds.
+ */
+export async function addCaptionsFromAsset(assetId: string, offset = 0): Promise<string | null> {
+  const r = await window.api.text.captionsFromAsset(assetId)
+  if ('error' in r) return r.error
+  const args = { srt: r.srt, offset, name: `Captions – ${r.name}`.slice(0, 120), asset: assetId, source: r.source, lang: r.lang, by: r.by }
+  const ctx = opsContext('user')
+  const bad = opByName('text.addCaptions')?.check?.(store.getState().project, args as never, ctx) ?? null
+  if (bad) return bad
+  store.edit('Add captions', (d) => applyProjectBatch(d, { v: 1, label: 'Add captions', ops: [{ id: 'c0', op: 'text.addCaptions', args }] }, ctx))
+  const added = (store.getState().project.arrangement.texts ?? []).at(-1)
+  if (added) selectLayer(added.id)
+  return null
+}
+
+/** K9: saves a caption/subtitle text as .srt or .vtt. Returns an error text, the saved file name, or null when cancelled. */
+export async function exportSubtitles(id: string, kind: 'srt' | 'vtt'): Promise<{ error: string } | { name: string } | null> {
+  const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === id)
+  if (!t || t.kind !== 'script' || !t.blocks.length) return { error: 'This text has no subtitles to export.' }
+  const cues = scriptToCues(t)
+  const res = await window.api.text.saveSubtitles(t.name, kind, kind === 'vtt' ? toVtt(cues) : toSrt(cues))
+  return res ? { name: res.name } : null
 }
 
 /** Replaces a script's blocks (from the split dialog). */
