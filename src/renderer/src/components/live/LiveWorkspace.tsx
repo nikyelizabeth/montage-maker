@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Badge, Button, Checkbox, ErrorNotice, ListRow, Notice, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
+import { Badge, Button, Checkbox, ErrorNotice, ListRow, Notice, Popover, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
 import { useFaceModel } from './useFaceModel'
@@ -435,7 +435,9 @@ export function LiveWorkspace(): React.JSX.Element {
               if (!r.error && r.sceneId) setSceneId(r.sceneId)
             }}
           >Apply template</Button>
-          <div className="ui-hint">Adds a new scene and text sources. Existing sources stay; use Undo to reverse. Brand kit colours/fonts apply when a brand kit is available — today the built-in Live style is used.</div>
+          <Popover label="About scene templates" trigger="?" testId="live-template-help">
+            <p className="ui-hint">Adds a new scene and text sources. Existing sources stay; use Undo to reverse. Brand kit colours/fonts apply when a brand kit is available — today the built-in Live style is used.</p>
+          </Popover>
           <TemplateNote text={templateNote} />
         </div>
       </Section>
@@ -638,7 +640,7 @@ export function LiveWorkspace(): React.JSX.Element {
                     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not revoke.'))
                   }}
                 >Revoke</Button>
-                {s.browserUrl || s.ref ? <Badge tone="ok">Authorized</Badge> : <Badge>Needs authorize</Badge>}
+                {s.browserUrl || s.ref ? <span title="Address allowed. The overlay picture is not painted into the program yet (placeholder)."><Badge tone="neutral">Authorized · placeholder</Badge></span> : <Badge>Needs authorize</Badge>}
               </div>
             ) : null}
           </div>
