@@ -1,0 +1,22 @@
+# MC-switch-export report
+Agent: Claude
+Result: partial
+
+## What (checkpoint 1 + pure part of 2)
+New pure module `src/shared/oplayer/multicamSwitch.ts` (touched modules: new file only; reads `oplayer/multicam.ts`, `montage/model.ts`, `music/timebase.ts`).
+- `cutToAngle` / `trimSwitch` / `replaceSwitchAngle`: frame-aligned switch events as ordinary values over `Arrangement.multicam`; a cut on the same frame (same take) is replaced, not stacked; trim refuses a collision. Pure, so one store action = one undo step.
+- `resolveSwitchPlan(group, {fps, frames, audioMode, available, online})`: the single frame-exact segment plan preview AND export must both consume (agreement at cuts by construction). `audioMode: 'reference'` keeps the reference-audio angle continuous; `'follow'` follows cuts; `take` video/audio/both honoured. Missing/offline angles are reported (`absent`/`offline`), never substituted. `segmentAtFrame` is O(log n), so no fixed angle count / virtualised lists are cheap.
+- Rational fps (29.97) covered.
+
+## Design for the remaining work (checkpoint 1 deliverable)
+- Plan consumption: `src/main/render.ts` / `segmentGraph.ts` and `renderer/src/preview/engine.ts` have NO multicam references today; both must map a multicam-backed scene/clip to `resolveSwitchPlan` segments (video: source `videoAngle.sourceId` at `videoSourceStart`; audio: per-segment, reference angle continuous) and reuse the compound/nest segment path.
+- UI: multicam monitor (angle grid via virtualised list) + switch lane on the timeline; commands registered in `src/shared/commands.ts` (cut to angle N, next/prev angle, audio mode toggle); not added to `docs/automation/exposed-commands.json`.
+- Sync worker that decodes angle audio and calls `syncGroup` (MC-sync follow-up).
+
+## Tests
+`node --import ./test/ts-hooks.mjs --test test/multicam-switch.test.ts`: tests 7, pass 7, fail 0.
+`npm run typecheck`: clean (no output).
+Full `npm test`/build, harness, preview/export parity: NOT run (no render/UI wiring yet).
+
+## Follow-up
+`planning/queue/` file `5xxx` not created here: CODEX-TASK stays `Status: ready` with STATE listing the next step (render/preview wiring, monitor UI, commands, harness, parity). Deviation: no UI, render integration, or harness this session.

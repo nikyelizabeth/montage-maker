@@ -1,32 +1,50 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (CA-caption-polish-proof)
-Done: cp1 (real-export fixture, 3 aspects), cp2 (harness + shots)
-Next action: none, task done
+Last commit: see git log (MC-switch-export: pure switch/plan layer)
+Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` + test/multicam-switch.test.ts (7/7)
+Next action: wire `resolveSwitchPlan` into src/main/render.ts + preview engine, then monitor/switch-lane UI, commands, harness, parity test, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Id: CA-caption-polish-proof
-Release: 1.8.3
+Status: ready
+Id: MC-switch-export
+Release: 1.8.1
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: large
 Overlap-ok: yes
-Depends: CA-caption-polish
-Owns: test/captionPolish*.test.ts; planning/app/checks/ one harness (ca-caption-polish); planning/app/shots/ca-caption-*; planning/reports/CA-caption-polish-proof.md
-Must-not-touch: src/shared/montage/burnIn*.ts; whisper host; TranscriptPanel; docs/help (lane B); stable checkout/data; runner scripts
-Tests: npm run typecheck; targeted captionPolish test; harness via planning/hw.ps1
+Depends: MC-sync
+Owns: src/renderer/src/components/ multicam monitor + angle-switch timeline chrome; src/shared/commands.ts angle-switch commands; src/shared/oplayer/ switch-event edits; src/shared/ + src/main/render.ts / preview plan multicam resolution; test/ switch + parity fixtures; planning/reports/MC-switch-export.md; planning/app/checks/ multicam harness
+Must-not-touch: docs/help (B); sequence tab-only files unless needed for active sequence; rewriting CM-3 takes UI; docs/automation/exposed-commands.json; stable data; runner
+Tests: npm run typecheck; switch event undo tests; Preview/export parity at angle cuts; harness sync+switch+trim+undo+reopen; full npm test + build before final A feature
 Patent: none
 
 # Goal
-Close the two proof gaps left by CA-caption-polish: real-export evidence and in-app screenshots.
+Ship **multicam monitor, angle switching, and preview/export parity**. Switch cuts are frame-aligned ordinary undoable events; choose reference audio vs audio-follow-video explicitly; virtualize angle list (no fixed count); integrate offsets/switches into shared render plan. Fold old 4857 + 4858.
+
+# Acceptance
+- Harness: sync generated angles, switch while playing, trim/replace cut, undo/redo, save-close-reopen; audio reference continuous or follows explicit setting.
+- Preview/export decoded frames at every angle cut agree within ARCH-3; audio null/sync drift checks at rational fps; missing media / cancel / low resources tested.
+- Encrypted protected derivatives; decoy denied for new ops; keyboard + Ctrl K.
+
+# Done when
+Quoted tests + harness + parity; typecheck green; switch/export ledger closed.
 
 # Checkpoints
-1. Real-FFmpeg fixture: a styled caption (preset `caption-social`) exported at 1920x1080, 1080x1920, 1080x1080; assert caption pixels appear only in the cue's frames and inside the frame/safe area. Done when the test passes with real output quoted (skip with explicit reason if vendor ffmpeg missing).
-2. Harness: preset "Apply" menu and VTT import (isolated MONTAGE_USER_DATA under %TEMP%); shots `ca-caption-presets.png`, `ca-caption-vtt-import.png`. Done when both shots exist and are read.
+1. Audit MC-sync + compound nest render patterns. Done when UI+plan design written.
+2. Implement monitor/switch events + render integration. Done when harness + parity pass.
+3. Full suite + build; commit.
+
+# Manager rules (1.8.1 Advanced timeline part 2 + multicam)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs.
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.1.
+- Hardware tests only with OWNER-PRESENT.
 
 # Manager decisions
-- Styled burn-in stays the existing TextSpec/placeTexts pipeline; no second caption renderer in burnIn.ts.
+- Merge 4857+4858 into this Id.
+- If overrun â†’ split to 1.8.1b per 90-DEFERRED (manager).
