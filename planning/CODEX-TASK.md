@@ -1,27 +1,27 @@
 ﻿# Task
 
 Status: done
-Id: UIREVIEW-IMG-retouch
+Id: UIREVIEW-IMG-filters
 Release: 1.7.3
 Lane: B
 Model: opus
 Agents: cursor,claude,claude-opus
 Size: medium
 Overlap-ok: yes
-Depends: IMG-retouch
-Owns: planning/reports/UIREVIEW-IMG-retouch.md; follow-up FIX task file only if high/medium findings (manager places)
+Depends: IMG-filters
+Owns: planning/reports/UIREVIEW-IMG-filters.md; follow-up FIX task file only if high/medium findings (manager places)
 Must-not-touch: product code unless filing a FIX task; stable checkout/data; runner/release scripts; queues (except naming FIX Id in report)
 Tests: none (read-only review); Read board/app PNGs per UIREVIEW-TEMPLATE
 Patent: none
 Common: planning/templates/UIREVIEW-TEMPLATE.md
 
 # Goal
-Independent UI review of Image Studio retouch tools (clone, heal, dodge/burn, blur/sharpen/smudge): tool switcher, cursor feedback, protected/error states.
+Independent UI review of Image Studio filter set (blur/sharpen/noise/distort/render): browser, params, stack, empty/error states.
 
 # Acceptance
 - Difference table + severity; PASS only with 0 critical/high; medium â†’ one FIX + re-review Ids.
-- Reads real harness shots from IMG-retouch.
-- Confirm face-aware/generative controls absent or dark; originals not overwritten; decoy deny.
+- Reads real harness shots from IMG-filters.
+- Confirm filters appear as non-destructive stack entries; shared component/token use; decoy deny.
 
 # Done when
 Report committed with difference table + verdict; FIX Ids named if needed.
