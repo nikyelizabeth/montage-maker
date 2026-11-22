@@ -138,3 +138,51 @@ export function segmentAtFrame(plan: readonly SwitchSegment[], frame: number): S
   }
   return null
 }
+
+export interface SwitchSpan {
+  /** Position on the group timeline and length, seconds (whole frames). */
+  start: number
+  duration: number
+  /** `MediaItem.id` and seconds into that source where the span begins; never invented for a missing angle. */
+  sourceId: string
+  in: number
+  angleId: string
+}
+
+export interface LoweredSwitchPlan {
+  video: SwitchSpan[]
+  audio: SwitchSpan[]
+}
+
+function lower(plan: readonly SwitchSegment[], fps: Fps, which: 'video' | 'audio', srcOf: (angleId: string) => string | undefined): SwitchSpan[] {
+  const out: SwitchSpan[] = []
+  for (const s of plan) {
+    const angleId = which === 'video' ? s.videoAngleId : s.audioAngleId
+    const state = which === 'video' ? s.videoState : s.audioState
+    const from = which === 'video' ? s.videoSourceStart : s.audioSourceStart
+    if (!angleId || from === null || state !== 'ready') continue
+    const sourceId = srcOf(angleId)
+    if (!sourceId) continue
+    const start = framesToSeconds(s.startFrame, fps)
+    const duration = framesToSeconds(s.endFrame, fps) - start
+    const prev = out[out.length - 1]
+    // Back-to-back spans of one angle that continue the same source time merge (no needless seam).
+    if (prev && prev.angleId === angleId && Math.abs(prev.start + prev.duration - start) < 1e-9 && Math.abs(prev.in + prev.duration - from) < 1e-9) {
+      prev.duration += duration
+      continue
+    }
+    out.push({ start, duration, sourceId, in: Math.max(0, from), angleId })
+  }
+  return out
+}
+
+/**
+ * Lowers a resolved plan to ordinary clip spans (ClipInstance start/duration/in + sourceId), so export and
+ * preview feed the SAME frame-exact spans through their existing clip paths. A segment whose angle is
+ * absent/offline yields no span (black/silence gap), never another angle's media.
+ */
+export function lowerSwitchPlan(group: MulticamGroup, plan: readonly SwitchSegment[], fps: Fps): LoweredSwitchPlan {
+  const src = new Map(group.angles.map((a) => [a.id, a.sourceId]))
+  const srcOf = (id: string) => src.get(id)
+  return { video: lower(plan, fps, 'video', srcOf), audio: lower(plan, fps, 'audio', srcOf) }
+}

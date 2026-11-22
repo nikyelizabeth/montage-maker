@@ -13,6 +13,9 @@ New pure module `src/shared/oplayer/multicamSwitch.ts` (touched modules: new fil
 - UI: multicam monitor (angle grid via virtualised list) + switch lane on the timeline; commands registered in `src/shared/commands.ts` (cut to angle N, next/prev angle, audio mode toggle); not added to `docs/automation/exposed-commands.json`.
 - Sync worker that decodes angle audio and calls `syncGroup` (MC-sync follow-up).
 
+## Session 2
+Added `lowerSwitchPlan` (same file): plan -> ordinary `{start,duration,sourceId,in}` spans (video, audio), merging continuous runs, skipping missing/offline angles (gap, never substitution). Finding: no `ClipInstance`/scene refers to a multicam group, and `render.ts`/`preview/engine.ts` have no multicam code, so wiring needs an additive binding field + requires-feature stamp and expansion inside the shared resolved-arrangement path (design decision recorded, not yet built). Tests: multicam-switch 8/8, typecheck clean.
+
 ## Tests
 `node --import ./test/ts-hooks.mjs --test test/multicam-switch.test.ts`: tests 7, pass 7, fail 0.
 `npm run typecheck`: clean (no output).

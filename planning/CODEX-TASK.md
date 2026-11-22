@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (MC-switch-export: pure switch/plan layer)
-Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` + test/multicam-switch.test.ts (7/7)
-Next action: wire `resolveSwitchPlan` into src/main/render.ts + preview engine, then monitor/switch-lane UI, commands, harness, parity test, full npm test + build.
+Last commit: see git log (MC-switch-export: lowerSwitchPlan)
+Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` (cut/trim/replace, resolveSwitchPlan, lowerSwitchPlan -> ordinary clip spans) + test/multicam-switch.test.ts (8/8)
+Next action: NOTE no clip references a multicam group yet (additive field e.g. ClipInstance.multicamRef + requires-feature needed); add it, expand to ClipInstance via lowerSwitchPlan in effectiveArrangement (shared by render.ts and preview), then monitor/switch-lane UI, commands, harness, parity test, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 

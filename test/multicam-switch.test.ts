@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cutToAngle, trimSwitch, replaceSwitchAngle, resolveSwitchPlan, segmentAtFrame, snapToFrame } from '../src/shared/oplayer/multicamSwitch'
+import { cutToAngle, trimSwitch, replaceSwitchAngle, resolveSwitchPlan, lowerSwitchPlan, segmentAtFrame, snapToFrame } from '../src/shared/oplayer/multicamSwitch'
 import { addAngle, addGroup } from '../src/shared/oplayer/multicam'
 import { FPS } from '../src/shared/music/timebase'
 import type { MulticamGroup } from '../src/shared/montage/model'
@@ -85,4 +85,15 @@ test('rational fps: cut frames are exact and plan is gap free at 29.97', () => {
   for (let i = 1; i < plan.length; i++) assert.equal(plan[i]!.startFrame, plan[i - 1]!.endFrame)
   assert.deepEqual(plan.map((s) => s.startFrame), [0, 30, 91, 3001])
   assert.equal(snapToFrame(-5, fpsNtsc), 0)
+})
+
+test('lowering: spans are ordinary, merge continuous runs, skip missing angles', () => {
+  let g = cutToAngle(base(), 'mc1', 1, 'a2', fps)!.groups
+  g = cutToAngle(g, 'mc1', 2, 'a1', fps)!.groups
+  const plan = resolveSwitchPlan(g[0]!, { fps, frames: 75 })
+  const low = lowerSwitchPlan(g[0]!, plan, fps)
+  assert.deepEqual(low.video.map((s) => [s.start, s.duration, s.sourceId, s.in]), [[0, 1, 'src0', 0], [1, 1, 'src1', 3], [2, 1, 'src0', 2]])
+  assert.deepEqual(low.audio.map((s) => [s.start, s.duration, s.sourceId, s.in]), [[0, 3, 'src0', 0]])
+  const gone = resolveSwitchPlan(g[0]!, { fps, frames: 75, available: new Set(['src0']) })
+  assert.deepEqual(lowerSwitchPlan(g[0]!, gone, fps).video.map((s) => s.sourceId), ['src0', 'src0'])
 })
