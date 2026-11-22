@@ -6,13 +6,13 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 383
-- menuEntries: 232
-- withShortcut: 126
-- localShortcuts: 120
-- commandSearchOnly: 159
+- commands: 509
+- menuEntries: 247
+- withShortcut: 138
+- localShortcuts: 152
+- commandSearchOnly: 270
 - dynamicMenus: 4
-- keyConflictsSameScope: 12
+- keyConflictsSameScope: 15
 
 ## Dynamic menu sections (resolved in the renderer)
 
@@ -43,12 +43,15 @@ New features must be added to the registry (so they appear here, in menus and in
 | Export video… | file.export | File > Export video… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
 | Timeline from other editors… | file.importTimeline | File > Import > Timeline from other editors… |  | global | unlocked, workspace:montage, project-writable | shared | A | Menu: File > Import > Timeline from other editors… |
 | Timeline for other editors… | file.exportTimeline | File > Export > Timeline for other editors… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Timeline for other editors… |
+| Ingest: offload a card… | file.ingestOffload | File > Import > Ingest: offload a card… |  | global | unlocked | shared | A | Menu: File > Import > Ingest: offload a card… |
 | Burn to disc… | file.burnDataDisc | File > Export > Burn to disc… |  | global | unlocked | shared | A | Menu: File > Export > Burn to disc… |
 | Send timeline to… | file.sendTimeline | File > Export > Send timeline to… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Send timeline to… |
 | Save and exit | account.saveAndExit | Ctrl K only |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Mix as audio file… | music.exportWav | File > Export > Mix as audio file… |  | global | unlocked, studio:music+combined | music | P | Music studio bar estimate chip |
 | Import MIDI… | music.importMidi | File > Import > Import MIDI…; Media > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
 | Export MIDI… | music.exportMidi | File > Export > Export MIDI… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Export MIDI… |
+| Save exchange package… | music.exchangeSave | File > Export > Save exchange package… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Save exchange package… |
+| Open exchange package… | music.exchangeOpen | File > Import > Open exchange package… |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: File > Import > Open exchange package… |
 | Audio CD… | music.audioCd | File > Export > Audio CD… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Audio CD… |
 | Import tracks… | labs.trackTransfer | File > Import > Import tracks… |  | global | unlocked, studio:music+combined, project-writable | shared | A | Menu: File > Import > Import tracks… |
 | Export tracks… | labs.trackTransferExport | File > Export > Export tracks… |  | global | unlocked, studio:music+combined, project-writable | shared | A | Menu: File > Export > Export tracks… |
@@ -68,16 +71,39 @@ New features must be added to the registry (so they appear here, in menus and in
 | Browser downloads | browser.downloads | Tools > Browser > Browser downloads |  | global | unlocked | browser | S | Browser toolbar |
 | Browser captures | browser.captures | Tools > Browser > Browser captures |  | global | unlocked | browser | S | Browser toolbar |
 | Browser home page | browser.home | Tools > Browser > Browser home page |  | global | unlocked | browser | P | Browser toolbar |
+| Library: Smart search | library.smartSearch | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Library: Smart search filters | library.smartSearchFilters | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Detect tempo and Key & chords | library.analyseMusic | Ctrl K only |  | global | unlocked | shared | A | Sample library › picked sample › Tempo, key & chords |
+| Undo beat edit | library.beatsUndo | Ctrl K only |  | global | unlocked | shared | A | Sample library › picked sample › Beats |
 | Browser: Back | browser.back | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Forward | browser.forward | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Reload page | browser.reload | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: New tab | browser.newTab | Ctrl K only |  | global | unlocked | browser | S | Browser tab strip |
 | Lock Browser | browser.lock | Tools > Browser > Lock Browser |  | global | unlocked | browser | P | Browser toolbar |
+| Picture-in-picture: add corner panel | video.addPipCorner | Ctrl K only |  | global | unlocked, workspace:montage, studio:not-music, project-writable | shared | A | Ctrl K only |
+| Capture profiles… | capture.profiles | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Apply Tutorial capture profile | capture.applyTutorial | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Apply Gameplay capture profile | capture.applyGameplay | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Apply Stream archive capture profile | capture.applyStreamArchive | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Apply Meeting capture profile | capture.applyMeeting | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Scheduled recording… | capture.schedule | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Record screen… | capture.record | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Stop screen recording | capture.stop | Ctrl K only | `Ctrl+Shift+Esc` | global | unlocked | shared | A | Ctrl K only |
+| Pause or resume screen recording | capture.pause | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Convert | workspace.convert | Tools > Convert |  | global | unlocked | tools | S | Studio bar page pill |
 | Split / Trim | workspace.split | Tools > Split / Trim |  | global | unlocked | tools | S | Studio bar page pill |
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
+| Edit in Image Studio | image.editIn | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Image | workspace.image | Ctrl K only |  | global | unlocked, image-studio | tools | - | Ctrl K only |
+| Image: Rotate left | image.rotateLeft | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Image: Rotate right | image.rotateRight | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Image: Reset edits | image.resetEdits | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Merge photos… | image.merges | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Thumbnail maker… | image.thumbnail | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Social templates… | image.socialTemplates | Ctrl K only |  | global | unlocked, image-studio | shared | - | Ctrl K only |
+| Live | workspace.live | Ctrl K only |  | global | unlocked, live-studio | tools | - | Ctrl K only |
+| Privacy curtain | live.privacyCurtain | Ctrl K only | `Ctrl+Shift+H` | global | unlocked, live-studio | shared | - | Ctrl K only |
 | Show song energy | combined.assistEnergy | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
 | Show suggested cuts | combined.assistCuts | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
 | Show footage coverage | combined.assistCoverage | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
@@ -85,6 +111,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Next suggested cut | combined.assistNext | Ctrl K only |  | global | unlocked, studio:combined | shared | A | Ctrl K only |
 | Accept suggested cut | combined.assistAccept | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Suggested cut card |
 | Dismiss suggested cut | combined.assistDismiss | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Suggested cut card |
+| Cut to beat… | combined.cutToBeat | Edit > Trim > Cut to beat… |  | global | unlocked, studio:not-music, project-writable | shared | video A, combined S, home A, library A, browser A, player A | Music Video assists bar |
 | Apply hit effects | combined.hitsApply | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video hits toolbar |
 | Sync takes to the song | combined.takesSync | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video takes toolbar |
 | Build angles | combined.takesBuildAngles | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
@@ -106,13 +133,31 @@ New features must be added to the registry (so they appear here, in menus and in
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
+| Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
 ### Edit
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
 | Library: Add selection to project | library.addToProject | Ctrl K only |  | global | unlocked, project-writable | shared | P | Library action bar |
+| Library: Conform to originals... | library.conform | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Library: Favourite selection | library.favorite | Ctrl K only |  | global | unlocked | shared | S | Library action bar |
+| Library: Clear rating | library.rateNone | Ctrl K only | `0` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Rate 1 star | library.rateOne | Ctrl K only | `1` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Rate 2 stars | library.rateTwo | Ctrl K only | `2` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Rate 3 stars | library.rateThree | Ctrl K only | `3` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Rate 4 stars | library.rateFour | Ctrl K only | `4` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Rate 5 stars | library.rateFive | Ctrl K only | `5` (local) | global | unlocked | shared | A | LibraryView registerCommands(rate) (keyboard) |
+| Library: Flag as pick | library.flagPick | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(flag) (keyboard) |
+| Library: Flag as reject | library.flagReject | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(flag) (keyboard) |
+| Library: Clear flag | library.flagClear | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(flag) (keyboard) |
+| Library: Clear colour label | library.colorNone | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label red | library.colorRed | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label yellow | library.colorYellow | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label green | library.colorGreen | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label blue | library.colorBlue | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label orange | library.colorOrange | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Library: Colour label purple | library.colorPurple | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
 | Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
 | Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
@@ -143,6 +188,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Switch mix A/B | music.mixAb | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Snapshots |
 | Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
+| Modulate picture… | music.modulatePicture | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › modulator card (Music Video, Labs) |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Add memory location | music.addMemoryLocation | Ctrl K only | `Ctrl+Enter` | music | unlocked, studio:music+combined, project-writable | music | S | Memory locations dialog |
 | Effects and sends… | music.editEffects | Edit > Mixer > Effects and sends… |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips, send bars and ⋯ › Sends |
@@ -167,6 +213,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Edit mode: Shuffle | music.editModeShuffle | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Edit mode: Spot | music.editModeSpot | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Spot clip… | music.spotClip | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Fit to length… | music.fitToLength | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Music Studio audio clip menu |
 | Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip anchor… | music.clipAnchor | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip gain… | music.clipGain | Edit > Music clip > Clip gain… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip gain… |
@@ -200,33 +247,52 @@ New features must be added to the registry (so they appear here, in menus and in
 | Lengthen MIDI notes | piano.lengthen | Ctrl K only | `Shift+Right` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
 | Select all MIDI notes | piano.selectAll | Ctrl K only | `Ctrl+A` (local) | piano | unlocked, studio:music+combined | music | S | Piano roll (keyboard) |
 | Add title | text.addTitle | Edit > Clip > Add title | `Ctrl+Alt+T` | global | unlocked, project-writable, workspace:montage | video | S | Menu: Edit > Clip > Add title |
+| Cut selected words | text.cutTranscriptSelection | Ctrl K only | `Del` (local) | global | unlocked, project-writable, workspace:montage | video | S | TranscriptPanel registerCommands(cutSelection) (keyboard) |
 | Add transition to selected clips | clip.addTransition | Edit > Clip > Add transition to selected clips | `Ctrl+Alt+R` | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Menu: Edit > Clip > Add transition to selected clips |
+| Normalize clip loudness | clip.normalizeLoudness | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Clip noise gate on/off | clip.toggleGate | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Reset colour grade | clip.resetColourGrade | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Import LUT… | clip.importLut | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Clear LUT | clip.clearLut | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Export grade as LUT… | clip.exportLut | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Reset lens correction | clip.resetLensCorrection | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Import lens profile… | clip.importLensProfile | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Conform to project rate | clip.conformToProjectRate | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
+| Undo conform (1x) | clip.undoConform | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
 | Fit video to music | render.fitToMusic | Edit > Clip > Fit video to music | `Ctrl+Alt+M` | global | unlocked, project-writable, workspace:montage | video | A | Menu: Edit > Clip > Fit video to music |
 | Copy Attributes | timeline.copyAttributes | Edit > Copy Attributes | `Ctrl+Alt+C` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline clip menu |
 | Paste Attributes… | timeline.pasteAttributes | Edit > Paste Attributes… | `Ctrl+Alt+V` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline clip menu |
-
-### Security
-
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
-|---|---|---|---|---|---|---|---|---|
-| Unlock project… | project.unlock | Edit > Security > Unlock project… |  | global | unlocked, project-locked | settings | P | Menu: Edit > Security > Unlock project… |
-| Lock project | project.lock | Edit > Security > Lock project | `Ctrl+Alt+L` | global | unlocked, project-protected | settings | A | Menu: Edit > Security > Lock project |
-| Change project password… | project.changePassword | Edit > Security > Change project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Change project password… |
-| Recovery key… | project.recovery | Edit > Security > Recovery key… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Recovery key… |
-| Remove project password… | project.removePassword | Edit > Security > Remove project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Remove project password… |
-| Protect with password… | project.protect | Edit > Security > Protect with password… |  | global | unlocked, project-unprotected | settings | R | Menu: Edit > Security > Protect with password… |
-| Collect external sources… | project.collect | Edit > Security > Collect external sources… |  | global | unlocked, project-writable | settings | R | Menu: Edit > Security > Collect external sources… |
-| Lock now | security.lockNow | Edit > Security > Lock now | `Ctrl+L` | global | unlocked | settings | P | Top bar (menu row) |
-| Security… | security.open | Edit > Security > Security… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
-| Profile… | profile.open | Edit > Security > Profile… |  | global | unlocked | settings | R | Menu: Edit > Security > Profile… |
-| Sign out… | security.signOut | Edit > Security > Sign out… |  | global | unlocked | settings | R | Menu: Edit > Security > Sign out… |
 
 ### View
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
+| Library: Compare 2-up | library.compareTwo | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(compare) (keyboard) |
+| Library: Compare 4-up | library.compareFour | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(compare) (keyboard) |
+| Library: Exit compare | library.compareOff | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(compare) (keyboard) |
+| Library: Hide rejects | library.hideRejects | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(hideRejects) (keyboard) |
 | Montage | workspace.montage | View > Montage |  | global | unlocked, studio:not-music | video | S | Menu: View > Montage |
 | Library | workspace.library | View > Library; Media > Library |  | global | unlocked | library | S | Studio bar page pill |
+| Documents | workspace.documents | View > Documents |  | global | unlocked | tools | S | Menu: View > Documents |
+| New text document | documents.newTxt | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New Markdown document | documents.newMarkdown | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New script document | documents.newScript | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New mind map | documents.newMindMap | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New math document | documents.newMath | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New PDF document | documents.newPdf | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document outline | documents.toggleOutline | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document lyric cues | documents.toggleLyricsCues | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Jump to document timecode link | documents.jumpTimecode | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Insert document timecode link | documents.insertTimecode | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Toggle document backlinks | documents.toggleBacklinks | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document tasks | documents.toggleTasks | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document versions | documents.toggleVersions | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Save document version | documents.saveVersion | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Insert document task | documents.insertTask | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Toggle document chord track | documents.toggleChordTrack | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Insert document section link | documents.insertSectionLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Insert document chord link | documents.insertChordLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Sync document chords to arrangement | documents.syncChordMarkers | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked | shared | P | Studio bar page pill |
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
@@ -253,6 +319,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Collapse all sections | view.collapseSections | View > Collapse all sections |  | global | unlocked, workspace:montage | video | A | Menu: View > Collapse all sections |
 | Restore workspace | view.restoreWorkspace | View > Restore workspace |  | global | unlocked, workspace:montage | video | R | Menu: View > Restore workspace |
 | Mixer | view.mixer | View > Mixer |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
+| Colour grade before/after | clip.toggleColourBeforeAfter | Ctrl K only |  | global | unlocked, workspace:montage, selection:clip | video | S | Ctrl K only |
 | Text | section.text | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
 | Effects | section.effects | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
 | Project notes | section.notes | Ctrl K only |  | global | unlocked, workspace:montage | video | A | Ctrl K only |
@@ -260,6 +327,30 @@ New features must be added to the registry (so they appear here, in menus and in
 | Selection Properties | properties.modeSelection | Ctrl K only | `Ctrl+2` (local) | video | unlocked, workspace:montage | shared | A | InspectorShell (keyboard) |
 | Quick mode | view.modeQuick | View > Quick mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
 | Advanced mode | view.modeAdvanced | View > Advanced mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
+
+### Security
+
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Unlock project… | project.unlock | Edit > Security > Unlock project… |  | global | unlocked, project-locked | settings | P | Menu: Edit > Security > Unlock project… |
+| Lock project | project.lock | Edit > Security > Lock project | `Ctrl+Alt+L` | global | unlocked, project-protected | settings | A | Menu: Edit > Security > Lock project |
+| Change project password… | project.changePassword | Edit > Security > Change project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Change project password… |
+| Recovery key… | project.recovery | Edit > Security > Recovery key… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Recovery key… |
+| Remove project password… | project.removePassword | Edit > Security > Remove project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Remove project password… |
+| Protect with password… | project.protect | Edit > Security > Protect with password… |  | global | unlocked, project-unprotected | settings | R | Menu: Edit > Security > Protect with password… |
+| Collect external sources… | project.collect | Edit > Security > Collect external sources… |  | global | unlocked, project-writable | settings | R | Menu: Edit > Security > Collect external sources… |
+| Lock now | security.lockNow | Edit > Security > Lock now | `Ctrl+L` | global | unlocked | settings | P | Top bar (menu row) |
+| Security… | security.open | Edit > Security > Security… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
+| Profile… | profile.open | Edit > Security > Profile… |  | global | unlocked | settings | R | Menu: Edit > Security > Profile… |
+| Sign out… | security.signOut | Edit > Security > Sign out… |  | global | unlocked | settings | R | Menu: Edit > Security > Sign out… |
+
+### AI
+
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| AI provider settings… | prefs.aiProviders | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
+| Local models… | prefs.localModels | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
+| AI | ai.openAssistant | AI > AI |  | global | unlocked | shared | P | Studio bar, right end |
 
 ### Playback
 
@@ -285,6 +376,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Mute speakers on/off | music.monitorMute | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Solo mode: In place / AFL / PFL | music.soloMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Timecode sync settings | timecodeSync.openSettings | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle MIDI Clock leader | timecodeSync.toggleClockLeader | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Toggle timecode leader | timecodeSync.toggleLeader | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Talkback on/off | music.talkback | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Play / pause | preview.playPause | Edit > Playback > Play / pause | `Space` (local) | global | unlocked, workspace:montage | video | P | Video transport |
@@ -343,6 +435,13 @@ New features must be added to the registry (so they appear here, in menus and in
 | Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
 | Open in source monitor | media.openSourceMonitor | Ctrl K only |  | global | unlocked, studio:not-music | video | S | Project media panel (card menu) |
 | Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
+| Sync camera clips with recorder audio… | media.ingestSync | File > Import > Sync camera clips with recorder audio… |  | global | unlocked | video | A | Menu: File > Import > Sync camera clips with recorder audio… |
+| Insert colour bars | media.insertColourBars | Media > Insert colour bars |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert colour bars |
+| Insert solid colour | media.insertSolidMatte | Media > Insert solid colour |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert solid colour |
+| Insert gradient matte | media.insertGradientMatte | Media > Insert gradient matte |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert gradient matte |
+| Insert countdown leader | media.insertCountdown | Media > Insert countdown leader |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert countdown leader |
+| Insert credits roll | media.insertCredits | Media > Insert credits roll |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert credits roll |
+| Create subclip from In/Out | media.createSubclipFromInOut | Ctrl K only |  | global | unlocked, project-writable, studio:not-music | video | S | Ctrl K only |
 | Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
 | Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
 | Player: add to project | player.addToProject | Media > Send to > Player: add to project |  (local) | global | unlocked | player | S | Player controls / keyboard |
@@ -376,12 +475,6 @@ New features must be added to the registry (so they appear here, in menus and in
 | Calibrate picture output | output.pictureCalibrate | Window > Calibrate picture output |  | global | unlocked, music-studio | shared | A | Menu: Window > Calibrate picture output |
 | Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked | shared | R | Menu: Window > Remember pop-outs |
 
-### AI
-
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
-|---|---|---|---|---|---|---|---|---|
-| AI | ai.openAssistant | AI > AI |  | global | unlocked | shared | P | Studio bar, right end |
-
 ### Help
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
@@ -390,6 +483,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Help | help.tutorial | Help > Help | `F1` | global | unlocked | shared | A | Menu: Help > Help |
 | What's new… | help.whatsNew | Help > What's new… |  | global | unlocked | shared | A | Menu: Help > What's new… |
 | Command Search… | search.open | Help > Command Search… | `Ctrl+K` `Ctrl+Shift+P` | global | unlocked | shared | P | Top bar (menu row) |
+| Search everything… | search.everything | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Keyboard shortcuts | help.shortcuts | Help > Keyboard shortcuts |  | global | unlocked | shared | A | Menu: Help > Keyboard shortcuts |
 | Setup… | help.setup | Help > Setup… |  | global | unlocked | shared | R | Menu: Help > Setup… |
 | Replay intro | help.replayIntro | Help > Replay intro |  | global | unlocked | shared | R | Menu: Help > Replay intro |
@@ -404,6 +498,26 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Split at playhead | timeline.split | Edit > Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
 | Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next sequence | timeline.nextSequence | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Ctrl K only |
+| New sequence | timeline.newSequence | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | video | S | Ctrl K only |
+| Group into compound clip | timeline.groupCompound | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | video | S | Ctrl K only |
+| Ungroup compound clip | timeline.ungroupCompound | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | video | S | Ctrl K only |
+| Open compound clip | timeline.openCompound | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Ctrl K only |
+| Multicam: cut to next angle | multicam.nextAngle | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to previous angle | multicam.prevAngle | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 1 | multicam.cutAngleOne | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 2 | multicam.cutAngleTwo | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 3 | multicam.cutAngleThree | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 4 | multicam.cutAngleFour | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 5 | multicam.cutAngleFive | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 6 | multicam.cutAngleSix | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 7 | multicam.cutAngleSeven | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 8 | multicam.cutAngleEight | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: cut to angle 9 | multicam.cutAngleNine | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: keep reference audio | multicam.audioReference | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Multicam: audio follows picture | multicam.audioFollow | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Back to parent sequence | timeline.parentSequence | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Ctrl K only |
+| Previous sequence | timeline.prevSequence | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Ctrl K only |
 | Next alternate | timeline.altNext | Ctrl K only | `Alt+]` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Previous alternate | timeline.altPrev | Ctrl K only | `Alt+[` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Next music alternate | timeline.musicAltNext | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
@@ -411,6 +525,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Pick final alternate | timeline.altPickFinal | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
+| Fit music to video… | timeline.fitMusicToVideo | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Timeline soundtrack piece menu |
 | Use edited audio from Music Studio | timeline.handoffUse | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Back to the original audio | timeline.handoffRevert | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Unlink from Music Studio | timeline.handoffUnlink | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
@@ -429,6 +544,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Overwrite edit | timeline.overwrite | Ctrl K only | `.` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
 | Replace edit | timeline.replace | Ctrl K only | `F11` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | video | S | SourceMonitor/TimelineView (keyboard) |
 | Fit to fill | timeline.fitToFill | Ctrl K only | `Shift+F11` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
+| Mark source In | source.markIn | Ctrl K only | `I` (local) | global | unlocked, workspace:montage, project-writable | shared | A | SourceMonitor (keyboard) |
+| Mark source Out | source.markOut | Ctrl K only | `O` (local) | global | unlocked, workspace:montage, project-writable | shared | A | SourceMonitor (keyboard) |
+| Clear source marks | source.clearMarks | Ctrl K only | `X` (local) | global | unlocked, workspace:montage, project-writable | shared | A | SourceMonitor (keyboard) |
+| Create subclip from In/Out | source.makeSubclip | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | shared | A | SourceMonitor (keyboard) |
 | Mark program In | timeline.markProgramIn | Ctrl K only | `I` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Mark program Out | timeline.markProgramOut | Ctrl K only | `O` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Clear program marks | timeline.clearProgramMarks | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
@@ -436,11 +555,18 @@ New features must be added to the registry (so they appear here, in menus and in
 | Zoom in | timeline.zoomIn | Edit > Timeline > Zoom in |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Zoom out | timeline.zoomOut | Edit > Timeline > Zoom out |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Fit to window | timeline.zoomFit | Edit > Timeline > Fit to window |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Waveform zoom in | timeline.waveformZoomIn | Edit > Timeline > Waveform zoom in |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Waveform zoom out | timeline.waveformZoomOut | Edit > Timeline > Waveform zoom out |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Waveform zoom reset | timeline.waveformZoomReset | Edit > Timeline > Waveform zoom reset |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Collapse/Expand all timeline groups | timeline.toggleGroups | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Add marker | timeline.addMarker | Edit > Timeline > Add marker | `M` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Next marker | timeline.nextMarker | Edit > Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Set In (program) | timeline.setProgramMarkerIn | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | MarkersPanel (keyboard) |
+| Set Out (program) | timeline.setProgramMarkerOut | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | MarkersPanel (keyboard) |
+| Range from I/O | timeline.rangeFromProgramIO | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | MarkersPanel (keyboard) |
+| Copy chapter list (video platforms) | timeline.copyYoutubeChapters | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | MarkersPanel (keyboard) |
 | Edit index… | timeline.editIndex | Edit > Timeline > Edit index… |  | global | unlocked, workspace:montage | video | S | Menu: Edit > Timeline > Edit index… |
 | Lyrics timing… | timeline.lyrics | Edit > Timeline > Lyrics timing… |  (local) | global | unlocked, workspace:montage, studio:combined | video | S | Edit › Timeline › Lyrics timing… |
 | Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `Ctrl+Alt+K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
@@ -463,18 +589,83 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 159 of 383 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 270 of 509 have no menu entry:
   - library.addToProject (Library: Add selection to project)
+  - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
+  - library.rateNone (Library: Clear rating)
+  - library.rateOne (Library: Rate 1 star)
+  - library.rateTwo (Library: Rate 2 stars)
+  - library.rateThree (Library: Rate 3 stars)
+  - library.rateFour (Library: Rate 4 stars)
+  - library.rateFive (Library: Rate 5 stars)
+  - library.flagPick (Library: Flag as pick)
+  - library.flagReject (Library: Flag as reject)
+  - library.flagClear (Library: Clear flag)
+  - library.colorNone (Library: Clear colour label)
+  - library.colorRed (Library: Colour label red)
+  - library.colorYellow (Library: Colour label yellow)
+  - library.colorGreen (Library: Colour label green)
+  - library.colorBlue (Library: Colour label blue)
+  - library.colorOrange (Library: Colour label orange)
+  - library.colorPurple (Library: Colour label purple)
+  - library.compareTwo (Library: Compare 2-up)
+  - library.compareFour (Library: Compare 4-up)
+  - library.compareOff (Library: Exit compare)
+  - library.hideRejects (Library: Hide rejects)
+  - library.smartSearch (Library: Smart search)
+  - library.smartSearchFilters (Library: Smart search filters)
   - library.analyseMusic (Detect tempo and Key & chords)
+  - library.beatsUndo (Undo beat edit)
   - browser.back (Browser: Back)
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
   - edit.matchFrame (Match frame)
   - edit.reverseMatchFrame (Reverse match frame)
+  - video.addPipCorner (Picture-in-picture: add corner panel)
   - prefs.maintenance (Maintenance centre…)
+  - prefs.aiProviders (AI provider settings…)
+  - prefs.localModels (Local models…)
+  - capture.profiles (Capture profiles…)
+  - capture.applyTutorial (Apply Tutorial capture profile)
+  - capture.applyGameplay (Apply Gameplay capture profile)
+  - capture.applyStreamArchive (Apply Stream archive capture profile)
+  - capture.applyMeeting (Apply Meeting capture profile)
+  - capture.schedule (Scheduled recording…)
+  - capture.record (Record screen…)
+  - capture.stop (Stop screen recording)
+  - capture.pause (Pause or resume screen recording)
   - account.saveAndExit (Save and exit)
+  - documents.newTxt (New text document)
+  - documents.newMarkdown (New Markdown document)
+  - documents.newScript (New script document)
+  - documents.newMindMap (New mind map)
+  - documents.newMath (New math document)
+  - documents.newPdf (New PDF document)
+  - documents.toggleOutline (Toggle document outline)
+  - documents.toggleLyricsCues (Toggle document lyric cues)
+  - documents.jumpTimecode (Jump to document timecode link)
+  - documents.insertTimecode (Insert document timecode link)
+  - documents.toggleBacklinks (Toggle document backlinks)
+  - documents.toggleTasks (Toggle document tasks)
+  - documents.toggleVersions (Toggle document versions)
+  - documents.saveVersion (Save document version)
+  - documents.insertTask (Insert document task)
+  - documents.toggleChordTrack (Toggle document chord track)
+  - documents.insertSectionLink (Insert document section link)
+  - documents.insertChordLink (Insert document chord link)
+  - documents.syncChordMarkers (Sync document chords to arrangement)
+  - image.editIn (Edit in Image Studio)
+  - workspace.image (Image)
+  - image.rotateLeft (Image: Rotate left)
+  - image.rotateRight (Image: Rotate right)
+  - image.resetEdits (Image: Reset edits)
+  - image.merges (Merge photos…)
+  - image.thumbnail (Thumbnail maker…)
+  - image.socialTemplates (Social templates…)
+  - workspace.live (Live)
+  - live.privacyCurtain (Privacy curtain)
   - combined.assistEnergy (Show song energy)
   - combined.assistCuts (Show suggested cuts)
   - combined.assistCoverage (Show footage coverage)
@@ -519,6 +710,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.mixAb (Switch mix A/B)
   - music.addMacro (Add mixer macro)
   - music.modulation (Modulation…)
+  - music.modulatePicture (Modulate picture…)
   - music.punchIn (Set punch-in at playhead)
   - music.punchOut (Set punch-out at playhead)
   - music.punchToggle (Punch on/off)
@@ -551,6 +743,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.monitorMute (Mute speakers on/off)
   - music.soloMode (Solo mode: In place / AFL / PFL)
   - timecodeSync.openSettings (Timecode sync settings)
+  - timecodeSync.toggleClockLeader (Toggle MIDI Clock leader)
   - timecodeSync.toggleLeader (Toggle timecode leader)
   - music.talkback (Talkback on/off)
   - music.editModeGrid (Edit mode: Grid)
@@ -558,6 +751,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editModeShuffle (Edit mode: Shuffle)
   - music.editModeSpot (Edit mode: Spot)
   - music.spotClip (Spot clip…)
+  - music.fitToLength (Fit to length…)
   - music.clipSlip (Clip source offset…)
   - music.clipAnchor (Clip anchor…)
   - music.transpose (Transpose…)
@@ -587,6 +781,19 @@ New features must be added to the registry (so they appear here, in menus and in
   - view.focusMode (Focus mode)
   - home.pinTools (Pin tools to Home…)
   - media.openSourceMonitor (Open in source monitor)
+  - search.everything (Search everything…)
+  - text.cutTranscriptSelection (Cut selected words)
+  - clip.normalizeLoudness (Normalize clip loudness)
+  - clip.toggleGate (Clip noise gate on/off)
+  - clip.resetColourGrade (Reset colour grade)
+  - clip.toggleColourBeforeAfter (Colour grade before/after)
+  - clip.importLut (Import LUT…)
+  - clip.clearLut (Clear LUT)
+  - clip.exportLut (Export grade as LUT…)
+  - clip.resetLensCorrection (Reset lens correction)
+  - clip.importLensProfile (Import lens profile…)
+  - clip.conformToProjectRate (Conform to project rate)
+  - clip.undoConform (Undo conform (1x))
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
@@ -595,12 +802,33 @@ New features must be added to the registry (so they appear here, in menus and in
   - playback.shuttleBack (Shuttle reverse)
   - playback.shuttleStop (Shuttle stop)
   - playback.shuttleForward (Shuttle forward)
+  - timeline.nextSequence (Next sequence)
+  - timeline.newSequence (New sequence)
+  - timeline.groupCompound (Group into compound clip)
+  - timeline.ungroupCompound (Ungroup compound clip)
+  - timeline.openCompound (Open compound clip)
+  - multicam.nextAngle (Multicam: cut to next angle)
+  - multicam.prevAngle (Multicam: cut to previous angle)
+  - multicam.cutAngleOne (Multicam: cut to angle 1)
+  - multicam.cutAngleTwo (Multicam: cut to angle 2)
+  - multicam.cutAngleThree (Multicam: cut to angle 3)
+  - multicam.cutAngleFour (Multicam: cut to angle 4)
+  - multicam.cutAngleFive (Multicam: cut to angle 5)
+  - multicam.cutAngleSix (Multicam: cut to angle 6)
+  - multicam.cutAngleSeven (Multicam: cut to angle 7)
+  - multicam.cutAngleEight (Multicam: cut to angle 8)
+  - multicam.cutAngleNine (Multicam: cut to angle 9)
+  - multicam.audioReference (Multicam: keep reference audio)
+  - multicam.audioFollow (Multicam: audio follows picture)
+  - timeline.parentSequence (Back to parent sequence)
+  - timeline.prevSequence (Previous sequence)
   - timeline.altNext (Next alternate)
   - timeline.altPrev (Previous alternate)
   - timeline.musicAltNext (Next music alternate)
   - timeline.musicAltPrev (Previous music alternate)
   - timeline.altPickFinal (Pick final alternate)
   - timeline.handoffSend (Edit audio in Music Studio)
+  - timeline.fitMusicToVideo (Fit music to video…)
   - timeline.handoffUse (Use edited audio from Music Studio)
   - timeline.handoffRevert (Back to the original audio)
   - timeline.handoffUnlink (Unlink from Music Studio)
@@ -611,10 +839,19 @@ New features must be added to the registry (so they appear here, in menus and in
   - timeline.overwrite (Overwrite edit)
   - timeline.replace (Replace edit)
   - timeline.fitToFill (Fit to fill)
+  - source.markIn (Mark source In)
+  - source.markOut (Mark source Out)
+  - source.clearMarks (Clear source marks)
+  - source.makeSubclip (Create subclip from In/Out)
   - timeline.markProgramIn (Mark program In)
   - timeline.markProgramOut (Mark program Out)
   - timeline.clearProgramMarks (Clear program marks)
   - timeline.toggleGroups (Collapse/Expand all timeline groups)
+  - timeline.setProgramMarkerIn (Set In (program))
+  - timeline.setProgramMarkerOut (Set Out (program))
+  - timeline.rangeFromProgramIO (Range from I/O)
+  - timeline.copyYoutubeChapters (Copy chapter list (video platforms))
+  - media.createSubclipFromInOut (Create subclip from In/Out)
   - trimMode.side (Trim side: outgoing / incoming)
   - trimMode.stepBack (Trim 1 frame earlier)
   - trimMode.stepForward (Trim 1 frame later)
@@ -627,12 +864,15 @@ New features must be added to the registry (so they appear here, in menus and in
 ## Same-scope key conflicts
 
 - global:F11: view.fullscreen, timeline.replace
+- global:Delete: text.cutTranscriptSelection, timeline.delete
 - global:Space: preview.playPause, player.playPause
 - global:,: preview.stepBack, timeline.insert, trimMode.stepBack, player.stepBack
 - global:.: preview.stepForward, timeline.overwrite, trimMode.stepForward, player.stepForward
 - global:C: timeline.bladeTool, player.captureFrame
 - global:V: timeline.disableClip, player.fit
-- global:I: timeline.markProgramIn, player.info
+- global:I: source.markIn, timeline.markProgramIn, player.info
+- global:O: source.markOut, timeline.markProgramOut
+- global:X: source.clearMarks, player.stop
 - global:M: timeline.addMarker, player.mute
 - global:Shift+L: jl.toggleL, player.compareLayout
 - global:N: trimMode.roll, player.next

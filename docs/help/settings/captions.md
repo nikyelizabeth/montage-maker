@@ -31,4 +31,5 @@ Select the captions under **Text** and choose **Export .srt…** or **Export .vt
 ## Related
 
 - [Local models](local-models.md) — shared download catalogue
+- [Edit by transcript](../video/edit-by-transcript.md) — cut a video by selecting words in its transcript
 - [Library search](../library/search-everything.md) — speech filter when a transcript exists

@@ -2673,6 +2673,13 @@
       "Edit > Clip"
     ]
   },
+  "text.cutTranscriptSelection": {
+    "shortcut": "Delete",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "clip.addTransition": {
     "shortcut": "Mod+Alt+R",
     "also": [],

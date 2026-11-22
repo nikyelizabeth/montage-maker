@@ -1,6 +1,14 @@
 PLACEHOLDER
+2026-11-22 | CF-conform-help | Claude | (see git log) | done | Conform to originals help page (docs/help/library/conform-to-originals.md), Tutorial topic `conform`, 2 harness shots; help tests 15/15, typecheck clean
 2026-11-22 | IN-proxies-c | Claude | (see git log) | done | reel/start TC captured by probe, stored on Asset, forwarded to proxy binding; parseReelTc test
 2026-11-22 | CF-conform | Claude | (see git log) | partial | pure conform matcher (hash, reel+TC, name; refuses ambiguous/missing/mismatch) + 11 tests; apply/UI/harness queued as CF-conform-b
 2026-11-22 | CF-conform | Claude | aadcf7916 | done | Library conform dialog + apply/undo + folder-dialog test hook; harness ALL PASS Quick+Advanced; PF2-3 closed; help follow-up 1800c
 2026-11-22 | CF-conform-b | Claude | aadcf7916 | done | closed after verification: qaUi/shortcutSnapshot/automation/uiSecurity/ingest-conform 126/126 pass; work was committed under CF-conform
 2026-11-22 | FIX-MC-switch-review | Claude | (see git log) | partial | multicam bar shows offline/missing angles + refuses cuts to them; proxy label reviewed omit; Mirage shots only (no Light/HC)
+2026-11-22 | UIREVIEW-CA-text-edit | claude-opus | 245efcc13 | done | FAIL: H1 no help page; M1 per-word tab stops, M2 arrow/Delete leak to global shortcuts, M3 selection style unproven, M4 themes/1280x800/Quick/filler shots missing, M5 not in Ctrl K; fix 2000a11c + re-review 2000a11d queued, lows to queue-hold
+2026-11-22 | UIREVIEW-CA-text-edit-fix | claude-opus | none | waiting | Depends FIX-CA-text-edit-review not done (2000a11c still queued, no commits); nothing to review yet
+2026-11-22 | UIREVIEW-CA-text-edit-fix | claude-opus | none | waiting | second wait: 2000a11c FIX-CA-text-edit-review still queued, HEAD 245efcc13 unchanged; runner should hold this until the fix lands
+2026-11-22 | UIREVIEW-CA-text-edit-fix | claude-opus | none | waiting | third wait: 2000a11c still Status: queued, no fix commit (HEAD 3edb760fa = lane B MAP merge only); manager: move this task to queue-hold or run 2000a11c first
+2026-11-22 | UIREVIEW-CA-text-edit-fix | claude-opus | none | waiting | fourth wait: 2000a11c still Status: queued, HEAD 3edb760fa unchanged; the 2-waits auto-hold (ALERT-WAITING-A) did not fire, so the runner keeps re-promoting this task
+2026-11-22 | FIX-dirty-health-md | claude | 0886c612f | done | Agent: claude; committed the legitimate HEALTH.md J1 row update (1.6.24 -> 1.7.3) alone; no tracked modified files outside planning/
+2026-11-22 | FIX-CA-text-edit-review | claude-opus | (see git log) | done | Agent: claude-opus; word-list keys stopped (no global leak), one tab stop, accent selection style (4 themes), Ctrl K "Cut selected words" (local Delete, held), help page + Tutorial; harness ALL PASS 20 @1280x800; targeted 59/59, full npm test green, build OK

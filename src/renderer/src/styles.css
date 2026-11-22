@@ -12770,3 +12770,15 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .arr-head > .auto-mode .ui-btn { flex: 1; min-height: 20px; }
 .music-lane[data-compact='true'] .auto-mode,
 .arrangement[data-linked='true'] .arr-head > .auto-mode { display: none; }
+
+/* Edit by transcript (FIX-CA-text-edit-review M3/L2): selected words are a solid accent run (visible in every theme),
+   the current word is bold, a search hit is underlined; the three can combine. */
+.transcript-words { max-height: 260px; overflow: auto; }
+.transcript-seg { content-visibility: auto; contain-intrinsic-size: auto 28px; margin: 0 0 var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.transcript-seg > .ui-btn.transcript-word { padding: 0 var(--space-2); min-height: 0; min-width: 0; height: auto; border-color: transparent; }
+.transcript-word.current { font-weight: 700; }
+.transcript-word.hit { text-decoration: underline; text-underline-offset: 2px; }
+.transcript-seg > .ui-btn.transcript-word.selected,
+.transcript-seg > .ui-btn.transcript-word.selected:hover:not(:disabled) { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.transcript-seg > .ui-btn.transcript-word:focus-visible { outline: 2px solid var(--state-focus); outline-offset: 1px; }
+.transcript-fillers-list { list-style: none; padding: 0; margin: 0; max-height: 140px; overflow: auto; }

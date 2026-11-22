@@ -3,7 +3,20 @@ import { findCandidates, montageToSource, sourceToMontage, transcriptWords, word
 import type { Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { Button, Checkbox, SearchField, Select } from '../ui'
+import { registerCommands } from '../store/commands'
 import { cutTranscriptRanges, loadTranscript, type LoadedTranscript as Loaded } from '../store/transcriptEdit'
+
+/**
+ * Keys the focused word list handles itself (and stops before the global shortcuts): Left/Right (+Shift to select) move,
+ * Delete/Backspace cut a selection. Keys with Ctrl/Alt/Meta are left to the global shortcuts.
+ */
+export function transcriptKeyAction(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey'>, hasSelection: boolean): 'prev' | 'next' | 'cut' | null {
+  if (e.ctrlKey || e.altKey || e.metaKey) return null
+  if (e.key === 'ArrowLeft') return 'prev'
+  if (e.key === 'ArrowRight') return 'next'
+  if ((e.key === 'Delete' || e.key === 'Backspace') && hasSelection) return 'cut'
+  return null
+}
 
 /**
  * Text-based editing (NF-2): the speech transcript of one video in the project. Click a word to seek, select words
@@ -106,19 +119,30 @@ export function TranscriptPanel({ project: p }: { project: Project }): React.JSX
       return n
     })
 
+  // Ctrl K / shortcut list entry for the same cut (M5). Local: the Delete key itself stays with the focused word list.
+  const cutRef = useRef(cutSelection)
+  cutRef.current = cutSelection
+  useEffect(() => registerCommands({ 'text.cutTranscriptSelection': { run: () => cutRef.current() } }), [])
+
   const onKey = (e: React.KeyboardEvent): void => {
     if (!words.length) return
-    const at = range ? (sel!.b === range.hi ? range.hi : range.lo) : current
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      const next = Math.max(0, Math.min(words.length - 1, (at < 0 ? 0 : at) + (e.key === 'ArrowRight' ? 1 : -1)))
-      pick(next, e.shiftKey)
-      box.current?.querySelector<HTMLElement>(`[data-w="${next}"]`)?.focus()
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && range) {
-      e.preventDefault()
+    const action = transcriptKeyAction(e, !!range)
+    if (!action) return
+    // The word list owns these keys: stop them before the window shortcut listener (e.g. music locate on Left/Right).
+    e.preventDefault()
+    e.stopPropagation()
+    if (action === 'cut') {
       cutSelection()
+      return
     }
+    const at = range ? sel!.b : current
+    const next = Math.max(0, Math.min(words.length - 1, (at < 0 ? 0 : at) + (action === 'next' ? 1 : -1)))
+    pick(next, e.shiftKey)
+    box.current?.querySelector<HTMLElement>(`[data-w="${next}"]`)?.focus()
   }
+
+  // Roving tab stop (M1): the word list is one Tab stop; the selection end, else the current word, else the first word.
+  const focusWord = sel ? sel.b : current >= 0 ? current : 0
 
   if (!candidatesMedia.length) return <p className="muted small">Add a video from the Library to edit it by its words.</p>
 
@@ -141,9 +165,9 @@ export function TranscriptPanel({ project: p }: { project: Project }): React.JSX
       )}
       {!data && <p className="muted small">Loading transcript…</p>}
       {words.length > 0 && (
-        <div ref={box} className="transcript-words" role="group" aria-label="Transcript" onKeyDown={onKey} style={{ maxHeight: 260, overflow: 'auto' }} data-testid="transcript-words">
+        <div ref={box} className="transcript-words" role="group" aria-label="Transcript (arrows move, Shift+arrows select, Delete cuts)" onKeyDown={onKey} data-testid="transcript-words">
           {[...bySeg.entries()].map(([seg, ws]) => (
-            <p key={seg} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 28px', margin: '0 0 6px', display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+            <p key={seg} className="transcript-seg">
               {ws.map((w) => {
                 const inSel = !!range && w.i >= range.lo && w.i <= range.hi
                 return (
@@ -151,10 +175,10 @@ export function TranscriptPanel({ project: p }: { project: Project }): React.JSX
                     key={w.i}
                     kind="ghost"
                     data-w={w.i}
-                    className={`transcript-word${w.i === current ? ' current' : ''}${hits.has(w.i) ? ' hit' : ''}`}
+                    tabIndex={w.i === focusWord ? 0 : -1}
+                    className={`transcript-word${inSel ? ' selected' : ''}${w.i === current ? ' current' : ''}${hits.has(w.i) ? ' hit' : ''}`}
                     selected={inSel}
                     onClick={(e) => pick(w.i, e.shiftKey)}
-                    style={{ padding: '0 3px', minHeight: 0, height: 'auto', fontWeight: w.i === current ? 700 : undefined, textDecoration: hits.has(w.i) ? 'underline' : undefined }}
                   >
                     {w.text}
                   </Button>
@@ -169,7 +193,7 @@ export function TranscriptPanel({ project: p }: { project: Project }): React.JSX
           <p className="small">
             <strong>Fillers and pauses</strong> ({candidates.length}). Tick the ones to remove; nothing is cut until you apply.
           </p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxHeight: 140, overflow: 'auto' }}>
+          <ul className="transcript-fillers-list">
             {candidates.map((c) => (
               <li key={c.id} className="row">
                 <Checkbox label={`${c.kind === 'filler' ? `“${c.label}”` : c.label} at ${c.start.toFixed(1)} s`} checked={checked.has(c.id)} onChange={() => toggle(c)} />

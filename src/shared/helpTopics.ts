@@ -507,7 +507,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'overlays-titles',
     title: 'Overlays, titles and scripts',
     summary: 'Animated presets, pictures and shapes over the video, titles, title cards, scripts and subtitles.',
-    keywords: ['overlay', 'layer', 'preset', 'hearts', 'vhs', 'lens flare', 'blend', 'shape', 'text', 'title', 'caption', 'title card', 'script', 'subtitles', 'srt', 'font', 'display title'],
+    keywords: ['overlay', 'layer', 'preset', 'hearts', 'vhs', 'lens flare', 'blend', 'shape', 'text', 'title', 'caption', 'title card', 'script', 'subtitles', 'srt', 'font', 'display title', 'transcript', 'edit by transcript', 'filler words', 'cut words'],
     view: 'montage',
     sections: [
       {
@@ -530,6 +530,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
           'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'
         ]
+      },
+      {
+        heading: 'Edit by transcript (Advanced)',
+        steps: [
+          'Open Titles & text and expand "Edit by transcript". It lists the words of a Library video in the project that has a transcript (Automatic captions).',
+          'Click a word to jump the preview there. Shift+click, or Shift+Left/Right in the word list, selects a run of words.',
+          'Press Delete, click "Cut selection", or run "Cut selected words" in Ctrl K. The words leave the timeline and the gap closes, in one undo step; the video file is never changed.',
+          'Under Fillers and pauses, tick the "um"s and long pauses to remove, then "Cut ticked". Nothing is cut until you apply.'
+        ],
+        points: ['Word times are estimated within each sentence, so a cut can be a little early or late; check it in the preview. Undo puts everything back.']
       },
       {
         heading: 'Display titles',

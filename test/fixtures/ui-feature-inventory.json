@@ -1,13 +1,13 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 508,
+    "commands": 509,
     "menuEntries": 247,
-    "withShortcut": 137,
-    "localShortcuts": 151,
-    "commandSearchOnly": 269,
+    "withShortcut": 138,
+    "localShortcuts": 152,
+    "commandSearchOnly": 270,
     "dynamicMenus": 4,
-    "keyConflictsSameScope": 14
+    "keyConflictsSameScope": 15
   },
   "dynamicMenus": [
     "File > <recent>",
@@ -15123,6 +15123,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Clip > Add title",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "text.cutTranscriptSelection",
+      "label": "Cut selected words",
+      "shortLabel": "Cut words",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Delete",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TranscriptPanel registerCommands(cutSelection)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TranscriptPanel registerCommands(cutSelection) (keyboard)",
       "secondaryAccess": [
         "shortcut",
         "Ctrl K"

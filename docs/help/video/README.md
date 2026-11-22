@@ -45,4 +45,5 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Match frame](match-frame.md) — F / Shift+R between program playhead and source monitor
 - [Trim mode](trim-mode.md) — two-up view of a cut; ripple, roll, slip, slide with keys and J / K / L (Shift+T)
 - [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values, timeline edge drag)
+- [Edit by transcript](edit-by-transcript.md) — select spoken words and cut them (Delete / Ctrl K), fillers and pauses review; Advanced, Library videos with a transcript
 - [Subclips and chapter markers](subclips-and-chapters.md) — named ranges of a library clip; marker cue list / client notes / chapter list (video platforms)

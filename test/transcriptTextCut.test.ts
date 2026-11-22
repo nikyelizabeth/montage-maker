@@ -74,6 +74,27 @@ test('seek maps both ways and follows a cut', () => {
   assert.equal(sourceToMontage(a, 'nope', 1), null)
 })
 
+test('word list keys are handled locally (and stopped); modified keys go to the global shortcuts', async () => {
+  const { transcriptKeyAction } = await import('../src/renderer/src/components/TranscriptPanel')
+  const k = (key: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...mods })
+  assert.equal(transcriptKeyAction(k('ArrowLeft'), false), 'prev')
+  assert.equal(transcriptKeyAction(k('ArrowRight'), true), 'next')
+  assert.equal(transcriptKeyAction(k('Delete'), true), 'cut')
+  assert.equal(transcriptKeyAction(k('Backspace'), true), 'cut')
+  assert.equal(transcriptKeyAction(k('Delete'), false), null)
+  assert.equal(transcriptKeyAction(k('ArrowLeft', { ctrlKey: true }), false), null)
+  assert.equal(transcriptKeyAction(k(' '), false), null)
+})
+
+test('Cut selected words is a local Delete command in the registry', async () => {
+  const { commandById } = await import('../src/shared/commands')
+  const c = commandById('text.cutTranscriptSelection')
+  assert.ok(c)
+  assert.equal(c.label, 'Cut selected words')
+  assert.equal(c.shortcut, 'Delete')
+  assert.equal(c.local, true)
+})
+
 test('cutSourceRanges refuses when no clip plays the source', () => {
   const a = arrangement()
   const r = cutSourceRanges(a, 'other', [{ start: 1, end: 2 }], FPS, item)
