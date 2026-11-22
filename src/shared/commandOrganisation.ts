@@ -218,6 +218,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'file.exportTimeline': 'advanced',
   'file.sendTimeline': 'advanced',
   'file.ingestOffload': 'advanced',
+  'media.ingestSync': 'advanced',
   'file.burnDataDisc': 'advanced',
   'music.deviceSetup': 'advanced',
   'music.pluginBrowser': 'advanced',

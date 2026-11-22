@@ -29,6 +29,7 @@ const SITES: Record<string, string> = {
   'src/main/ffmpeg.ts': 'whitelisted: runFfmpeg/runFfmpegBuffer args pass localArgs -> withStreamOptions; the ffprobe capture() helper is deferred (probe-only, read-only args)',
   'src/main/benchmark.ts': 'deferred: internal benchmark, two local files (-i file -i ref), no network; add when benchmark routes through localArgs',
   'src/main/hardware.ts': 'skipped: encoder/hardware probes, lavfi/nullsrc sources only, no file input',
+  'src/main/ingest/syncWorker.ts': 'whitelisted: clip-sync audio decode passes withLocalWhitelist (local protocols only); protected paths are refused before any decode, so no mmenc/stream input exists',
   'src/main/j2kDecode.ts': 'skipped: input is pipe:0 only, no protocol opened',
   'src/main/library/embedder.ts': 'whitelisted: library frame extraction passes localArgs (mmenc: or stream whitelist, plain inputs local-only)',
   'src/main/library/analyse.ts': 'whitelisted: library analysis passes localArgs (mmenc: or stream whitelist, plain inputs local-only)',

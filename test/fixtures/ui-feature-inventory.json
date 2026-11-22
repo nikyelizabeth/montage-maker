@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 493,
-    "menuEntries": 246,
+    "commands": 494,
+    "menuEntries": 247,
     "withShortcut": 137,
     "localShortcuts": 151,
     "commandSearchOnly": 255,
@@ -14147,6 +14147,58 @@
           "via": "direct"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "media.ingestSync",
+      "label": "Sync camera clips with recorder audio…",
+      "shortLabel": "Sync",
+      "category": "Media",
+      "menus": [
+        "File > Import > Sync camera clips with recorder audio…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowIngestSync",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Import > Sync camera clips with recorder audio…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

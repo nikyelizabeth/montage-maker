@@ -2448,6 +2448,15 @@
       "Media"
     ]
   },
+  "media.ingestSync": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
   "media.importFolder": {
     "shortcut": null,
     "also": [],

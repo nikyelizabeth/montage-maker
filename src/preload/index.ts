@@ -410,6 +410,10 @@ const api = {
     ipcRenderer.invoke('ingest:run', req, protectedBy),
   ingestCancel: (): Promise<void> => ipcRenderer.invoke('ingest:cancel'),
   ingestEject: (): Promise<unknown> => ipcRenderer.invoke('ingest:eject'),
+  /** Clip sync (camera clips + recorder audio). Main picks the files; the window gets ids and names only. */
+  ingestSyncPick: (kind: 'video' | 'recorder'): Promise<unknown> => ipcRenderer.invoke('ingest:syncPick', kind),
+  ingestSync: (): Promise<unknown> => ipcRenderer.invoke('ingest:sync'),
+  ingestSyncCancel: (): Promise<void> => ipcRenderer.invoke('ingest:syncCancel'),
   onIngestProgress: (cb: (p: { file: string; doneFiles: number; totalFiles: number; doneBytes: number; totalBytes: number }) => void): (() => void) =>
     listen('ingest:progress', cb),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),

@@ -1,43 +1,27 @@
 ﻿# Task
 
 Status: done
-Id: MC-model
-Release: 1.8.1
+Id: IN-sync-b
+Release: 1.8.2
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: TL-compound
-Owns: src/shared/montage/model.ts additive multicam types; src/shared/montage/migrate.ts requires-features; src/shared/oplayer/ multicam model ops (new file under oplayer ok); test/ multicam model fixtures; docs/spec only if fields documented; planning/reports/MC-model.md
-Must-not-touch: TimelineView multicam monitor UI (MC-switch-export); Music Video cmWave2Takes rewrite; docs/help; docs/automation/exposed-commands.json; stable data; runner
-Tests: npm run typecheck; pure serialize/undo/migrate fixtures (1/2/9/32 angles); full suite before stage end if last model commit
+Depends: IN-sync
+Owns: src/main/ingest/ (sync worker + IPC); src/renderer/src/components/ingest/IngestSyncPanel.tsx (new); src/renderer/src/store/ingestSync.ts (new); src/shared/commands.ts media.ingestSync only; test/ingest-sync*.test.ts; planning/reports/IN-sync-b.md; planning/app/checks/in-sync-ui.mjs; planning/app/shots/in-sync-*
+Must-not-touch: Music timecodeSync.*; IngestOffloadDialog chrome; ConformToOriginalsDialog; AAF; docs/help; docs/automation/exposed-commands.json; stable data; runner
+Tests: npm run typecheck; test/ingest-sync*.test.ts; full suite before last commit
 Patent: none
 
 # Goal
-Add **multicam group/angle references**, reference-audio choice, source offsets, switch-event placeholders and stable ids inside the current sequence model. No fixed angle count; measured resource admission; retain original sources/metadata. Additive fields + `requires-features` only.
-
-# Acceptance
-- Fixtures 1/2/9/32 angles serialize/undo losslessly; unknown fields / newer-format / atomic migration tests pass.
-- Absent angle / offline source gets explicit state â€” never silently substitutes another source.
-- MV CM-3 takes remain a separate studio assist (document coexistence; do not delete).
-
-# Done when
-Pure tests quote real output; typecheck green; model ledger gap closed.
+Wire the pure core in `src/shared/ingest/sync.ts` (done in IN-sync: matchByStartTime, correlateWaveforms, judgeWaveform, summariseSync) to the app.
 
 # Checkpoints
-1. Audit TL-p2-contract + sequence model + CM-3 boundary. Done when additive schema plan written.
-2. Implement types/ops/migrate. Done when fixture tests pass.
-3. Typecheck + targeted tests; commit.
-
-# Manager rules (1.8.1 Advanced timeline part 2 + multicam)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs.
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
-- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.1.
-- Hardware tests only with OWNER-PRESENT.
+1. Main worker: read start TC / BWF bext+iXML via ffprobe/WAV header; decode mono audio off the RT thread; protected media decrypted in memory only, analysis artefacts encrypted, no shared cache. Done when a test with synthetic WAV fixtures returns matched/ambiguous/missing through the IPC handler.
+2. Command `media.ingestSync` + IngestSyncPanel (shared components/tokens, registry, inventory entry, shortcut snapshot). Done when harness shows results table incl. ambiguous refusal; 1-2 screenshots; UI self-check vs ux-guidelines.
+3. Typecheck, targeted tests, full suite + MAP check, commit.
 
 # Manager decisions
-- Merge old 4854 into this Id.
-- Machine LTC/MTC (`timecodeSyncSettings`) is not clip-angle sync â€” do not reuse as multicam model.
+- Ambiguous / mismatch results are shown and never applied; applying an offset is an explicit user action with undo.
+- Applying writes only an additive optional clip field (no destructive migration).
