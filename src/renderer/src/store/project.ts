@@ -33,7 +33,10 @@ export type StepScope = 'music'
 export type { HistoryLocation, HistorySnapshot, HistoryStepInfo }
 
 export interface ProjectState {
+  /** What editors read. Equals `canonical` today; TL-sequence-tabs will publish the active sequence's view here. */
   project: Project
+  /** The real saved project (primary sequence in `arrangement`). Save, autosave, replication and markSaved use this. */
+  canonical: Project
   filePath: string | null
   /** The name an unsaved project was given (suggested when it is first saved); null: "Untitled". */
   name: string | null
@@ -81,8 +84,10 @@ export function emptyProject(settingsRender: RenderSettings): Project {
   return { version: 4, ...base, arrangement: generateArrangement(base) }
 }
 
+const initialProject = emptyProject(DEFAULT_RENDER_SETTINGS)
 let state: ProjectState = {
-  project: emptyProject(DEFAULT_RENDER_SETTINGS),
+  project: initialProject,
+  canonical: initialProject,
   filePath: null,
   name: null,
   protection: null,
@@ -117,6 +122,8 @@ function emit(patch: Partial<ProjectState>, patches?: Patch[], boundary = false)
   state = {
     ...state,
     ...patch,
+    // Until a view is published the two are the same object; a wholesale project replace moves both.
+    canonical: patch.canonical ?? patch.project ?? state.canonical,
     dirty: looseDirty || topId() !== savedId,
     undoLabel: past.at(-1)?.label ?? null,
     redoLabel: future.at(-1)?.label ?? null,
@@ -211,7 +218,7 @@ export function mirror(s: {
 }): void {
   viewHistory = { undo: s.historyUndo ?? [], redo: s.historyRedo ?? [] }
   refreshHistorySnap()
-  state = { ...state, ...s, revision: state.revision + 1 }
+  state = { ...state, ...s, canonical: s.project, revision: state.revision + 1 }
   for (const l of listeners) l()
 }
 
@@ -414,8 +421,8 @@ export function setProtection(protection: DomainRecord | null, expectedSerial?: 
 }
 
 /** `written` is the project that was saved; if it was edited meanwhile, only the file path is taken. */
-export function markSaved(filePath: string, written: Project = state.project): void {
-  if (written === state.project) {
+export function markSaved(filePath: string, written: Project = state.canonical): void {
+  if (written === state.canonical) {
     savedId = topId()
     looseDirty = false
   } else looseDirty = true

@@ -5,7 +5,7 @@ import { getHistory, subscribeDelta, type ProjectState } from './project'
 export function toShared(s: ProjectState): SharedProject {
   const h = getHistory()
   return {
-    project: s.project,
+    project: s.canonical,
     filePath: s.filePath,
     name: s.name,
     dirty: s.dirty,

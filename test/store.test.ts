@@ -24,6 +24,20 @@ function fresh(): void {
   store.markSaved('C:/p.montage.json')
 }
 
+test('canonical project follows every edit, undo, load and markSaved (TL-sequence-tabs)', () => {
+  fresh()
+  assert.equal(store.getState().canonical, store.getState().project)
+  store.edit('Change photo length', (d) => void (d.render.photoDuration = 7))
+  assert.equal(store.getState().canonical, store.getState().project)
+  assert.equal(store.getState().canonical.render.photoDuration, 7)
+  store.undo()
+  assert.equal(store.getState().canonical, store.getState().project)
+  assert.notEqual(store.getState().canonical.render.photoDuration, 7)
+  store.edit('Change photo length', (d) => void (d.render.photoDuration = 8))
+  store.markSaved('C:/p.montage.json', store.getState().canonical)
+  assert.equal(store.getState().dirty, false)
+})
+
 test('recipe edits regenerate in the same undo step; undo restores exactly', () => {
   fresh()
   const before = store.getState().project
