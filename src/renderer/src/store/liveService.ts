@@ -39,6 +39,12 @@ type LiveApi = {
   chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }) => Promise<unknown>
   chatHistory: () => Promise<unknown>
   onChatEvent: (cb: (e: unknown) => void) => () => void
+  setupTest: (req: unknown, userInitiated: boolean) => Promise<unknown>
+  marker: (opts: unknown, userInitiated: boolean) => Promise<unknown>
+  privateTest: (opts: unknown, userInitiated: boolean) => Promise<unknown>
+  scheduleList: () => Promise<unknown>
+  scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean) => Promise<unknown>
+  scheduleCancel: (id: string, userInitiated: boolean) => Promise<unknown>
 }
 type ModelsApi = {
   status: () => Promise<ModelsStatus>
@@ -87,6 +93,16 @@ export const liveService = {
   chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }): Promise<unknown> => api().chatModerationSet(m),
   chatHistory: (): Promise<unknown> => api().chatHistory(),
   onChatEvent: (cb: (e: unknown) => void): (() => void) => api().onChatEvent(cb),
+  /** Setup wizard connection/capacity test (LV-1). Never starts Go Live. */
+  setupTest: (req: unknown, userInitiated: boolean): Promise<unknown> => api().setupTest(req, userInitiated),
+  /** LV-12: local program/recording mark; optional platform mark (opt-in, fail-safe). */
+  marker: (opts: unknown, userInitiated: boolean): Promise<unknown> => api().marker(opts, userInitiated),
+  /** LV-13b: private/unlisted test affordance (honest unavailable when unsupported). */
+  privateTest: (opts: unknown, userInitiated: boolean): Promise<unknown> => api().privateTest(opts, userInitiated),
+  scheduleList: (): Promise<unknown> => api().scheduleList(),
+  scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean): Promise<unknown> =>
+    api().scheduleUpsert(entry, baseRevision, userInitiated),
+  scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => api().scheduleCancel(id, userInitiated),
   /** Auto-framing tracker (local worker): one downscaled frame -> subject box or null. */
   track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
     api().track(frame),

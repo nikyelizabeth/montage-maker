@@ -244,7 +244,9 @@ import {
   removeJobs,
   archiveJobs,
   archiveAllFinished,
-  clearArchive
+  clearArchive,
+  registerExternalJobs,
+  notifyJobs
 } from './jobs'
 import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
@@ -262,6 +264,11 @@ import { createLiveCredentialStore } from './liveCredentials'
 import { createLiveChatBroker } from './liveChat'
 import { LiveNetworkSink } from './liveNetworkSink'
 import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
+import { LiveScheduleHost } from './liveScheduleHost'
+import { loadLiveSchedule, saveLiveSchedule } from './liveScheduleStore'
+import { defaultBroadcastProfile } from '../shared/live/broadcastProfile'
+import { startLiveProgram } from './liveRecord'
+import type { LiveSceneSet } from '../shared/live/scene'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
@@ -2579,6 +2586,78 @@ function registerIpc(): void {
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged)
     })
     liveChat.onEvent((ev) => { broadcast('live:chat-event', ev) })
+    const liveScheduleCrypto = { encrypted: isEncrypted, key: getDataKeyHandle }
+    const liveScheduleDir = () => app.getPath('userData')
+    // Shared sink so scheduled fires and manual Go Live use the same publisher (no second pipeline).
+    const liveBroadcastSink = new LiveNetworkSink({ bin: FFMPEG_BIN })
+    const liveScheduleHost = new LiveScheduleHost({
+      isLocked: () => isLocked() || inDecoy(),
+      hasCredential: (id) => liveCredentialStore.has(id),
+      onFire: async (entry, decision) => {
+        // Consent was recorded at schedule time; still refuse when locked or key missing (decideScheduleFire).
+        if (decision.kind === 'stream') {
+          const key = await liveCredentialStore.get(entry.profileId)
+          if (!key) return 'The stream key is missing or expired.'
+          const profile = {
+            ...defaultBroadcastProfile(entry.profileId, entry.name || 'Scheduled'),
+            serverUrl: entry.serverUrl
+          }
+          return liveBroadcastSink.start(profile, key, true)
+        }
+        // Record: start the shared program path only with userInitiated from the schedule consent.
+        let set: LiveSceneSet = { sources: [], scenes: [] }
+        try {
+          const stored = JSON.parse(await readFile(liveFile, 'utf8')) as unknown
+          if (stored && typeof stored === 'object') set = stored as LiveSceneSet
+        } catch { /* empty set */ }
+        const r = await startLiveProgram(captureController, set, true, { enabled: () => devLiveStudioFlag(process.env, app.isPackaged) })
+        return r.error
+      },
+      onUpdate: async (doc) => {
+        await saveLiveSchedule(liveScheduleDir(), liveScheduleCrypto, doc, doc.revision - 1).catch(() => undefined)
+        notifyJobs()
+      }
+    })
+    void loadLiveSchedule(liveScheduleDir(), liveScheduleCrypto).then(async (loaded) => {
+      if (loaded.state === 'ok' || loaded.state === 'new') {
+        liveScheduleHost.load(loaded.doc)
+        await liveScheduleHost.tickNow()
+      }
+    }).catch(() => undefined)
+    registerExternalJobs({
+      list: () =>
+        liveScheduleHost.snapshot().entries
+          .filter((e) => e.status === 'scheduled' || e.status === 'armed')
+          .map((e) => ({
+            id: `live-schedule:${e.id}`,
+            type: 'live-schedule' as const,
+            title: e.name || (e.kind === 'stream' ? 'Scheduled stream' : 'Scheduled recording'),
+            status: 'queued' as const,
+            createdAt: e.atMs,
+            total: 1,
+            done: 0,
+            failed: 0,
+            skipped: 0,
+            running: 0,
+            eta: Math.max(0, Math.round((e.atMs - Date.now()) / 1000)),
+            outputs: []
+          })),
+      pause: () => false,
+      resume: () => false,
+      cancel: (id) => {
+        const sid = id.startsWith('live-schedule:') ? id.slice('live-schedule:'.length) : ''
+        if (!sid) return false
+        liveScheduleHost.cancel(sid)
+        notifyJobs()
+        return true
+      },
+      retry: () => false,
+      remove: () => 0,
+      archive: () => 0,
+      finishedIds: () => [],
+      lockDomains: () => {},
+      lockPaused: () => 0
+    })
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       chat: liveChat,
@@ -2595,7 +2674,16 @@ function registerIpc(): void {
       browser: liveBrowser,
       notifications: liveNotifications,
       // Go Live: no connection exists until the person presses Go Live (live:go-live); the key is sealed with the OS.
-      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: liveCredentialStore }
+      broadcast: { sink: liveBroadcastSink, credentials: liveCredentialStore },
+      // Setup wizard capacity: reuse hardware.ts encoder/CPU seam (never invents GPU numbers).
+      setupHardware: () => getHardware(),
+      hasPlatformMarkToken: async () => false,
+      schedule: {
+        isLocked: () => isLocked() || inDecoy(),
+        host: liveScheduleHost,
+        load: () => loadLiveSchedule(liveScheduleDir(), liveScheduleCrypto),
+        save: (doc, base) => saveLiveSchedule(liveScheduleDir(), liveScheduleCrypto, doc, base)
+      }
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
     // Auto-framing tracker: a downscaled frame in, a subject box (or null) out. Refuses (null) when the flag is off, protected, invalid.

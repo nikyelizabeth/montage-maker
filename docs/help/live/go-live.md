@@ -34,7 +34,8 @@ Live tries again by itself, waiting 1, 2, 4, 8, 16 and then 30 seconds between t
 - Sound is a silent track for now, so services that need audio accept the stream. Your microphone is not sent yet.
 - The picture is the Live preview scaled to the chosen size, so it is not sharper than the preview.
 - The connection is checked against local test servers (including an encrypted `rtmps://` one with a test certificate). A real streaming service has not been tried here. Do not rely on Go Live for something important yet.
-- Health numbers and a connection test are planned.
+- [Stream health](health.md) shows bitrate, dropped/skipped frames and load while you are live.
+- [Live setup](setup.md) can test the address you type and suggest size/bitrate before you go live (Apply never starts the stream).
 
 ## What it will never do without you
 

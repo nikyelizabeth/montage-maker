@@ -22,7 +22,17 @@ You can import an OBS Studio scene-collection JSON you exported yourself. See [I
 
 You can send the program to a server you type yourself. See [Go Live](go-live.md).
 
-The **Chat and alerts** panel shows chat and alerts as plain text when a chat service is connected. It never connects by itself and never touches your broadcast. See [Chat and alerts](chat.md).
+## Live setup
+
+[Live setup](setup.md) tests the server address you type and suggests size, frame rate and bitrate. Apply only saves the suggestion — it never starts a public stream.
+
+## Stream health
+
+While you are live, [Stream health](health.md) shows bitrate, dropped and skipped frames, encoder/CPU load and network warnings. Nothing secret appears there.
+
+## Markers and schedule
+
+[Stream markers](markers.md) mark moments in the local program recording (optional platform mark is opt-in and fail-safe). [Schedule](schedule.md) stores a future stream or recording start with explicit consent; locked profiles never unlock themselves.
 
 ## How to use it
 

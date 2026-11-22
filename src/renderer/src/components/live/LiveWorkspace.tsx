@@ -51,6 +51,9 @@ import {
 import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
 import { ChatPanel } from './ChatPanel'
+import { StreamHealthPanel } from './StreamHealthPanel'
+import { LiveSetupWizard } from './LiveSetupWizard'
+import { SchedulePanel } from './SchedulePanel'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -118,6 +121,7 @@ export function LiveWorkspace(): React.JSX.Element {
   const [curtainNote, setCurtainNote] = useState<string | null>(null)
   const [notifyWarn, setNotifyWarn] = useState<string | null>(null)
   const [obsImportOpen, setObsImportOpen] = useState(false)
+  const [setupOpen, setSetupOpen] = useState(false)
   /** Live program record (CaptureController via live IPC). Kept local so Stop stays one-click even if the screen-capture UI session lags. */
   const [programRecording, setProgramRecording] = useState(false)
   const [, setTick] = useState(0)
@@ -472,8 +476,14 @@ export function LiveWorkspace(): React.JSX.Element {
           >Import OBS…</Button>
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
+        <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Button data-testid="live-setup-open" title="Test connection and review suggested stream settings" onClick={() => setSetupOpen(true)}>Setup…</Button>
+        </div>
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
+        <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
+        <StreamHealthPanel />
+        {setupOpen ? <LiveSetupWizard onClose={() => setSetupOpen(false)} /> : null}
         {obsImportOpen && set ? (
           <ObsImportPanel
             current={set}

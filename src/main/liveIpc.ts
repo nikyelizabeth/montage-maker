@@ -22,9 +22,32 @@ import type { NotificationSuppressAdapter } from '../shared/live/notificationsSu
 import { cleanLiveSources, validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
 import { setBrowserSourceUrl, removeSource } from '../shared/live/sceneEdit'
 import { cleanBroadcastProfile, validateBroadcastProfile, validateStreamKey, type BroadcastProfile } from '../shared/live/broadcastProfile'
+import {
+  adaptiveStatusView,
+  createAdaptivePolicy,
+  evaluateAdaptive,
+  type AdaptivePolicyState
+} from '../shared/live/adaptiveBitrate'
 import type { LiveCredentialStore } from './liveCredentials'
 import type { LiveChatBroker } from './liveChat'
 import type { SinkStatus } from './liveNetworkSink'
+import { LiveStreamHealth } from './liveStreamHealth'
+import { runLiveSetupTest, type SetupTestRequest } from './liveSetupTest'
+import type { HardwareInfo } from '../shared/perf'
+import type { CapacityTier } from '../shared/live/setupRecommend'
+import { resolvePrivateTestRequest, type LiveDestinationKind } from '../shared/live/platformPrivacy'
+import { redactMarkerNotice, resolvePlatformMark } from '../shared/live/streamMarkers'
+import {
+  cancelLiveScheduleEntry,
+  emptyLiveScheduleDoc,
+  newLiveExecutionId,
+  upsertLiveScheduleEntry,
+  validateLiveScheduleEntry,
+  type LiveScheduleDoc,
+  type LiveScheduleEntry
+} from '../shared/live/schedule'
+import type { LiveScheduleHost } from './liveScheduleHost'
+import type { LiveScheduleLoad, LiveScheduleSaveResult } from './liveScheduleStore'
 
 /** BC-stream-core: what the IPC layer needs from the network sink (the real one is `LiveNetworkSink`). */
 export interface LiveBroadcastSink {
@@ -33,6 +56,8 @@ export interface LiveBroadcastSink {
   pushFrame(rgba: Uint8Array): boolean
   status(): SinkStatus
   readonly active: boolean
+  /** BC-adaptive: soft-relaunch at a new bitrate/resolution. Omit ⇒ adaptive capability unavailable. */
+  adaptEncoding?(next: { width: number; height: number; videoKbps: number }): boolean
 }
 
 export interface LiveIpcDeps {
@@ -51,6 +76,17 @@ export interface LiveIpcDeps {
   chat?: LiveChatBroker
   /** Clock for curtain latency (tests inject). */
   nowMs?: () => number
+  /** BC-setup-wizard: hardware.ts snapshot for capacity tiers (omit → mid defaults in the test runner). */
+  setupHardware?: () => Pick<HardwareInfo, 'logicalCores' | 'totalRamBytes' | 'tests'>
+  /** BC-markers-schedule: sealed platform-mark token probe (never returns the token). */
+  hasPlatformMarkToken?: (profileId: string) => boolean | Promise<boolean>
+  /** BC-markers-schedule: encrypted schedule store + optional armed host. */
+  schedule?: {
+    load: () => Promise<LiveScheduleLoad>
+    save: (doc: LiveScheduleDoc, baseRevision: number) => Promise<LiveScheduleSaveResult>
+    isLocked: () => boolean
+    host?: LiveScheduleHost
+  }
 }
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
@@ -79,7 +115,13 @@ export const LIVE_CHANNELS = [
   'live:chat-disconnect',
   'live:chat-revoke',
   'live:chat-moderation-set',
-  'live:chat-history'
+  'live:chat-history',
+  'live:setup-test',
+  'live:marker',
+  'live:private-test',
+  'live:schedule-list',
+  'live:schedule-upsert',
+  'live:schedule-cancel'
 ] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
@@ -128,10 +170,42 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
   const profileId = (v: unknown): string => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '')
   let curtain: LivePrivacyCurtainState = idlePrivacyCurtain()
   let liveProfile: BroadcastProfile | null = null
+  let adaptive: AdaptivePolicyState | null = null
+  const health = new LiveStreamHealth({ nowMs: () => (d.nowMs ? d.nowMs() : Date.now()) })
   const now = (): number => (d.nowMs ? d.nowMs() : Date.now())
   const chatId = (v: unknown): string => (typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v) ? v : '')
   const strList = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 100).slice(0, 500) : []
+  const withHealth = (status: SinkStatus, mode: 'tick' | 'clear' | 'sample' = 'sample') => {
+    const view = mode === 'clear' ? health.clearOnAir(status) : mode === 'tick' ? health.tick(status) : health.sample(status)
+    return { status, health: view, adaptive: adaptiveStatusView(adaptive) }
+  }
+  /** Run adaptive policy after a health sample; may soft-relaunch the encoder. Never blocks an RT/audio path. */
+  const maybeAdapt = (status: SinkStatus, mode: 'tick' | 'clear' | 'sample' = 'sample') => {
+    const base = withHealth(status, mode)
+    if (!adaptive || !liveProfile || !d.broadcast) return base
+    if (adaptive.capability !== 'available') return base
+    if (status.state !== 'live') return base
+    const ev = evaluateAdaptive(adaptive, base.health.snapshot, now())
+    adaptive = ev.state
+    if (ev.apply && typeof d.broadcast.sink.adaptEncoding === 'function') {
+      const ok = d.broadcast.sink.adaptEncoding({
+        width: ev.apply.width,
+        height: ev.apply.height,
+        videoKbps: ev.apply.videoKbps
+      })
+      if (ok) {
+        liveProfile = {
+          ...liveProfile,
+          width: ev.apply.width,
+          height: ev.apply.height,
+          videoKbps: ev.apply.videoKbps
+        }
+        health.recordAdaptive(ev.fromLabel, ev.toLabel, ev.note)
+      }
+    }
+    return withHealth(d.broadcast.sink.status(), 'sample')
+  }
   return {
     // Chat: replies carry provider id/label/connected and sanitized ChatEvent values only, never a token.
     'live:chat-providers': async () => {
@@ -194,16 +268,27 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
     'live:go-live': async (_e, rawProfile: unknown, userInitiated: unknown) => {
       gate()
       const b = broadcast()
-      if (userInitiated !== true) return { ok: false as const, error: 'Press Go Live to start.', status: b.sink.status() }
+      if (userInitiated !== true) return { ok: false as const, error: 'Press Go Live to start.', ...withHealth(b.sink.status()) }
       const bad = validateBroadcastProfile(rawProfile)
-      if (bad) return { ok: false as const, error: bad, status: b.sink.status() }
+      if (bad) return { ok: false as const, error: bad, ...withHealth(b.sink.status()) }
       const profile = cleanBroadcastProfile(rawProfile as BroadcastProfile)
       const key = await b.credentials.get(profile.id)
-      if (!key) return { ok: false as const, error: 'Enter and save the stream key first.', status: b.sink.status() }
+      if (!key) return { ok: false as const, error: 'Enter and save the stream key first.', ...withHealth(b.sink.status()) }
+      health.resetSession()
       const err = await b.sink.start(profile, key, true)
-      if (err) return { ok: false as const, error: err, status: b.sink.status() }
+      if (err) {
+        adaptive = null
+        return { ok: false as const, error: err, ...withHealth(b.sink.status()) }
+      }
       liveProfile = profile
-      return { ok: true as const, status: b.sink.status() }
+      adaptive = createAdaptivePolicy(profile, {
+        capability: typeof b.sink.adaptEncoding === 'function' ? 'available' : 'unavailable',
+        unavailableReason: typeof b.sink.adaptEncoding === 'function'
+          ? undefined
+          : 'This encoder cannot change bitrate while live.',
+        nowMs: now()
+      })
+      return { ok: true as const, ...withHealth(b.sink.status()) }
     },
     // One authorized program frame (RGBA, profile size). The curtain is enforced HERE, in main: while it is up the incoming
     // bytes are never read and only the safe slate is sent (fail-closed even if the renderer stalls or is compromised).
@@ -225,11 +310,29 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       const b = broadcast()
       await b.sink.stop()
       liveProfile = null
-      return { status: b.sink.status() }
+      adaptive = null
+      return withHealth(b.sink.status(), 'clear')
     },
     'live:go-live-status': async () => {
       gate()
-      return { status: broadcast().sink.status() }
+      return maybeAdapt(broadcast().sink.status(), 'sample')
+    },
+    // Setup wizard connection / capacity test (LV-1). User-initiated only. Never calls sink.start / Go Live.
+    'live:setup-test': async (_e, raw: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) return { ok: false as const, error: 'Press Test connection to run the check.', wentLive: false as const }
+      if (d.broadcast?.sink.active) {
+        return { ok: false as const, error: 'Stop the broadcast before running the setup test.', wentLive: false as const }
+      }
+      const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+      const simulateTier = o['simulateTier']
+      const req: SetupTestRequest = {
+        serverUrl: typeof o['serverUrl'] === 'string' ? o['serverUrl'] : undefined,
+        simulate: o['simulate'] === true,
+        simulateTier: simulateTier === 'low' || simulateTier === 'mid' || simulateTier === 'high' ? (simulateTier as CapacityTier) : undefined,
+        hardware: d.setupHardware ? d.setupHardware() : null
+      }
+      return runLiveSetupTest(req)
     },
     'live:scenes-load': async () => {
       gate()
@@ -355,6 +458,113 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       gate()
       if (userInitiated !== true) throw new Error('Invalid request.')
       return notifications().restore()
+    },
+    // LV-12: local mark via shared CaptureController; platform mark opt-in fails safe without a token.
+    'live:marker': async (_e, raw: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) return { ok: false as const, error: 'Press Marker to add a mark.' }
+      const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+      const name = typeof o['name'] === 'string' ? o['name'] : undefined
+      const platformMark = o['platformMark'] === true
+      const markProfile = profileId(o['profileId'])
+      const local = await d.controller.addMarker({ name, color: typeof o['color'] === 'string' ? o['color'] : undefined })
+      if (!local.marker) {
+        return { ok: false as const, error: redactMarkerNotice(local.notice ?? 'Could not add a marker.'), platform: null }
+      }
+      const hasToken = d.hasPlatformMarkToken ? !!(await d.hasPlatformMarkToken(markProfile || 'main')) : false
+      const platform = resolvePlatformMark({
+        userInitiated: true,
+        platformMark,
+        hasToken,
+        name: local.marker.name
+      })
+      return {
+        ok: true as const,
+        marker: { id: local.marker.id, t: local.marker.t, name: local.marker.name },
+        notice: local.notice,
+        platform
+      }
+    },
+    // LV-13b: private/unlisted test — honest unavailable for custom RTMP; never defaults to public.
+    'live:private-test': async (_e, raw: unknown, userInitiated: unknown) => {
+      gate()
+      const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+      const kind = (typeof o['kind'] === 'string' ? o['kind'] : 'custom-rtmp') as LiveDestinationKind
+      const r = resolvePrivateTestRequest(kind, userInitiated === true)
+      if (!r.ok) return { ok: false as const, error: r.error, wentLive: false as const }
+      // Supported path still does not open a network socket here — Go Live remains the send gate.
+      return { ok: true as const, mode: r.mode, label: r.label, wentLive: false as const }
+    },
+    'live:schedule-list': async () => {
+      gate()
+      if (!d.schedule) return { doc: emptyLiveScheduleDoc(), state: 'unavailable' as const }
+      if (d.schedule.isLocked()) return { doc: emptyLiveScheduleDoc(), state: 'locked' as const }
+      const loaded = await d.schedule.load()
+      if (d.schedule.host) d.schedule.host.load(loaded.doc)
+      return { doc: loaded.doc, state: loaded.state, refused: 'refused' in loaded ? loaded.refused : undefined }
+    },
+    'live:schedule-upsert': async (_e, raw: unknown, baseRevision: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) return { ok: false as const, error: 'Choose Save schedule to store it.' }
+      if (!d.schedule) return { ok: false as const, error: 'Schedules are not available.' }
+      if (d.schedule.isLocked()) return { ok: false as const, error: 'Montage Mirage is locked.', refused: 'locked' as const }
+      const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+      if (o['consent'] !== true) return { ok: false as const, error: 'Confirm you want this schedule to run.' }
+      const entry: LiveScheduleEntry = {
+        id: typeof o['id'] === 'string' ? o['id'] : `sch-${Date.now().toString(36)}`,
+        executionId: typeof o['executionId'] === 'string' ? o['executionId'] : newLiveExecutionId(),
+        name: typeof o['name'] === 'string' ? o['name'] : 'Scheduled',
+        kind: o['kind'] === 'record' ? 'record' : 'stream',
+        atMs: typeof o['atMs'] === 'number' ? o['atMs'] : 0,
+        timeZone: typeof o['timeZone'] === 'string' ? o['timeZone'] : 'UTC',
+        profileId: typeof o['profileId'] === 'string' ? o['profileId'] : 'main',
+        serverUrl: typeof o['serverUrl'] === 'string' ? o['serverUrl'] : '',
+        consent: true,
+        missedRunPolicy: o['missedRunPolicy'] === 'refuse' ? 'refuse' : 'skip',
+        status: 'scheduled',
+        cancelled: false,
+        graceMs: typeof o['graceMs'] === 'number' ? o['graceMs'] : 5 * 60 * 1000
+      }
+      const bad = validateLiveScheduleEntry(entry)
+      if (bad) return { ok: false as const, error: bad }
+      const loaded = await d.schedule.load()
+      if (loaded.state === 'locked') return { ok: false as const, error: 'Montage Mirage is locked.', refused: 'locked' as const }
+      if ('refused' in loaded && loaded.refused) {
+        return { ok: false as const, error: 'A newer schedule format is on disk.', refused: 'newer-format' as const }
+      }
+      const base = typeof baseRevision === 'number' && Number.isInteger(baseRevision) ? baseRevision : loaded.doc.revision
+      const next = upsertLiveScheduleEntry(loaded.doc, entry, d.nowMs ? d.nowMs() : Date.now())
+      if ('error' in next) return { ok: false as const, error: next.error }
+      const saved = await d.schedule.save(next, base)
+      if (!saved.ok) return { ok: false as const, error: saved.error, refused: saved.refused }
+      d.schedule.host?.load(saved.doc)
+      return { ok: true as const, doc: saved.doc }
+    },
+    'live:schedule-cancel': async (_e, id: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) return { ok: false as const, error: 'Choose Cancel schedule.' }
+      if (!d.schedule) return { ok: false as const, error: 'Schedules are not available.' }
+      if (d.schedule.isLocked()) return { ok: false as const, error: 'Montage Mirage is locked.', refused: 'locked' as const }
+      const sid = typeof id === 'string' ? id : ''
+      if (!sid) return { ok: false as const, error: 'Pick a schedule to cancel.' }
+      if (d.schedule.host) {
+        const doc = d.schedule.host.cancel(sid)
+        const saved = await d.schedule.save(doc, doc.revision - 1)
+        if (!saved.ok) return { ok: false as const, error: saved.error, refused: saved.refused }
+        return { ok: true as const, doc: saved.doc }
+      }
+      const loaded = await d.schedule.load()
+      const entry = loaded.doc.entries.find((e) => e.id === sid)
+      if (!entry) return { ok: false as const, error: 'That schedule was not found.' }
+      const next: LiveScheduleDoc = {
+        ...loaded.doc,
+        revision: loaded.doc.revision + 1,
+        updatedAt: d.nowMs ? d.nowMs() : Date.now(),
+        entries: loaded.doc.entries.map((e) => (e.id === sid ? cancelLiveScheduleEntry(e) : e))
+      }
+      const saved = await d.schedule.save(next, loaded.doc.revision)
+      if (!saved.ok) return { ok: false as const, error: saved.error, refused: saved.refused }
+      return { ok: true as const, doc: saved.doc }
     }
   }
 }

@@ -1218,7 +1218,14 @@ const api = {
     chatRevoke: (provider: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:chat-revoke', provider, userInitiated),
     chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }): Promise<unknown> => ipcRenderer.invoke('live:chat-moderation-set', m),
     chatHistory: (): Promise<unknown> => ipcRenderer.invoke('live:chat-history'),
-    onChatEvent: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:chat-event', cb)
+    onChatEvent: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:chat-event', cb),
+    setupTest: (req: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:setup-test', req, userInitiated),
+    marker: (opts: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:marker', opts, userInitiated),
+    privateTest: (opts: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:private-test', opts, userInitiated),
+    scheduleList: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-list'),
+    scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('live:schedule-upsert', entry, baseRevision, userInitiated),
+    scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {
