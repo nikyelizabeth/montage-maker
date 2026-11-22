@@ -46,9 +46,13 @@ Full path/symbol tables and copy-paste Owns: `planning/reports/IX-contract.md`.
 - **Decoy / exposed-commands:** nothing added to `docs/automation/exposed-commands.json`; decoy reaches no new channels. Slow-mo `clip.conformToProjectRate` already listed stays the slow-mo command — PF2-3 uses new `media.conformToOriginals` (not the decoy name).
 - Project format: **additive only** (optional fields + `requires-features`); no destructive migrations.
 
-## AAF decision section (placeholder until IX-AAF-licence)
+## AAF decision (IX-AAF-licence, 2026-11-22): DEFERRED
 
-Status at IX-contract activation: **not adopted**. Evaluation only in `docs/legal/AAF-PROTOOLS-EVALUATION.md` (options A–D, all licences unverified). Help already states AAF/OMF are not available. **IX-AAF-licence** either adopts a licence-clean adapter under `src/shared/interchange/aaf.ts` or defers and keeps capability off.
+Decision: **defer**. No AAF library was adopted and `src/shared/interchange/aaf.ts` does not exist.
+- Evidence: `docs/legal/AAF-PROTOOLS-EVALUATION.md` options A–D. Every licence there is still unverified (no network research is allowed in this task and no primary licence text is in the repo): AMWA AAF SDK (custom "Public Source License"), pyaaf2 (needs a Python runtime we do not ship), a TypeScript port (own code, high risk, spec terms unchecked), Pro Tools PTSL (Avid account + agreement, owner only).
+- Safest default per the manager rule: defer, keep the interface, never advertise. Licence facts only; no legal conclusion.
+- Capability: `IxFormat` / `formatForFile` expose only OTIO, EDL, FCP 7 XML and FCPXML; `.aaf` is not recognised. Proof: `test/interchange-aaf-deferred.test.ts`; help (`docs/help/video/interchange.md`) already says AAF is not available.
+- Unblock: confirm the licence text of the chosen option, then an outside spike imported into Pro Tools / Media Composer; adoption would then be split import/export tasks. Tracked in `planning/roadmap/DEFERRED-FEATURES.md`.
 
 ## Studio Send-to vs timeline Send-to
 

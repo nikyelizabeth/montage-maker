@@ -1,41 +1,34 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) IN-sync: pure sync core + tests
-Done: checkpoint 1 (audit), core of 2 (src/shared/ingest/sync.ts, 6 tests pass), typecheck green
-Next action: task closed as partial; worker/IPC/panel continue in queue/IN-sync-b-worker-and-panel.md
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: IN-sync
+Id: IX-AAF-licence
 Release: 1.8.2
 Lane: A
 Model: sonnet
-Agents: claude
-Size: medium
+Agents: claude,cursor
+Size: small
 Overlap-ok: yes
-Depends: IN-offload
-Owns: src/shared/ingest/sync.ts (new); src/main/ingest/ sync/match workers; renderer sync inspector/panel (new â€” named in IX-contract; not Music TimecodeSyncSetup rewrite); commands for clip sync only; test/ingest-sync*.test.ts; planning/reports/IN-sync.md; planning/app/checks/ optional harness; planning/app/shots/in-sync-*
-Must-not-touch: Music LTC/MTC machine-link product rewrite; CF-conform apply UI; AAF; docs/help (lane B); docs/automation/exposed-commands.json; stable data; runner; paid/optical-flow SDKs
-Tests: npm run typecheck; targeted ingest-sync tests (TC + waveform/BWF fixtures); full suite before final if last A feature of stage
-Patent: none
+Depends: IX-contract
+Owns: docs/DEPENDENCIES.md (AAF row only); docs/spec/pro-ingest-interchange.md (AAF decision section); planning/roadmap/DEFERRED-FEATURES.md (if defer); src/shared/interchange/aaf.ts ONLY if licence-clean adopt; test/interchange-aaf.test.ts ONLY if adopt; planning/reports/IX-AAF-licence.md; capability/flag so UI does not advertise unsupported AAF
+Must-not-touch: purchasing/signing agreements; GPL/AGPL AAF libs; CE OTIO/FCPXML/EDL rewrite; docs/help body (lane B owns help pages â€” only flag/capability here); docs/automation/exposed-commands.json; stable data; runner
+Tests: npm run typecheck; if adopt: node --import ./test/ts-hooks.mjs --test test/interchange-aaf.test.ts; if defer: prove UI/capability does not advertise AAF
+Patent: record licence facts only â€” no legal conclusions
 
 # Goal
-Ship **clip ingest sync**: source timecode alignment + waveform / external-recorder matching (BWF/iXML where present). Fold old 4897+4898. Reuse timebase helpers; do **not** replace Music `timecodeSync.*` machine link. Synthetic fixtures default; OWNER-PRESENT hardware only if explicitly scheduled.
+Decide **AAF where licensed** (old 4890): find a MIT/BSD/Apache (or LGPL dynamically linked/replaceable) library with evidence URL/version, or **defer** with DEFERRED-FEATURES row (reason, unblock, owner decision) and keep interface/capability off. UI must not advertise AAF when deferred. If adopt is large, split import/export follow-ups â€” do not compress I03-sized work.
 
 # Acceptance
-- Fixtures: matching TC, offset TC, missing TC, duplicate reels, BWF match/mismatch, ambiguous correlator â†’ refuse or report; never pick first same-name blindly.
-- Protected media: analysis artefacts encrypted; no plaintext shared cache.
-- RT audio thread never waits on sync jobs.
+- Written decision in DEPENDENCIES.md + spec + report with licence evidence (or explicit deferral).
+- Either fixture-backed import/export behind exchange contract, or capability flag proves no unsupported AAF is advertised.
+- No GPL/AGPL; no purchase.
 
 # Done when
-Targeted tests quote real output; typecheck green; ledger gap for ingest sync closed.
+Decision committed; tests or deferral evidence quoted; Status readyâ†’done.
 
 # Checkpoints
-1. Audit IX-contract + Music timecodeSync boundary + multicam sync notes. Done when Owns confirmed disjoint.
-2. Implement TC + recorder/waveform match + report. Done when fixtures pass.
-3. Typecheck + targeted tests; commit.
+1. Licence research from docs/legal/AAF-PROTOOLS-EVALUATION.md + registry terms. Done when adopt/defer drafted.
+2. Implement adapter **or** deferral + capability flag. Done when acceptance met.
+3. Typecheck + targeted tests (or defer proof); commit.
 
 # Manager rules (1.8.2 Pro ingest / interchange / conform)
 - Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
@@ -47,5 +40,5 @@ Targeted tests quote real output; typecheck green; ledger gap for ingest sync cl
 - Hardware tests only with OWNER-PRESENT.
 
 # Manager decisions
-- Merge 4897+4898 into this Id.
-- No optical-flow / paid SDKs; in-tree correlation only.
+- Safest default if no clean library: defer + keep interface; never advertise.
+- Large adopt â†’ follow-up tasks after this decision, not one mega task.

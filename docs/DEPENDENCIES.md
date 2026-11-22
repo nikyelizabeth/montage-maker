@@ -11,6 +11,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | FFmpeg binary | release tag b6.1.1 | npm `ffmpeg-static` 5.3.0 |
 | sharp | 0.35.5 | npm dependency (within-major tip; no bump in COLOUR-deps) |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
+| AAF (not adopted) | none | Deferred 2026-11-22 (IX-AAF-licence): AMWA AAF SDK / pyaaf2 / Avid PTSL licences unverified; nothing added to the build. See docs/spec/pro-ingest-interchange.md |
 | JUCE | 9.0.5 | vendored in `native/third_party/JUCE` (VENDORED.txt, JUCE.spdx.json) |
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
