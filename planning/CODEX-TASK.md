@@ -1,33 +1,55 @@
-﻿# Task
-
-## STATE (updated 2026-11-21 by claude)
-Last commit: c2f8e762a 1.7.1 broadcast: BC-stream-core-b cp3-5 (cd05d67e6 cp1, 8499b96ff cp2)
-Done: cp1 RTMPS TLS loopback, cp2 AAC audio, cp3 backup field, cp4 record+stream harness 23/23; cp5 stream resolution documented/deferred in report
-Next action: none (re-verified on HEAD: live-broadcast, -tls, -ipc tests 18/18 pass)
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: see git log (BC-chat-alerts checkpoint 1+2 partial)
+Done: cp1 audit; cp2 sanitizer + buffer + broker + live-chat.test.ts 10/10; help chat.md written (not yet indexed)
+Next action: queue/1200z3-BC-chat-alerts-b.md wires IPC, overlay UI, help index, final full test + build.
 Failing: none
-Files in progress (uncommitted): none of mine
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Output: cd05d67e6, 8499b96ff, c2f8e762a
-Overlap-ok: yes
-Id: BC-stream-core-b
+Id: BC-chat-alerts
 Release: 1.7.1
 Lane: A
-Model: opus
-Agents: claude-opus,claude
+Model: sonnet
+Agents: claude
 Size: medium
+Owner-present: yes
+Overlap-ok: yes
 Depends: BC-stream-core
-Owns: src/main/rtmpPublisher.ts, src/main/liveNetworkSink.ts, src/shared/live/broadcastProfile.ts, src/renderer/src/components/live/BroadcastPanel.tsx, test/live-broadcast*.test.ts, docs/help/live/*
-Must-not-touch: docs/automation/exposed-commands.json, package.json (no new deps), CaptureController internals, installer files
+Owns: main chat/alert broker (user-started OAuth only); sanitized shared chat events; overlay/alerts UI glue; docs/help/live/chat.md; adversarial fixtures/tests; RH-2 sandbox notes in report
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; shipping Mirage app-client secrets; paid API tiers; docs/automation/exposed-commands.json; OWNER-PRESENT; QUIET
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-chat*.test.ts (create or map at checkpoint 1); full npm test + build before final; adversarial markup/URL/spam fixtures required
+Patent: Aâ€“E user-initiated only
 
 # Goal
-Finish the named gaps from planning/reports/BC-stream-core.md "Not done":
-1. RTMPS: add a local TLS loopback test (self-signed cert generated in-test) proving the handshake + publish; until then do not claim RTMPS works.
-2. Audio track in the stream (AAC via the existing encoder path) with loopback test.
-3. Backup server UI field (optional, user-typed, same validation).
-4. Harness run: Record + Go Live + Stop broadcast leaves recording running; quote output.
-5. Stream resolution from the real program compose (not the 320x180 preview) within the large-frame budget; if too big for this cut, document and defer.
-Rules: network only after userInitiated Go Live to a user-typed rtmp/rtmps URL; stream keys sealed via platform.sealText only, never in argv/logs/project/diagnostics; decoy cannot reach any live:go-live*/broadcast-key* channel (add/verify a test); privacy curtain enforced in main; null/loopback servers only â€” real services only with planning/OWNER-PRESENT dated today (agents never create it).
+Ship stream chat overlay and alerts (SF-20) using **only** the userâ€™s own account via OAuth the user starts; tokens in secure OS storage only; sanitize text/URLs/events; bound payload/rate/history; moderation + disconnect/revoke. Provider outages must not block the stream.
+
+# Acceptance
+- Adversarial markup/URL/large payload/spam/cross-profile/revoke fixtures cannot execute code or leak data (RH-2).
+- No arbitrary HTML/scripts, file access, credentials, or protected-capture capability passed to overlay.
+- Platforms needing app registration, shipped client secrets, or paid tiers: dark interface + row in 90-DEFERRED â€” never register/buy in-session.
+- Tokens never in projects/logs; chat disconnect does not stop RTMP.
+- Help + harness shots; dark behind `liveStudio`.
 
 # Done when
-- Loopback RTMP + RTMPS + audio tests pass with quoted output; decoy test passes (cap unchanged); typecheck clean; full npm test once at end 0 fail; help updated; report planning/reports/BC-stream-core-b.md.
+Adversarial tests pass with quoted output; deferred platforms listed; typecheck + targeted + final full test/build green; real OAuth evidence only with OWNER-PRESENT dated today (else untested).
+
+# Checkpoints
+1. Audit OAuth/secure-storage seams; list platforms that qualify vs 90-DEFERRED. Done when Owns/tests named.
+2. Implement broker + sanitize + overlay for licence-clean user-OAuth path(s); fixtures. Done when acceptance tests quote real output.
+3. Help/shots + typecheck + targeted + final full test/build; Owner-present optional.
+
+# Manager rules (1.7.1 broadcasting)
+- Network traffic ONLY after explicit user Go Live, to a destination the user typed; no default endpoints; no telemetry.
+- Stream keys/tokens only in secure OS storage (main); never logged, never in project files, argv, or diagnostics plaintext.
+- No OBS/libobs embedding. OBS import = parse user-exported scene-collection JSON only (no OBS binaries/plugins).
+- RTMP/RTMPS via existing FFmpeg path or licence-clean (MIT/BSD/Apache; LGPL dynamic only) library; no GPL/AGPL; no purchases; no paid services; no AWS/hosting/CDN.
+- Platform chat/alerts only via userâ€™s own account + OAuth they start; platforms needing app registration/secrets/paid tier â†’ 90-DEFERRED (keep interface).
+- Stay dark behind `liveStudio`; always-visible recording/live indicator + one-click Stop + distinct LIVE/on-air indicator; privacy curtain applies to broadcast output.
+- CI: null-device / local loopback RTMP test server only. Real platform streaming evidence only when `planning/OWNER-PRESENT` exists dated today. Agents never create OWNER-PRESENT or QUIET.
+- Nothing added to docs/automation/exposed-commands.json.
+
+# Manager decisions
+- Prefer one qualifying adapter in-slice; additional platforms that need secrets stay deferred with preserved UI stubs.
+- Chat network use is user-initiated connect â€” never auto-connect at Go Live without prior user enablement.
