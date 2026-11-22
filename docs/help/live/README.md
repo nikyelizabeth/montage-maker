@@ -18,6 +18,10 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 You can import an OBS Studio scene-collection JSON you exported yourself. See [Import OBS scenes](obs-import.md). Plugins and remote URLs from the file are never loaded.
 
+## Go Live
+
+You can send the program to a server you type yourself. See [Go Live](go-live.md).
+
 ## How to use it
 
 1. Open the Live page. Add a scene, then add sources (camera, display, window, image, text or browser) and tick **Add to scene** for the ones you want.
@@ -88,6 +92,6 @@ Virtual camera output lets another app pick Live as a camera. It is off until yo
 ## What it will never do without you
 
 - Start recording or open a microphone by itself. Every start needs your click and the system's permission.
-- Send anything over the network. Live broadcasting is a later, separate feature.
+- Send anything over the network. Broadcasting only starts when you press **Go Live** (see [Go Live](go-live.md)).
 - Write an unencrypted recording for a protected profile: it uses the same Capture recorder, which encrypts before anything reaches the disk and keeps saved segments if interrupted.
 - Silently overwrite your sources when you apply a template. Apply only adds; Undo restores.

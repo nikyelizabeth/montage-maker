@@ -91,7 +91,8 @@ test('safeSinkText hides the key and the address', () => {
 
 // ---- credentials ----
 test('credential store seals the key on disk and refuses without a sealer', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mm-cred-'))
+  const base = mkdtempSync(join(tmpdir(), 'mm-cred-'))
+  const dir = join(base, 'not', 'created', 'yet') // a fresh profile has no live folder: the store creates it
   const store = createLiveCredentialStore(() => dir)
   setSealer(null)
   assert.ok(await store.set('p1', KEY))

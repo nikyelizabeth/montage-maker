@@ -49,6 +49,7 @@ import {
   type LiveTemplateId
 } from '../../../../shared/live/templates'
 import { ObsImportPanel } from './ObsImportPanel'
+import { BroadcastPanel } from './BroadcastPanel'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -470,6 +471,7 @@ export function LiveWorkspace(): React.JSX.Element {
           >Import OBS…</Button>
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
+        <BroadcastPanel getCanvas={() => canvasRef.current} />
         {obsImportOpen && set ? (
           <ObsImportPanel
             current={set}

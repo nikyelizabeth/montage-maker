@@ -25,6 +25,8 @@ Initial source audit 2026-11-06: `FLAGS`, `feature flag`, `legacy` and `fallback
 | Descriptive backend fallback/offline-only capability | shared/vor; shared/resources | Shared render maintainers | Declares actual backend limits; not a hidden engine implementation | Register real replacement and retain honest unsupported/fallback behavior |
 | Optional commercial entitlements | shared/entitlements.ts; architecture contract | Product/security maintainers | No new paid gate; absent commercial provider means unrestricted feature policy, independent of profile authorization | Distribution decision only; never thread checks through creative engines |
 
+**Live Go Live (BC-stream-core, 1.7.1):** no separate flag. The `live:go-live*` and `live:broadcast-key-*` channels and the Go Live panel sit behind `liveStudio` (`MM_FLAG_LIVE_STUDIO`), so they stay dark in packaged builds. Nothing connects until the person presses Go Live (`userInitiated`); there are no default endpoints. Supersedes the older "no network send" wording for `liveStudio` above: the local program record still sends nothing, Go Live is the only network path.
+
 Not every lexical `fallback` is temporary legacy code (default values and error returns are permanent defensive behavior). Native `--test-hooks`/headless behavior remains under the native module/protocol contracts. Future architecture flags require explicit owner/purpose/read-export-safe retirement entries when introduced; none is fabricated here.
 
 ## Combined / mastering audit (R14-flags-audit, MT-3)

@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (this commit) 1.7.1 broadcast: BC-stream-core cp1+cp2 core slice
-Done: cp1 (ledger audit = planning/reports/BC-contract.md); cp2 core: shared/live/broadcastProfile.ts, main/liveCredentials.ts (OS-sealed key store), main/rtmpPublisher.ts (own RTMP/RTMPS publisher, key never in argv; ffmpeg 9.0.2 has no -/rtmp_playpath), main/liveNetworkSink.ts (FFmpeg x264->FLV stdout, reconnect+backoff, backup ingest, bounded frames), live:go-live* + live:broadcast-key-* IPC with curtain enforced in main, preload api; tests test/live-broadcast.test.ts (12, incl. real-ffmpeg loopback RTMP listener) + test/live-broadcast-ipc.test.ts (3)
-Next action: cp3 — LiveWorkspace Go Live panel (profile form, key box, Go Live/Stop, LIVE indicator) behind liveStudio via liveService; docs/help/live/go-live.md + COVERAGE + harness shot; then full npm test + build and final report. Not yet: RTMPS (TLS) unproven against a real server; audio track not in the stream yet; record-while-streaming proven at IPC level only (Stop broadcast leaves CaptureController recording).
-Failing: none
-Files in progress (uncommitted): none after this commit (pre-existing dirty planning/* and test/monitorDeviceSoak.test.ts are not mine)
+Last commit: see git log (cp3 commit after 1b0b9c59b)
+Done: cp1, cp2 (1b0b9c59b), cp3 (Go Live panel, help + shots, harness 15/15, FLAGS/MAP, report planning/reports/BC-stream-core.md)
+Next action: run planning/queue/1300a05b-BC-stream-core-b.md (RTMPS TLS loopback proof, audio track, backup UI, record+stream harness).
+Failing: test/profilePrivacy.test.ts "no trace of a hidden profile..." failed once in a full run, passes alone (flaky, not from this task; see report)
+Files in progress (uncommitted): none (pre-existing dirty planning/*, docs/journeys, docs/benchmarks, test/monitorDeviceSoak.test.ts are not mine)
 
 # Task
 
-Status: ready
+Status: done
 Id: BC-stream-core
 Release: 1.7.1
 Lane: A

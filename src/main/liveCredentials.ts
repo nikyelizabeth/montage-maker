@@ -26,7 +26,7 @@ export interface LiveCredentialStore {
 export function createLiveCredentialStore(dir: () => string): LiveCredentialStore {
   const file = (): string => join(dir(), LIVE_CREDENTIALS_FILE)
   let chain: Promise<unknown> = Promise.resolve()
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+  function serial<T>(fn: () => Promise<T>): Promise<T> {
     const r = chain.then(fn, fn)
     chain = r.catch(() => undefined)
     return r
@@ -44,6 +44,7 @@ export function createLiveCredentialStore(dir: () => string): LiveCredentialStor
   }
   const write = async (m: Record<string, string>): Promise<void> => {
     const tmp = `${file()}.tmp`
+    await fs.mkdir(dir(), { recursive: true })
     await fs.writeFile(tmp, sealText(JSON.stringify(m)))
     await fs.rename(tmp, file())
   }
