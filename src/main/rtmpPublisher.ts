@@ -6,7 +6,7 @@
  * Connects only when `openRtmp` is called (the sink calls it only after an explicit Go Live). Memory is bounded: a socket
  * whose write queue passes `RTMP_MAX_QUEUED` is closed (the sink then reconnects) instead of buffering without limit.
  */
-import { connect as netConnect, type Socket } from 'node:net'
+import { connect as netConnect, isIP, type Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import { randomBytes } from 'node:crypto'
 
@@ -77,6 +77,8 @@ export interface OpenRtmpOptions {
   url: string
   key: string
   timeoutMs?: number
+  /** Extra trusted CA (PEM) for RTMPS. Test-only: verification stays on (`rejectUnauthorized` is never turned off). */
+  ca?: string | Buffer
   /** Test seam. */
   socketFactory?: (host: string, port: number, tls: boolean) => Socket}
 
@@ -91,7 +93,7 @@ export function openRtmp(o: OpenRtmpOptions): Promise<RtmpSession> {
   return new Promise<RtmpSession>((resolve, reject) => {
     const sock = o.socketFactory
       ? o.socketFactory(host, port, secure)
-      : secure ? tlsConnect({ host, port, servername: host }) : netConnect({ host, port })
+      : secure ? tlsConnect({ host, port, ...(isIP(host) ? {} : { servername: host }), ...(o.ca ? { ca: o.ca } : {}) }) : netConnect({ host, port })
     let settled = false
     let closeReason = ''
     let onClosed: (r: string) => void = () => undefined
