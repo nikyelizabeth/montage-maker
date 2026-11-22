@@ -82,6 +82,24 @@ test('expanded spans tile the window on the frame grid: no gap/overlap, cuts on 
   }
 })
 
+test('reference audio stays continuous: the cut-to-B span carries audioFrom the reference angle; follow mode uses B', () => {
+  const a = arr()
+  const g = a.multicam![0]!
+  g.audioMode = 'reference'
+  g.referenceAudioAngleId = 'a1'
+  const out = expandMulticam(a, { fps }).scenes[0]!.panels[0]!.clips
+  assert.equal(out[0]!.audioFrom, undefined)
+  assert.deepEqual(out[1]!.audioFrom, { sourceId: 'srcA', in: 1 })
+  assert.equal(out[2]!.audioFrom, undefined)
+  g.audioMode = 'follow'
+  const f = expandMulticam(a, { fps }).scenes[0]!.panels[0]!.clips
+  assert.ok(f.every((c) => !c.audioFrom && !c.muteAudio))
+  // reference angle offline: its spans keep picture elsewhere but are silent, never another angle's sound
+  g.audioMode = 'reference'
+  const off = expandMulticam(a, { fps, online: new Set(['srcB']) }).scenes[0]!.panels[0]!.clips
+  assert.ok(off.every((c) => c.muteAudio && !c.audioFrom))
+})
+
 test('flattenCompounds (shared by preview and export) expands multicam at the project fps and memoises', () => {
   const a = arr()
   const p = { arrangement: a, render: { fps: 25 } }

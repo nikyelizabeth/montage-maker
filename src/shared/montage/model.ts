@@ -61,6 +61,12 @@ export interface ClipInstance {
    */
   multicamRef?: string
   /**
+   * DERIVED by `expandMulticam` only (never stored): the clip's SOUND comes from this source at `in` seconds
+   * instead of from `sourceId` (multicam reference audio stays continuous across angle cuts). Read by
+   * `audioEvents`; absent = the clip's own source.
+   */
+  audioFrom?: { sourceId: string; in: number }
+  /**
    * FC3 / TIME-ANCHORING: how `start` is anchored. Absent = `absolute` (legacy projects).
    * `beat` follows tempo via `anchorTick`; `frame` / `sample` keep their indices; `absolute` ignores tempo.
    */

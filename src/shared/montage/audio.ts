@@ -444,7 +444,9 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         const panelDb = (cfg?.gain ?? 0) + mix.panelsGain + eqOutputDb(cfg?.eq)
         lane.clips.forEach((clip, ci) => {
           events.push(...generatorToneEvents(clip, { F, offF, sceneLen, sf0, panelDb, sceneId: scene.id, panelIndex: p.index }))
-          const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
+          // Multicam reference audio: the sound reads another source (derived `audioFrom`), picture unchanged.
+          const sndId = clip.audioFrom?.sourceId ?? clip.sourceId
+          const item = sndId ? byId.get(sndId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
           // Reversed and frozen clips are silent, and a clip can leave its sound out (K4).
           if (!clipAudible(clip)) return
@@ -463,7 +465,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
           if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
           const rate = clipSpeed(clip)
-          let inPoint = (clip.in ?? 0) + ((w0 - f0) / F) * rate
+          let inPoint = (clip.audioFrom ? clip.audioFrom.in : clip.in ?? 0) + ((w0 - f0) / F) * rate
           const natural = item.naturalDuration ?? null
           // J/L cut (CE-jl-cuts): the sound leads / trails the picture. Only when the clip's own edge is
           // the event's edge (not cut by a panel offset or the scene end), within the timeline and the source handles.

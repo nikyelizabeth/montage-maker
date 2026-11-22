@@ -24,6 +24,9 @@ Tests: multicam-expand 5/5, multicam-switch 8/8, compound 8/8 + compoundParity 3
 ## Session 4 (undoable ops)
 Added ops `multicam.cut` (group, angle, at, take?; frame-snapped, same-frame cut replaced) and `multicam.setAudioMode` in `src/shared/oplayer/defs.ts` (`multicamDefs`), so edits are ordinary one-step undo batches and reach the assistant's closed schema automatically. Not in docs/automation/exposed-commands.json. Reference-audio continuity still open: panel clips are sequential, so a continuous reference bed needs a separate audio path (decision pending, not faked). Tests: multicam-ops 2/2; oplayer + assistant* 42/42; `npm run typecheck` clean. Agent: Claude. Result stays partial (UI, commands, harness, parity, full suite/build not done).
 
+## Session 5 (reference audio)
+Codex decision: reference audio is NOT a separate lane (overlays use layerMedia, music uses AudioTrack; neither fits a video angle). Instead `expandMulticam` sets a derived `ClipInstance.audioFrom {sourceId,in}` from the plan's audio spans (picture spans split at audio-span changes; no audio angle = `muteAudio`), and `audioEvents` (the one schedule used by preview, render.ts, mix.ts) reads sound from it, so gains/fades/EQ/joins all still apply. Tests: multicam-expand 7/7, multicam-audio 1/1, mix+jl 20/20, typecheck clean. Limits: audio outside any picture span is dropped; sped-up host clips use unscaled plan time. Agent: Claude. Result stays partial (monitor/switch-lane UI, harness, decoded-frame parity, full suite/build not done).
+
 ## Tests
 `node --import ./test/ts-hooks.mjs --test test/multicam-switch.test.ts`: tests 7, pass 7, fail 0.
 `npm run typecheck`: clean (no output).
