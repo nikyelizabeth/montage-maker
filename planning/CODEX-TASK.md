@@ -1,39 +1,53 @@
-﻿# Task
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: (this commit) IMG-large-budget
+Done: checkpoints 1-3 (budgets, sliced non-blocking graded export, tests); graded-export speed -> queue/1400a10e
+Next action: none for this task
+Failing: none (automationWire engine-session flake passed on rerun)
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: PREP-1.7.1
-Release: 1.7.1
+Id: IMG-large-budget
+Release: 1.7.2
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: medium
 Overlap-ok: yes
-Depends: QA-1.7.1b, FIX-REVIEW-1.7.1-ml
-Owns: planning/reports/PREP-1.7.1.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if broadcast deps changed)
-Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; OWNER-PRESENT; QUIET; docs/automation/exposed-commands.json
-Tests: static installer checks only; typecheck if docs touched; no live install
-Patent: distribution notices only
+Depends: IMG-contract, IMG-core
+Owns: large-image memory/time budgets extending existing `images`/perf Budget seams; tiled or chunked decode/preview path; main-thread freeze guards; tests with large fixtures; docs/benchmarks notes if needed
+Must-not-touch: stable checkout/data; runner/release scripts; queues; second decode pipeline; GPL codecs; Lensfun; purchases; docs/automation/exposed-commands.json
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-large-budget*.test.ts (create or map); npm run bench:budgets if budgets registered; full npm test + build before final if last feature commit
 
 # Goal
-Prep milestone 1.7.1: **static installer checks only** (NO live install/uninstall). Confirm notices/DEPENDENCIES cover any new licence-clean RTMP/chat deps; FFmpeg corresponding-source rules unchanged unless this cut touched the build (owner required for build changes).
+Ship G9-IMG-3 **large-image performance budget**: memory and time budgets with tests; previews/exports of large stills must not freeze the UI main thread.
 
 # Acceptance
-- Static checklist complete in report; no live install performed by agents.
-- Any new third-party licence recorded; no GPL/libobs slipped in.
-- QA-1.7.1 is Result: done with no critical/high open.
+- Explicit memory/time budgets (named in report) enforced or measured with fail-loud when exceeded.
+- Decode/preview/export work off the UI main thread (worker/existing image worker pool); UI stays responsive under fixture load.
+- Extends `src/main/images.ts` / shared perf Budget â€” no second pipeline.
+- Protected large stills stay encrypted on disk/cache.
+- Tests use generated or checked-in large fixtures under test/ (never planning/); quote real timings/memory where asserted.
+- Nothing in exposed-commands.json.
 
 # Done when
-PREP report committed; static checks listed; ready for runner R-release.
+Budget tests pass with quoted output; typecheck green; no main-thread freeze regressions in harness if run; final full test/build if this is the last feature commit.
 
-# Manager rules (1.7.1 broadcasting)
-- Network traffic ONLY after explicit user Go Live, to a destination the user typed; no default endpoints; no telemetry.
-- Stream keys/tokens only in secure OS storage (main); never logged, never in project files, argv, or diagnostics plaintext.
-- No OBS/libobs embedding. OBS import = parse user-exported scene-collection JSON only (no OBS binaries/plugins).
-- RTMP/RTMPS via existing FFmpeg path or licence-clean (MIT/BSD/Apache; LGPL dynamic only) library; no GPL/AGPL; no purchases; no paid services; no AWS/hosting/CDN.
-- Platform chat/alerts only via userâ€™s own account + OAuth they start; platforms needing app registration/secrets/paid tier â†’ 90-DEFERRED (keep interface).
-- Stay dark behind `liveStudio`; always-visible recording/live indicator + one-click Stop + distinct LIVE/on-air indicator; privacy curtain applies to broadcast output.
-- CI: null-device / local loopback RTMP test server only. Real platform streaming evidence only when `planning/OWNER-PRESENT` exists dated today. Agents never create OWNER-PRESENT or QUIET.
-- Nothing added to docs/automation/exposed-commands.json.
+# Checkpoints
+1. Measure current decode path; name budget numbers + fixtures. Done when contract ledger updated.
+2. Implement budget guards + off-main-thread preview/export path as needed. Done when tests quote real output.
+3. Typecheck + targeted (+ bench:budgets if registered) + final full test/build if last.
+
+# Manager rules (1.7.2 Image Studio)
+- Non-destructive edits; originals never modified; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
+- Metadata privacy: stripping/redacting EXIF/GPS on export is opt-in-clear and tested; protected profiles never leak plaintext to disk.
+- RAW/codec libraries: MIT/BSD/Apache only (LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision (defer).
+- No network calls; AI features only on user opt-in with local models (downloads only on opt-in).
+- Large-image budget: memory/time budgets with tests; no UI freezes on the main thread.
+- UI follows approved mockups' design intent; on-screen test windows on desktops 2/3/4 only.
+- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels.
 
 # Manager decisions
-- Prep = static only (permanent CURRENT-RULES).
+- 100 MP / 32K tiled offline depth beyond budget guards â†’ 90-DEFERRED if it does not fit checkpoints.
+- Never claim a pass without measured output.
