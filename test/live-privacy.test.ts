@@ -17,7 +17,10 @@ import {
 } from '../src/shared/live/notificationsSuppress'
 import {
   LIVE_PRIVACY_CURTAIN_LATENCY_BUDGET_MS,
+  LIVE_PRIVACY_SAFE_SCENE_ID,
   LIVE_PRIVACY_SAFE_SLATE_RGB,
+  LIVE_PRIVACY_SLATE_SUBTITLE,
+  LIVE_PRIVACY_SLATE_TITLE,
   activatePrivacyCurtain,
   authorizeLiveOutput,
   composeAuthorizedLiveProgram,
@@ -26,8 +29,10 @@ import {
   failClosedPrivacyCurtain,
   idlePrivacyCurtain,
   isPrivacySafeSlate,
+  isPrivacySystemScene,
   livePrivacySafeSlateFrame,
-  LiveOutputFrameQueue
+  LiveOutputFrameQueue,
+  privacyCurtainActivationMessage
 } from '../src/shared/live/privacyCurtain'
 import type { LiveSceneSet } from '../src/shared/live/scene'
 import { commandById } from '../src/shared/commands'
@@ -56,11 +61,34 @@ test('safe scene: ensurePrivacySafeScene adds BRB-style placeholder once', () =>
   const a = ensurePrivacySafeScene(withCam())
   assert.equal(a.created, true)
   assert.ok(a.set.scenes.some((s) => s.id === a.safeSceneId))
-  assert.equal(a.set.scenes.find((s) => s.id === a.safeSceneId)?.templateId, 'be-right-back')
+  const safe = a.set.scenes.find((s) => s.id === a.safeSceneId)!
+  assert.equal(safe.templateId, 'be-right-back')
+  assert.equal(safe.name, LIVE_PRIVACY_SLATE_TITLE)
+  assert.equal(a.safeSceneId, LIVE_PRIVACY_SAFE_SCENE_ID)
+  assert.ok(isPrivacySystemScene(safe, a.safeSceneId))
+  assert.equal(a.set.sources.find((s) => s.id === `${a.safeSceneId}-text`)?.text, LIVE_PRIVACY_SLATE_SUBTITLE)
   const b = ensurePrivacySafeScene(a.set)
   assert.equal(b.created, false)
   assert.equal(b.safeSceneId, a.safeSceneId)
   assert.equal(a.set.sources.filter((s) => s.id === 'cam').length, 1)
+})
+
+test('activation note names safe scene and restore target; system scene flagged', () => {
+  assert.equal(
+    privacyCurtainActivationMessage('Privacy', 'Main'),
+    'Showing “Privacy”. Lift restores “Main”.'
+  )
+  assert.match(privacyCurtainActivationMessage('Privacy', null), /previous scene/)
+  assert.equal(isPrivacySystemScene({ id: 'other', templateId: 'starting-soon' }, null), false)
+  assert.equal(isPrivacySystemScene({ id: LIVE_PRIVACY_SAFE_SCENE_ID }, null), true)
+})
+
+test('cp2: live.privacyCurtain shortcut is Mod+Shift+H (Button title discovers it)', () => {
+  const c = commandById('live.privacyCurtain')
+  assert.equal(c!.shortcut, 'Mod+Shift+H')
+  // Shared Button tipText pattern: title + shortcut → "Privacy curtain (Mod+Shift+H)".
+  const tip = `${c!.label} (${c!.shortcut})`
+  assert.match(tip, /Mod\+Shift\+H/)
 })
 
 test('leak: queued sensitive frames never authorize after curtain; latency within budget', () => {

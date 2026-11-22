@@ -8,7 +8,11 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 ![Browser source authorize (Mirage)](images/live-browser-mirage-1366x768.png)
 
+![Privacy curtain off (Mirage)](images/live-privacy-off-mirage-1366x768.png)
+
 ![Privacy curtain on (Mirage)](images/live-privacy-mirage-1366x768.png)
+
+![Privacy curtain while recording (Mirage)](images/live-privacy-recording-mirage-1366x768.png)
 
 ## How to use it
 
@@ -23,7 +27,7 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 ## Privacy curtain
 
-The privacy curtain is one control for preview, local program recording and (later) virtual camera output. It switches to a built-in safe scene and paints a safe slate — it does not pause or disable **Stop**. If the system cannot quiet desktop notifications while you record, Live shows a short warning; recording still works. Turn off system notifications yourself when you need silence. Automation never drives the curtain (it is not in the exposed-commands list).
+The privacy curtain is one control for preview, local program recording and (later) virtual camera output. It switches to a built-in **Privacy** safe scene and paints a dark slate with large **Privacy** / **Be right back** text — it does not pause or disable **Stop**. A short note names the safe scene and which scene lift restores; the safe scene is marked System and cannot be deleted while the curtain is on. Hover the button for the **Ctrl+Shift+H** shortcut (also in Ctrl K). If the system cannot quiet desktop notifications while you record, Live shows a short warning; recording still works. Turn off system notifications yourself when you need silence. Automation never drives the curtain (it is not in the exposed-commands list).
 
 ## Scene templates
 

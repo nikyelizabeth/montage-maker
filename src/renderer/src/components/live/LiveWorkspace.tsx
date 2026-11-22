@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Badge, Button, Checkbox, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
+import { Badge, Button, Checkbox, ErrorNotice, ListRow, Notice, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
 import { registerCommands } from '../../store/commands'
@@ -16,7 +16,13 @@ import {
   ensurePrivacySafeScene,
   idlePrivacyCurtain,
   isPrivacySafeSlate,
+  isPrivacySystemScene,
+  LIVE_PRIVACY_SAFE_SLATE_RGB,
+  LIVE_PRIVACY_SLATE_FG,
+  LIVE_PRIVACY_SLATE_SUBTITLE,
+  LIVE_PRIVACY_SLATE_TITLE,
   LiveOutputFrameQueue,
+  privacyCurtainActivationMessage,
   type LivePrivacyCurtainState
 } from '../../../../shared/live/privacyCurtain'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
@@ -105,7 +111,10 @@ export function LiveWorkspace(): React.JSX.Element {
   }
   const [browserUrlDraft, setBrowserUrlDraft] = useState('')
   const [curtain, setCurtain] = useState<LivePrivacyCurtainState>(() => idlePrivacyCurtain())
+  const [curtainNote, setCurtainNote] = useState<string | null>(null)
   const [notifyWarn, setNotifyWarn] = useState<string | null>(null)
+  /** Live program record (CaptureController via live IPC). Kept local so Stop stays one-click even if the screen-capture UI session lags. */
+  const [programRecording, setProgramRecording] = useState(false)
   const [, setTick] = useState(0)
   const [frames, setFrames] = useState<LivePictureFrame[]>([])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -265,8 +274,19 @@ export function LiveWorkspace(): React.JSX.Element {
         reason
       })) as { privacy: LivePrivacyCurtainState }
       setCurtain(r.privacy)
-      if (r.privacy.active && r.privacy.safeSceneId) setSceneId(r.privacy.safeSceneId)
-      else if (!r.privacy.active && r.privacy.previousSceneId) setSceneId(r.privacy.previousSceneId)
+      if (r.privacy.active && r.privacy.safeSceneId) {
+        setSceneId(r.privacy.safeSceneId)
+        const safeName = working.scenes.find((s) => s.id === r.privacy.safeSceneId)?.name ?? LIVE_PRIVACY_SLATE_TITLE
+        const restoreName = r.privacy.previousSceneId
+          ? (working.scenes.find((s) => s.id === r.privacy.previousSceneId)?.name ?? null)
+          : null
+        setCurtainNote(privacyCurtainActivationMessage(safeName, restoreName))
+      } else if (!r.privacy.active && r.privacy.previousSceneId) {
+        setSceneId(r.privacy.previousSceneId)
+        setCurtainNote(null)
+      } else {
+        setCurtainNote(null)
+      }
       return r.privacy.active
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Privacy curtain is not available.')
@@ -327,21 +347,27 @@ export function LiveWorkspace(): React.JSX.Element {
   const start = async (): Promise<void> => {
     if (!set) return
     const r = (await api().programStart(set, sceneId ?? undefined, true)) as {
-      error?: string
+      error?: string | null
       notificationWarning?: string
       privacy?: LivePrivacyCurtainState
+      session?: { state?: string }
     }
     setError(r.error ?? null)
     setNotifyWarn(r.notificationWarning ?? null)
     if (r.privacy) setCurtain(r.privacy)
+    // liveRecord returns error null only when CaptureController is recording; keep Stop visible from that truth.
+    setProgramRecording(r.error == null)
     await refreshCaptureUiSession()
   }
   const stop = async (): Promise<void> => {
     const r = (await api().programStop()) as { privacy?: LivePrivacyCurtainState }
     if (r.privacy) setCurtain(r.privacy)
     setNotifyWarn(null)
+    setProgramRecording(false)
     await refreshCaptureUiSession()
   }
+
+  const recording = rec.recording || programRecording
 
   if (!set) return <div className="ui-hint" role="status">{error ?? 'Loading Live…'}</div>
 
@@ -350,16 +376,26 @@ export function LiveWorkspace(): React.JSX.Element {
       <Section title="Scenes" actions={<Button data-testid="live-add-scene" onClick={() => { const r = addScene(set, ''); apply(r); if (!r.error) setSceneId(r.set.scenes[r.set.scenes.length - 1]!.id) }}>Add scene</Button>}>
         <div role="list" aria-label="Scenes">
           {set.scenes.length === 0 ? <div className="ui-hint">No scenes yet. Add one to start.</div> : null}
-          {set.scenes.map((s) => (
-            <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => setSceneId(s.id)}>
-              {s.name}
-            </ListRow>
-          ))}
+          {set.scenes.map((s) => {
+            const system = isPrivacySystemScene(s, curtain.safeSceneId)
+            return (
+              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => setSceneId(s.id)}>
+                {s.name}
+                {system ? <Badge tone="neutral">System</Badge> : null}
+              </ListRow>
+            )
+          })}
         </div>
         {scene ? (
           <>
-            <TextField label="Scene name" value={scene.name} onChange={(v) => edit(renameScene(set, scene.id, v))} />
-            <Button kind="danger" onClick={() => { edit(removeScene(set, scene.id)); setSceneId(set.scenes.find((s) => s.id !== scene.id)?.id ?? null) }}>Delete scene</Button>
+            <TextField label="Scene name" value={scene.name} onChange={(v) => edit(renameScene(set, scene.id, v))} disabled={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId)} />
+            <Button
+              kind="danger"
+              data-testid="live-delete-scene"
+              disabled={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId)}
+              title={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId) ? 'System privacy scene cannot be deleted while the curtain is on' : undefined}
+              onClick={() => { edit(removeScene(set, scene.id)); setSceneId(set.scenes.find((s) => s.id !== scene.id)?.id ?? null) }}
+            >Delete scene</Button>
           </>
         ) : null}
         <div data-testid="live-templates" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -388,9 +424,9 @@ export function LiveWorkspace(): React.JSX.Element {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3, 12px)' }}>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Badge tone={rec.recording ? 'error' : 'neutral'}>{rec.recording ? '● Recording program' : 'Not recording'}</Badge>
+          <Badge tone={recording ? 'error' : 'neutral'}>{recording ? '● Recording program' : 'Not recording'}</Badge>
           <CaptureRecordIndicator />
-          {rec.recording ? (
+          {recording ? (
             <Button kind="primary" data-testid="live-stop" onClick={() => void stop()}>Stop</Button>
           ) : (
             <Button kind="primary" data-testid="live-record" disabled={!scene} onClick={() => void start()}>Record program</Button>
@@ -398,7 +434,8 @@ export function LiveWorkspace(): React.JSX.Element {
           <Button
             data-testid="live-privacy-curtain"
             selected={curtain.active}
-            tone={curtain.active ? 'danger' : undefined}
+            tone={curtain.active ? 'warn' : undefined}
+            title={curtain.active ? 'Lift curtain' : 'Privacy curtain'}
             shortcut="Mod+Shift+H"
             onClick={() => void togglePrivacyCurtain('command')}
           >{curtain.active ? 'Lift curtain' : 'Privacy curtain'}</Button>
@@ -407,14 +444,19 @@ export function LiveWorkspace(): React.JSX.Element {
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
         {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+        {curtainNote ? (
+          <Notice tone="neutral" testId="live-privacy-note" onDismiss={() => setCurtainNote(null)}>
+            {curtainNote}
+          </Notice>
+        ) : null}
         {notifyWarn ? <div data-testid="live-notify-warn"><ErrorNotice>{notifyWarn}</ErrorNotice></div> : null}
         <div
           data-testid="live-preview"
           role="img"
-          aria-label={scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
-          style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }}
+          aria-label={curtain.active ? `${LIVE_PRIVACY_SLATE_TITLE}. ${LIVE_PRIVACY_SLATE_SUBTITLE}` : scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
+          style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: curtain.active ? `rgb(${LIVE_PRIVACY_SAFE_SLATE_RGB.join(',')})` : 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }}
         >
-          {frames.length > 0 ? (
+          {frames.length > 0 || curtain.active ? (
             <canvas
               ref={canvasRef}
               data-testid="live-preview-canvas"
@@ -423,27 +465,49 @@ export function LiveWorkspace(): React.JSX.Element {
               style={{ position: 'absolute', inset: 0, width: PREVIEW_W, height: PREVIEW_H }}
             />
           ) : null}
-          {rects.map((r, i) => (
+          {curtain.active ? (
             <div
-              key={i}
+              data-testid="live-privacy-slate-label"
               style={{
                 position: 'absolute',
-                left: r.x,
-                top: r.y,
-                width: r.w,
-                height: r.h,
-                boxSizing: 'border-box',
-                border: 'var(--border-thin) solid var(--accent)',
-                background: frames.length > 0 ? 'transparent' : 'var(--surface-raised)',
-                color: 'var(--text)',
-                fontSize: 'var(--font-xs)',
-                overflow: 'hidden',
-                pointerEvents: 'none'
+                inset: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                color: LIVE_PRIVACY_SLATE_FG,
+                textAlign: 'center',
+                pointerEvents: 'none',
+                zIndex: 1
               }}
             >
-              {set.sources.find((s) => s.id === scene?.sources[i])?.label}
+              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{LIVE_PRIVACY_SLATE_TITLE}</div>
+              <div style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.2, opacity: 0.92 }}>{LIVE_PRIVACY_SLATE_SUBTITLE}</div>
             </div>
-          ))}
+          ) : (
+            rects.map((r, i) => (
+              <div
+                key={i}
+                style={{
+                  position: 'absolute',
+                  left: r.x,
+                  top: r.y,
+                  width: r.w,
+                  height: r.h,
+                  boxSizing: 'border-box',
+                  border: 'var(--border-thin) solid var(--accent)',
+                  background: frames.length > 0 ? 'transparent' : 'var(--surface-raised)',
+                  color: 'var(--text)',
+                  fontSize: 'var(--font-xs)',
+                  overflow: 'hidden',
+                  pointerEvents: 'none'
+                }}
+              >
+                {set.sources.find((s) => s.id === scene?.sources[i])?.label}
+              </div>
+            ))
+          )}
         </div>
         {scene ? (
           <SegmentedControl

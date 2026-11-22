@@ -13,6 +13,14 @@ export const LIVE_PRIVACY_CURTAIN_LATENCY_BUDGET_MS = 50
 /** Marker so leak tests can prove sensitive pixels never leave the gate. */
 export const LIVE_PRIVACY_SAFE_SLATE_RGB = [18, 22, 28] as const
 
+/** Built-in safe scene id created by ensurePrivacySafeScene. */
+export const LIVE_PRIVACY_SAFE_SCENE_ID = 'live-privacy-safe'
+
+/** Slate copy: fixed light ink on the dark program slate (theme-independent contrast). */
+export const LIVE_PRIVACY_SLATE_TITLE = 'Privacy'
+export const LIVE_PRIVACY_SLATE_SUBTITLE = 'Be right back'
+export const LIVE_PRIVACY_SLATE_FG = '#f2f4f8'
+
 export type LivePrivacyCurtainReason = 'hotkey' | 'command' | 'lock' | 'fail-closed' | 'stop'
 
 export interface LivePrivacyCurtainState {
@@ -68,7 +76,7 @@ export function ensurePrivacySafeScene(
   set: LiveSceneSet,
   opts?: { id?: string; name?: string }
 ): { set: LiveSceneSet; safeSceneId: string; created: boolean } {
-  const safeId = opts?.id ?? 'live-privacy-safe'
+  const safeId = opts?.id ?? LIVE_PRIVACY_SAFE_SCENE_ID
   const existing = set.scenes.find((s) => s.id === safeId || s.templateId === 'be-right-back')
   if (existing) return { set, safeSceneId: existing.id, created: false }
 
@@ -76,13 +84,13 @@ export function ensurePrivacySafeScene(
   const source: LiveSource = {
     id: textId,
     kind: 'text',
-    label: 'Privacy',
-    text: 'Privacy curtain',
+    label: LIVE_PRIVACY_SLATE_TITLE,
+    text: LIVE_PRIVACY_SLATE_SUBTITLE,
     style: { role: 'headline', templateId: 'privacy-curtain' }
   }
   const scene: LiveScene = {
     id: safeId,
-    name: opts?.name ?? 'Privacy',
+    name: opts?.name ?? LIVE_PRIVACY_SLATE_TITLE,
     layout: { id: 'single' },
     sources: [textId],
     templateId: 'be-right-back'
@@ -92,6 +100,23 @@ export function ensurePrivacySafeScene(
     safeSceneId: safeId,
     created: true
   }
+}
+
+/** True for the built-in privacy / BRB safe scene (system-owned while the curtain is up). */
+export function isPrivacySystemScene(
+  scene: Pick<LiveScene, 'id' | 'templateId'> | null | undefined,
+  safeSceneId?: string | null
+): boolean {
+  if (!scene) return false
+  if (safeSceneId && scene.id === safeSceneId) return true
+  return scene.id === LIVE_PRIVACY_SAFE_SCENE_ID || scene.templateId === 'be-right-back'
+}
+
+/** Short non-blocking activation copy: names the safe scene and what lift restores. */
+export function privacyCurtainActivationMessage(safeName: string, restoreName: string | null): string {
+  const safe = safeName.trim() || LIVE_PRIVACY_SLATE_TITLE
+  const restore = (restoreName ?? '').trim() || 'your previous scene'
+  return `Showing “${safe}”. Lift restores “${restore}”.`
 }
 
 export function activatePrivacyCurtain(
