@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (REVIEW-1.7.0 report)
-Done: REVIEW-1.7.0 (PASS, 0 critical/high)
-Next action: none; task closed.
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: (this commit) FIX-QA-1.7.0-health-map
+Done: cp1 refactor, cp2 MAP regen, cp3 commit
+Next action: none; QA-1.7.0b (1200z2) re-runs the gate.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,30 +9,32 @@ Files in progress (uncommitted): none
 
 Status: done
 Overlap-ok: yes
-Id: REVIEW-1.7.0
+Id: FIX-QA-1.7.0-health-map
 Release: 1.7.0
 Lane: A
 Model: sonnet
 Agents: claude
-Size: large
-Depends: LIVE-contract, LIVE-scenes-sources, LIVE-browser, LIVE-filters, LIVE-privacy, LIVE-templates, LIVE-blur-frame, LIVE-virtual-cam, UIREVIEW-LIVE-scenes-sources, UIREVIEW-LIVE-browser, UIREVIEW-LIVE-privacy, UIREVIEW-LIVE-templates, R-release-1.6.24, LIVE-blur-frame-model-pack-wiring, LIVE-blur-frame-model-pack-frame-path, FIX-INTEG-live-merge, FIX-LIVE-privacy-review, UIREVIEW-LIVE-privacy-2, LIVE-blur-frame-path-harness-shot, LIVE-tracker-track-reply-timeout, FIX-decoy-live-track, POLISH-LIVE-privacy-notify-warn
-Owns: planning/reports/REVIEW-1.7.0.md; FIX-REVIEW-1.7.0-ml follow-up file only if needed (manager places)
-Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/recording-safety gates; OBS/libobs introduction
-Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
-Patent: confirm Aâ€“E user-initiated only; no DRM/anti-cheat bypass; no network program send slipped in
+Size: small
+Depends: QA-1.7.0
+Owns: src/shared/live/obsImport.ts; test/*obsImport*.test.ts; docs/MAP.md; scripts/health baseline only if the owner-approved rule allows; planning/reports/FIX-QA-1.7.0-health-map.md
+Must-not-touch: stable checkout/data; publishing; weakening gates (do NOT run `health/check.mjs --update` to hide the regression); OBS/libobs
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test on the obsImport test file(s); npm run health:check; npm run docs:map; npm run docs:map:check
+Patent: none
 
 # Goal
-Independent review of Live Studio core first slice: privacy (explicit start, indicator+Stop, curtain really hides, no protected leakage), Capture extension not fork, no libobs/GPL, browser sandbox, filters live-safe only, virtual-cam user-mode only (no signed-driver purchase), no RTMP/broadcasting.
+Fix the two QA-1.7.0 gate failures found on 2026-11-21:
+1. `npm run health:check` FAILED: NEW high-complexity function `src/shared/live/obsImport.ts::parseObsSceneCollectionJson#1` = 72 (threshold 40). Introduced by lane-b commit 333940143 (BC-obs-import).
+2. `npm run docs:map:check`: docs/MAP.md is stale.
 
 # Acceptance
-- Critical/high findings fixed or FIX tasks filed before QA; medium capped per review-loop rule.
-- Confirm null-device CI paths exist; Owner-present real-device not faked.
-- Confirm no RTMP/RTMPS/network program send in shipped code paths for this cut.
-- Report lists deferred items still dark (90-DEFERRED) including signed vcam drivers.
+- parseObsSceneCollectionJson split into small helpers (behaviour identical, existing obsImport tests still pass, no new behaviour); health:check passes with the baseline unchanged.
+- `npm run docs:map` run and committed; `npm run docs:map:check` passes.
+- Report quotes real output.
 
-# Manager decisions (2026-11-21 20:05 UTC)
-- Agents must NEVER create planning/OWNER-PRESENT or planning/QUIET. Real-device steps only if planning/OWNER-PRESENT already exists and is dated today; otherwise null-device path only and report real-device evidence as not done.
-- Never change hardware/driver settings, gain, INST, Focusrite Control. Test windows on desktops 2/3/4; never close the owner's apps.
-- No network sending, no RTMP/RTMPS, no OBS/libobs, no kernel driver, no AWS/hosting, no purchases, no GPL/AGPL (LGPL only dynamically linked). Browser sources load only URLs the user explicitly adds (no default remote URLs). Local AI models: no download or network call without explicit user opt-in.
-- Capture/Live: explicit user start, always-visible indicator + one-click Stop; dark behind dev flag; nothing added to docs/automation/exposed-commands.json.
-- No install/uninstall of any Montage Maker installer (installer HOLD).
+# Checkpoints
+1. Refactor parseObsSceneCollectionJson; done when obsImport tests + typecheck + health:check pass.
+2. Regenerate MAP; done when docs:map:check passes.
+3. Commit; then QA-1.7.0b (1200z2) re-runs the gate.
+
+# Manager decisions
+- Refactor, never raise the health baseline.

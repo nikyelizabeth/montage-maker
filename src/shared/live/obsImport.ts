@@ -130,7 +130,7 @@ function fail(code: string, message: string, extra?: ObsImportIssue[]): ObsImpor
 /** Strip BOM and refuse non-string / empty / oversize before JSON.parse. */
 export function parseObsSceneCollectionText(text: string): ObsImportReport {
   if (typeof text !== 'string') return fail('not-text', 'The import needs a text file.')
-  const raw = text.replace(/^\uFEFF/, '')
+  const raw = text.replace(/^﻿/, '')
   if (!raw.length) return fail('empty', 'The file is empty.')
   if (raw.length > OBS_IMPORT_MAX_CHARS) {
     return fail('oversize', `The file is too large (limit ${OBS_IMPORT_MAX_CHARS} characters).`)
@@ -144,54 +144,58 @@ export function parseObsSceneCollectionText(text: string): ObsImportReport {
   return parseObsSceneCollectionJson(parsed)
 }
 
-/** Structural + adversarial checks, then map supported sources/scenes onto Live. */
-export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
+type ObsEntry = {
+  name: string
+  uuid: string
+  obsId: string
+  settings: Record<string, unknown>
+  raw: Record<string, unknown>
+}
+
+type ImportCtx = {
+  issues: ObsImportIssue[]
+  stats: ObsImportStats
+  push: (issue: ObsImportIssue) => void
+}
+
+type SourceMap = {
+  liveSources: LiveSource[]
+  nameToLiveId: Map<string, string>
+  uuidToLiveId: Map<string, string>
+}
+
+const isScene = (e: ObsEntry): boolean => e.obsId === 'scene' || KIND_MAP[e.obsId] === 'scene'
+
+/** Structural + adversarial checks; returns a refusal or the validated sources array. */
+function checkStructure(raw: unknown): { fail: ObsImportReport } | { sourcesIn: unknown[] } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return fail('not-object', 'An OBS scene collection must be a JSON object.')
+    return { fail: fail('not-object', 'An OBS scene collection must be a JSON object.') }
   }
-  const depth = maxDepth(raw, 0)
-  if (depth > OBS_IMPORT_MAX_DEPTH) {
-    return fail('too-deep', `The file nests too deeply (limit ${OBS_IMPORT_MAX_DEPTH}).`)
+  if (maxDepth(raw, 0) > OBS_IMPORT_MAX_DEPTH) {
+    return { fail: fail('too-deep', `The file nests too deeply (limit ${OBS_IMPORT_MAX_DEPTH}).`) }
   }
   if (findReserved(raw, 0)) {
-    return fail('reserved-key', 'The file contains a reserved object key and was refused.')
+    return { fail: fail('reserved-key', 'The file contains a reserved object key and was refused.') }
   }
-
-  const root = raw as Record<string, unknown>
-  const sourcesIn = root['sources']
+  const sourcesIn = (raw as Record<string, unknown>)['sources']
   if (!Array.isArray(sourcesIn)) {
-    return fail('no-sources', 'The file has no sources list (not an OBS scene collection).')
+    return { fail: fail('no-sources', 'The file has no sources list (not an OBS scene collection).') }
   }
   if (sourcesIn.length > OBS_IMPORT_MAX_OBS_SOURCES) {
-    return fail(
-      'too-many-sources',
-      `Too many OBS sources (limit ${OBS_IMPORT_MAX_OBS_SOURCES}).`
-    )
+    return {
+      fail: fail('too-many-sources', `Too many OBS sources (limit ${OBS_IMPORT_MAX_OBS_SOURCES}).`)
+    }
   }
+  return { sourcesIn }
+}
 
-  const issues: ObsImportIssue[] = []
-  const stats = emptyStats()
-  stats.obsSources = sourcesIn.length
-  const push = (issue: ObsImportIssue): void => {
-    if (issues.length < OBS_IMPORT_MAX_ISSUES) issues.push(issue)
-    else stats.truncatedIssues += 1
-  }
-
-  const collectionName = cleanLabel(root['name']) || undefined
-
-  type ObsEntry = {
-    name: string
-    uuid: string
-    obsId: string
-    settings: Record<string, unknown>
-    raw: Record<string, unknown>
-  }
-
+/** Normalise raw OBS source objects; plugin-bearing / malformed ones are skipped with an issue. */
+function collectEntries(sourcesIn: unknown[], ctx: ImportCtx): ObsEntry[] {
   const entries: ObsEntry[] = []
   for (let i = 0; i < sourcesIn.length; i++) {
     const s = sourcesIn[i]
     if (!s || typeof s !== 'object' || Array.isArray(s)) {
-      push({ severity: 'warn', code: 'source-malformed', message: 'A source entry was skipped (not an object).' })
+      ctx.push({ severity: 'warn', code: 'source-malformed', message: 'A source entry was skipped (not an object).' })
       continue
     }
     const o = s as Record<string, unknown>
@@ -203,8 +207,8 @@ export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
         ? (o['settings'] as Record<string, unknown>)
         : {}
     if (looksPluginBearing(o, settings)) {
-      stats.unsupported += 1
-      push({
+      ctx.stats.unsupported += 1
+      ctx.push({
         severity: 'warn',
         code: 'plugin-bearing',
         message: 'OBS plugins and scripts are never loaded. This source was skipped.',
@@ -214,18 +218,78 @@ export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
     }
     entries.push({ name, uuid, obsId, settings, raw: o })
   }
+  return entries
+}
 
-  const sceneEntries = entries.filter((e) => e.obsId === 'scene' || KIND_MAP[e.obsId] === 'scene')
-  stats.obsScenes = sceneEntries.length
-  if (sceneEntries.length > OBS_IMPORT_MAX_OBS_SCENES) {
-    return fail(
-      'too-many-scenes',
-      `Too many OBS scenes (limit ${OBS_IMPORT_MAX_OBS_SCENES}).`,
-      issues
-    )
+/** Cap checks for one mappable source; returns true when it was skipped (issue pushed). */
+function skipUnmappable(e: ObsEntry, kind: string | undefined, count: number, cameras: number, ctx: ImportCtx): boolean {
+  if (!kind || kind === 'scene') {
+    ctx.stats.unsupported += 1
+    const known = KNOWN_UNSUPPORTED.has(e.obsId)
+    ctx.push({
+      severity: 'warn',
+      code: known ? 'unsupported-source' : 'unknown-source',
+      message: known
+        ? `Source type “${safeType(e.obsId)}” is not mapped into Live.`
+        : `Unknown OBS source type “${safeType(e.obsId)}” was skipped (never executed).`,
+      obsName: e.name
+    })
+    return true
   }
+  if (count >= LIVE_MAX_SOURCES) {
+    ctx.push({
+      severity: 'warn',
+      code: 'live-source-cap',
+      message: `Live allows at most ${LIVE_MAX_SOURCES} sources; further sources were skipped.`,
+      obsName: e.name
+    })
+    return true
+  }
+  if (kind === 'camera' && cameras >= LIVE_MAX_CAMERAS) {
+    ctx.push({
+      severity: 'warn',
+      code: 'live-camera-cap',
+      message: `Live allows at most ${LIVE_MAX_CAMERAS} cameras; this camera was skipped.`,
+      obsName: e.name
+    })
+    return true
+  }
+  return false
+}
 
-  // Map non-scene sources first.
+/** Info issues for fields that never become Live refs (paths, URLs, text files). */
+function noteStrippedFields(e: ObsEntry, kind: string, ctx: ImportCtx): void {
+  // Path / URL / file fields never become Live refs (user re-links / authorizes in Live).
+  const pathHit = findPathLikeField(e.settings)
+  if (pathHit) {
+    ctx.push({
+      severity: 'info',
+      code: 'path-stripped',
+      message: `File path from OBS was not imported (${pathHit}); re-link the ${kind} in Live.`,
+      obsName: e.name
+    })
+  }
+  if (kind === 'browser' && typeof e.settings['url'] === 'string' && e.settings['url']) {
+    // Never copy remote URL into ref/browserUrl — Authorize is the only load path.
+    ctx.push({
+      severity: 'info',
+      code: 'browser-needs-authorize',
+      message: `Browser overlay “${e.name}” needs Authorize in Live (URL not loaded from the import).`,
+      obsName: e.name
+    })
+  }
+  if (kind === 'text' && e.settings['text_file']) {
+    ctx.push({
+      severity: 'info',
+      code: 'text-file-stripped',
+      message: 'Text-from-file was not imported; paste the text in Live if needed.',
+      obsName: e.name
+    })
+  }
+}
+
+/** Map non-scene OBS sources onto Live sources. */
+function mapSources(entries: ObsEntry[], ctx: ImportCtx): SourceMap {
   const liveSources: LiveSource[] = []
   const nameToLiveId = new Map<string, string>()
   const uuidToLiveId = new Map<string, string>()
@@ -233,132 +297,65 @@ export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
   let srcSeq = 0
 
   for (const e of entries) {
-    if (e.obsId === 'scene' || KIND_MAP[e.obsId] === 'scene') continue
+    if (isScene(e)) continue
     const kind = KIND_MAP[e.obsId]
-    if (!kind || kind === 'scene') {
-      stats.unsupported += 1
-      const known = KNOWN_UNSUPPORTED.has(e.obsId)
-      push({
-        severity: 'warn',
-        code: known ? 'unsupported-source' : 'unknown-source',
-        message: known
-          ? `Source type “${safeType(e.obsId)}” is not mapped into Live.`
-          : `Unknown OBS source type “${safeType(e.obsId)}” was skipped (never executed).`,
-        obsName: e.name
-      })
-      continue
-    }
-    if (liveSources.length >= LIVE_MAX_SOURCES) {
-      push({
-        severity: 'warn',
-        code: 'live-source-cap',
-        message: `Live allows at most ${LIVE_MAX_SOURCES} sources; further sources were skipped.`,
-        obsName: e.name
-      })
-      continue
-    }
-    if (kind === 'camera' && cameras >= LIVE_MAX_CAMERAS) {
-      push({
-        severity: 'warn',
-        code: 'live-camera-cap',
-        message: `Live allows at most ${LIVE_MAX_CAMERAS} cameras; this camera was skipped.`,
-        obsName: e.name
-      })
-      continue
-    }
-
-    // Path / URL / file fields never become Live refs (user re-links / authorizes in Live).
-    const pathHit = findPathLikeField(e.settings)
-    if (pathHit) {
-      push({
-        severity: 'info',
-        code: 'path-stripped',
-        message: `File path from OBS was not imported (${pathHit}); re-link the ${kind} in Live.`,
-        obsName: e.name
-      })
-    }
-    if (kind === 'browser') {
-      const url = typeof e.settings['url'] === 'string' ? e.settings['url'] : ''
-      if (url) {
-        push({
-          severity: 'info',
-          code: 'browser-needs-authorize',
-          message: `Browser overlay “${e.name}” needs Authorize in Live (URL not loaded from the import).`,
-          obsName: e.name
-        })
-      }
-      // Never copy remote URL into ref/browserUrl — Authorize is the only load path.
-    }
-    if (kind === 'text') {
-      const text = cleanText(
-        typeof e.settings['text'] === 'string'
-          ? e.settings['text']
-          : typeof e.settings['text_file'] === 'string'
-            ? ''
-            : ''
-      )
-      if (e.settings['text_file']) {
-        push({
-          severity: 'info',
-          code: 'text-file-stripped',
-          message: 'Text-from-file was not imported; paste the text in Live if needed.',
-          obsName: e.name
-        })
-      }
-      srcSeq += 1
-      const id = `obs-src-${srcSeq}`
-      const src: LiveSource = { id, kind, label: e.name, ...(text ? { text } : {}) }
-      liveSources.push(src)
-      nameToLiveId.set(e.name, id)
-      if (e.uuid) uuidToLiveId.set(e.uuid, id)
-      continue
-    }
-
+    if (skipUnmappable(e, kind, liveSources.length, cameras, ctx)) continue
+    const k = kind as LiveSource['kind']
+    noteStrippedFields(e, k, ctx)
+    const text = k === 'text' && typeof e.settings['text'] === 'string' ? cleanText(e.settings['text']) : ''
     srcSeq += 1
     const id = `obs-src-${srcSeq}`
-    const src: LiveSource = { id, kind, label: e.name }
-    liveSources.push(src)
-    if (kind === 'camera') cameras += 1
+    liveSources.push({ id, kind: k, label: e.name, ...(text ? { text } : {}) })
+    if (k === 'camera') cameras += 1
     nameToLiveId.set(e.name, id)
     if (e.uuid) uuidToLiveId.set(e.uuid, id)
   }
+  return { liveSources, nameToLiveId, uuidToLiveId }
+}
 
-  // Map scenes + items → Live layouts (heuristic; free-form OBS canvas ≠ Live layout engine).
+/** Resolve one scene's items to mapped Live source ids. */
+function resolveSceneItems(e: ObsEntry, slice: unknown[], map: SourceMap, ctx: ImportCtx): string[] {
+  const sourceIds: string[] = []
+  for (const it of slice) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) continue
+    const item = it as Record<string, unknown>
+    const refName = typeof item['name'] === 'string' ? cleanLabel(item['name']) : ''
+    const refUuid = typeof item['source_uuid'] === 'string' ? item['source_uuid'].slice(0, 80) : ''
+    const liveId =
+      (refUuid && map.uuidToLiveId.get(refUuid)) || (refName && map.nameToLiveId.get(refName)) || null
+    if (!liveId) {
+      if (refName) {
+        ctx.push({
+          severity: 'info',
+          code: 'scene-item-unmapped',
+          message: `Scene item “${refName}” has no mapped Live source.`,
+          obsName: e.name
+        })
+      }
+      continue
+    }
+    if (!sourceIds.includes(liveId) && sourceIds.length < LIVE_MAX_SOURCES) sourceIds.push(liveId)
+  }
+  return sourceIds
+}
+
+/** Map scenes + items → Live layouts (heuristic; free-form OBS canvas ≠ Live layout engine). */
+function mapScenes(sceneEntries: ObsEntry[], map: SourceMap, ctx: ImportCtx): LiveScene[] {
   const liveScenes: LiveScene[] = []
   let sceneSeq = 0
   for (const e of sceneEntries) {
     const itemsRaw = e.settings['items']
     const items = Array.isArray(itemsRaw) ? itemsRaw : []
     if (items.length > OBS_IMPORT_MAX_ITEMS_PER_SCENE) {
-      push({
+      ctx.push({
         severity: 'warn',
         code: 'too-many-items',
         message: `Scene has more than ${OBS_IMPORT_MAX_ITEMS_PER_SCENE} items; extras were ignored.`,
         obsName: e.name
       })
     }
-    const sourceIds: string[] = []
     const slice = items.slice(0, OBS_IMPORT_MAX_ITEMS_PER_SCENE)
-    for (const it of slice) {
-      if (!it || typeof it !== 'object' || Array.isArray(it)) continue
-      const item = it as Record<string, unknown>
-      const refName = typeof item['name'] === 'string' ? cleanLabel(item['name']) : ''
-      const refUuid = typeof item['source_uuid'] === 'string' ? item['source_uuid'].slice(0, 80) : ''
-      const liveId =
-        (refUuid && uuidToLiveId.get(refUuid)) || (refName && nameToLiveId.get(refName)) || null
-      if (!liveId) {
-        if (refName) {
-          push({
-            severity: 'info',
-            code: 'scene-item-unmapped',
-            message: `Scene item “${refName}” has no mapped Live source.`,
-            obsName: e.name
-          })
-        }
-        continue
-      }
-      if (!sourceIds.includes(liveId) && sourceIds.length < LIVE_MAX_SOURCES) sourceIds.push(liveId)
-    }
+    const sourceIds = resolveSceneItems(e, slice, map, ctx)
     sceneSeq += 1
     const layout = guessLayout(sourceIds.length, slice)
     liveScenes.push({
@@ -368,9 +365,19 @@ export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
       sources: sourceIds.slice(0, layoutCap(layout.id))
     })
   }
+  return liveScenes
+}
 
-  if (liveScenes.length === 0 && liveSources.length === 0 && stats.unsupported === 0 && entries.length > 0) {
-    push({
+/** Nothing-mapped warning, or one synthetic scene when sources exist without scenes. */
+function addFallbackScene(
+  liveSources: LiveSource[],
+  liveScenes: LiveScene[],
+  entryCount: number,
+  collectionName: string | undefined,
+  ctx: ImportCtx
+): void {
+  if (liveScenes.length === 0 && liveSources.length === 0 && ctx.stats.unsupported === 0 && entryCount > 0) {
+    ctx.push({
       severity: 'warn',
       code: 'nothing-mapped',
       message: 'No supported sources or scenes could be mapped.'
@@ -383,38 +390,69 @@ export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
       layout: guessLayout(Math.min(liveSources.length, LIVE_MAX_SOURCES), []),
       sources: liveSources.slice(0, LIVE_MAX_SOURCES).map((s) => s.id)
     })
-    push({
+    ctx.push({
       severity: 'info',
       code: 'synthetic-scene',
       message: 'No OBS scene mapped; sources were placed on one Imported scene.'
     })
   }
+}
 
-  const mapped: LiveSceneSet = { sources: liveSources, scenes: liveScenes }
-  // Truncate scene source lists to layout rules, then validate.
+/** Truncate to layout rules, validate, soft-repair; returns false when the map is unusable. */
+function validateAndRepair(mapped: LiveSceneSet, ctx: ImportCtx): boolean {
   for (const sc of mapped.scenes) {
     sc.sources = sc.sources.slice(0, layoutCap(sc.layout.id))
   }
-  const bad = validateLiveSceneSet(mapped)
-  if (bad) {
-    // Soft-repair: drop dangling / excess rather than refuse a partial map.
-    const ids = new Set(mapped.sources.map((s) => s.id))
-    mapped.scenes = mapped.scenes.map((sc) => ({
-      ...sc,
-      sources: sc.sources.filter((id) => ids.has(id)).slice(0, layoutCap(sc.layout.id))
-    }))
-    const bad2 = validateLiveSceneSet(mapped)
-    if (bad2) {
-      push({ severity: 'error', code: 'map-invalid', message: bad2 })
-      stats.mappedSources = mapped.sources.length
-      stats.mappedScenes = mapped.scenes.length
-      return { ok: false, collectionName, mapped: emptyMapped(), issues, stats }
-    }
-    push({ severity: 'warn', code: 'map-repaired', message: 'Import was repaired to fit Live scene rules.' })
+  if (!validateLiveSceneSet(mapped)) return true
+  // Soft-repair: drop dangling / excess rather than refuse a partial map.
+  const ids = new Set(mapped.sources.map((s) => s.id))
+  mapped.scenes = mapped.scenes.map((sc) => ({
+    ...sc,
+    sources: sc.sources.filter((id) => ids.has(id)).slice(0, layoutCap(sc.layout.id))
+  }))
+  const bad2 = validateLiveSceneSet(mapped)
+  if (bad2) {
+    ctx.push({ severity: 'error', code: 'map-invalid', message: bad2 })
+    return false
+  }
+  ctx.push({ severity: 'warn', code: 'map-repaired', message: 'Import was repaired to fit Live scene rules.' })
+  return true
+}
+
+/** Structural + adversarial checks, then map supported sources/scenes onto Live. */
+export function parseObsSceneCollectionJson(raw: unknown): ObsImportReport {
+  const checked = checkStructure(raw)
+  if ('fail' in checked) return checked.fail
+  const { sourcesIn } = checked
+
+  const issues: ObsImportIssue[] = []
+  const stats = emptyStats()
+  stats.obsSources = sourcesIn.length
+  const push = (issue: ObsImportIssue): void => {
+    if (issues.length < OBS_IMPORT_MAX_ISSUES) issues.push(issue)
+    else stats.truncatedIssues += 1
+  }
+  const ctx: ImportCtx = { issues, stats, push }
+
+  const collectionName = cleanLabel((raw as Record<string, unknown>)['name']) || undefined
+  const entries = collectEntries(sourcesIn, ctx)
+
+  const sceneEntries = entries.filter(isScene)
+  stats.obsScenes = sceneEntries.length
+  if (sceneEntries.length > OBS_IMPORT_MAX_OBS_SCENES) {
+    return fail('too-many-scenes', `Too many OBS scenes (limit ${OBS_IMPORT_MAX_OBS_SCENES}).`, issues)
   }
 
+  const map = mapSources(entries, ctx)
+  const liveScenes = mapScenes(sceneEntries, map, ctx)
+  addFallbackScene(map.liveSources, liveScenes, entries.length, collectionName, ctx)
+
+  const mapped: LiveSceneSet = { sources: map.liveSources, scenes: liveScenes }
+  const usable = validateAndRepair(mapped, ctx)
   stats.mappedSources = mapped.sources.length
   stats.mappedScenes = mapped.scenes.length
+  if (!usable) return { ok: false, collectionName, mapped: emptyMapped(), issues, stats }
+
   if (mapped.sources.length || mapped.scenes.length) {
     push({
       severity: 'info',
