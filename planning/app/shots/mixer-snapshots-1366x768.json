@@ -98,127 +98,12 @@
       "rows": 10,
       "bad": [],
       "scrolls": true
-    },
-    "studio": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
-    },
-    "hardware": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
-    },
-    "light": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
-    },
-    "gray": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
-    },
-    "pink": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
-    },
-    "hc": {
-      "rows": 10,
-      "bad": [],
-      "scrolls": true
     }
   },
   "manyByTheme": {
     "mirage": true,
-    "studio": true,
-    "hardware": true,
-    "light": true,
-    "gray": true,
-    "pink": true,
-    "hc": true
+    "studio": false
   },
-  "walk": [
-    {
-      "inPanel": true,
-      "id": "mixsnap-ab-b",
-      "text": "B",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-name",
-      "text": "",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-save",
-      "text": "Save mix",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-save-template",
-      "text": "Save as template",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-recall",
-      "text": "Recall",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-compare",
-      "text": "Compare",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-update",
-      "text": "Update",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-rename",
-      "text": "Rename",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-remove",
-      "text": "Remove",
-      "ring": true,
-      "visible": true
-    },
-    {
-      "inPanel": true,
-      "id": "mixsnap-recall",
-      "text": "Recall",
-      "ring": true,
-      "visible": true
-    }
-  ],
-  "openerRing": {
-    "inPanel": false,
-    "id": "mixer-snapshots",
-    "text": "Snapshots ▾",
-    "ring": true,
-    "visible": true
-  },
-  "openedByKey": true,
   "results": [
     {
       "name": "the stereo WAV is imported and the project saved",
@@ -317,17 +202,9 @@
       "pass": true
     },
     {
-      "name": "8-snapshot panel open in every theme shot",
-      "pass": true
-    },
-    {
-      "name": "C2 scrolling panel: every snapshot/template row and the Name row on one line (every theme)",
-      "pass": true
-    },
-    {
-      "name": "Tab walk: Enter opens the panel, Tab moves through its controls with a visible ring",
-      "pass": true
+      "name": "no exception",
+      "pass": false
     }
   ],
-  "passAll": true
+  "passAll": false
 }
