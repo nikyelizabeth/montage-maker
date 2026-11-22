@@ -1139,6 +1139,58 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     }
   }
 
+  function libraryBar(): React.JSX.Element {
+    return (
+      <div className="library-bar">
+        {(picker || selection.count === 0) && (
+          <>
+            <span className="muted small">
+              {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
+            </span>
+            {selectLinks}
+          </>
+        )}
+        <div className="topbar-spacer" />
+        {!picker && missing.length > 0 && (
+          <button
+            className="danger-btn"
+            title="Look for moved files in a folder (same name and size first)"
+            onClick={async () => {
+              const r = await window.api.library.relink(missing.map((a) => a.id))
+              if (r) onNotice(`Found ${r.found.toLocaleString()} of ${r.total.toLocaleString()} missing files.`)
+            }}
+          >
+            Relink {missing.length.toLocaleString()} missing…
+          </button>
+        )}
+        {picker ? (
+          <>
+            <button onClick={picker.onCancel}>Cancel</button>
+            <button
+              className="primary"
+              disabled={!pickable().length || (!picker.multiple && pickable().length !== 1)}
+              title={
+                !pickable().length
+                  ? 'Select an item that can be used here first (dimmed items can’t)'
+                  : !picker.multiple && pickable().length !== 1
+                    ? 'Select just one item'
+                    : `Use the selected item${pickable().length === 1 ? '' : 's'}`
+              }
+              onClick={() => picker.onPick(pickable())}
+            >
+              {picker.title}
+              {picker.multiple && pickable().length ? ` (${pickable().length.toLocaleString()})` : ''}
+            </button>
+          </>
+        ) : (
+          <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
+            Find duplicates…
+          </button>
+        )}
+      </div>
+    )
+  }
+
   function browserShellMain(): React.JSX.Element {
     return (
         <section className="lib-main" aria-label="Library items" tabIndex={-1} onKeyDown={onCullKey} data-testid="lib-main">
@@ -1209,53 +1261,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               honesty
             }}
           />
-          <div className="library-bar">
-            {(picker || selection.count === 0) && (
-              <>
-                <span className="muted small">
-                  {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
-                </span>
-                {selectLinks}
-              </>
-            )}
-            <div className="topbar-spacer" />
-            {!picker && missing.length > 0 && (
-              <button
-                className="danger-btn"
-                title="Look for moved files in a folder (same name and size first)"
-                onClick={async () => {
-                  const r = await window.api.library.relink(missing.map((a) => a.id))
-                  if (r) onNotice(`Found ${r.found.toLocaleString()} of ${r.total.toLocaleString()} missing files.`)
-                }}
-              >
-                Relink {missing.length.toLocaleString()} missing…
-              </button>
-            )}
-            {picker ? (
-              <>
-                <button onClick={picker.onCancel}>Cancel</button>
-                <button
-                  className="primary"
-                  disabled={!pickable().length || (!picker.multiple && pickable().length !== 1)}
-                  title={
-                    !pickable().length
-                      ? 'Select an item that can be used here first (dimmed items can’t)'
-                      : !picker.multiple && pickable().length !== 1
-                        ? 'Select just one item'
-                        : `Use the selected item${pickable().length === 1 ? '' : 's'}`
-                  }
-                  onClick={() => picker.onPick(pickable())}
-                >
-                  {picker.title}
-                  {picker.multiple && pickable().length ? ` (${pickable().length.toLocaleString()})` : ''}
-                </button>
-              </>
-            ) : (
-              <button title="Find files whose content is exactly the same (across the Library, a folder, or the open project)" onClick={() => setDupOpen({ type: 'all' })}>
-                Find duplicates…
-              </button>
-            )}
-          </div>
+          {libraryBar()}
           {!picker && selection.count > 0 && (
             <div className="lib-actionbar row" role="toolbar" aria-label={`Actions for ${selection.count.toLocaleString()} selected`} data-testid="lib-actionbar">
               <strong className="small">{selection.count.toLocaleString()} selected</strong>

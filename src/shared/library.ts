@@ -783,6 +783,44 @@ export function contentDomain(folderId: string | null, indexes: DomainIndex[], r
 
 const CROSS_DOMAIN = 'That folder is protected differently. Moving there changes how the files are stored, which is a separate step (Move to… with a protection change).'
 
+function removeAssets(indexes: DomainIndex[], ids: string[], changed: Set<string | null>, removed: Asset[]): void {
+  const want = new Set(ids)
+  for (const ix of indexes) {
+    const keep = ix.assets.filter((a) => !want.has(a.id))
+    if (keep.length !== ix.assets.length) {
+      removed.push(...ix.assets.filter((a) => want.has(a.id)))
+      ix.assets = keep
+      changed.add(ix.domain)
+    }
+  }
+  const gone = new Set(removed.map((a) => a.id))
+  for (const ix of indexes) {
+    let touched = false
+    for (const c of ix.collections) {
+      const next = c.assetIds.filter((id) => !gone.has(id))
+      if (next.length !== c.assetIds.length) {
+        c.assetIds = next
+        touched = true
+      }
+    }
+    const recent = ix.recent.filter((r) => !gone.has(r.assetId))
+    if (recent.length !== ix.recent.length) {
+      ix.recent = recent
+      touched = true
+    }
+    if (touched) changed.add(ix.domain)
+  }
+}
+
+type CullFieldOp =Extract<LibraryOp, { op: 'setFavorite' | 'setRating' | 'setFlag' | 'setColorLabel' }>
+
+function applyCullField(a: Asset, op: CullFieldOp): void {
+  if (op.op === 'setFavorite') a.favorite = op.favorite
+  else if (op.op === 'setRating') a.rating = normalizeRating(op.rating)
+  else if (op.op === 'setFlag') a.flag = normalizeFlag(op.flag)
+  else a.colorLabel = normalizeColorLabel(op.colorLabel)
+}
+
 /**
  * `root` is the area holding what isn't in any folder: null, or the shared area of an encrypted
  * Library (mode C), where nothing is stored unencrypted.
@@ -875,26 +913,11 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       return res()
     }
     case 'setFavorite':
-      for (const { ix, a } of assetsById(op.ids)) {
-        a.favorite = op.favorite
-        changed.add(ix.domain)
-      }
-      return res()
     case 'setRating':
-      for (const { ix, a } of assetsById(op.ids)) {
-        a.rating = normalizeRating(op.rating)
-        changed.add(ix.domain)
-      }
-      return res()
     case 'setFlag':
-      for (const { ix, a } of assetsById(op.ids)) {
-        a.flag = normalizeFlag(op.flag)
-        changed.add(ix.domain)
-      }
-      return res()
     case 'setColorLabel':
       for (const { ix, a } of assetsById(op.ids)) {
-        a.colorLabel = normalizeColorLabel(op.colorLabel)
+        applyCullField(a, op)
         changed.add(ix.domain)
       }
       return res()
@@ -946,35 +969,9 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       }
       return changed.size ? res() : res({ error: 'That collection is locked or no longer exists.' })
     }
-    case 'remove': {
-      const want = new Set(op.ids)
-      for (const ix of indexes) {
-        const keep = ix.assets.filter((a) => !want.has(a.id))
-        if (keep.length !== ix.assets.length) {
-          removed.push(...ix.assets.filter((a) => want.has(a.id)))
-          ix.assets = keep
-          changed.add(ix.domain)
-        }
-      }
-      const gone = new Set(removed.map((a) => a.id))
-      for (const ix of indexes) {
-        let touched = false
-        for (const c of ix.collections) {
-          const next = c.assetIds.filter((id) => !gone.has(id))
-          if (next.length !== c.assetIds.length) {
-            c.assetIds = next
-            touched = true
-          }
-        }
-        const recent = ix.recent.filter((r) => !gone.has(r.assetId))
-        if (recent.length !== ix.recent.length) {
-          ix.recent = recent
-          touched = true
-        }
-        if (touched) changed.add(ix.domain)
-      }
+    case 'remove':
+      removeAssets(indexes, op.ids, changed, removed)
       return res()
-    }
     case 'touch':
       for (const { ix, a } of assetsById(op.ids)) {
         ix.recent = [{ assetId: a.id, at: now }, ...ix.recent.filter((r) => r.assetId !== a.id)].slice(0, MAX_RECENT)

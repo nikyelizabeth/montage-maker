@@ -65,6 +65,27 @@ function saveStack(path: string, s: QuickEditStack): void {
   } catch { /* storage unavailable: edits stay for this session only */ }
 }
 
+/** Crop for an aspect choice: a rect, `undefined` to clear the crop ("free"), or `null` to leave it alone. */
+function aspectCrop(a: Aspect, opened: Opened | null, turn: number): { x: number; y: number; w: number; h: number } | undefined | null {
+  const r = ASPECTS.find((x) => x.value === a)?.r
+  if (!r || !opened) return a === 'free' ? undefined : null
+  const sideways = turn === 90 || turn === 270
+  const W = sideways ? opened.height : opened.width, H = sideways ? opened.width : opened.height
+  const w = Math.min(1, (H * r) / W), h = Math.min(1, W / r / H)
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
+}
+
+function isPartialCrop(c: { x: number; y: number; w: number; h: number }): boolean {
+  return c.x > 0 || c.y > 0 || c.w < 1 || c.h < 1
+}
+
+function sizeCaption(opened: Opened, outSize: { width: number; height: number } | null, identity: boolean): string {
+  const tail = 'The original stays untouched; export makes a new file.'
+  if (outSize && (outSize.width !== opened.width || outSize.height !== opened.height || !identity))
+    return `Edited ${outSize.width} × ${outSize.height} px (source ${opened.width} × ${opened.height}). ${tail}`
+  return `${opened.width} × ${opened.height} px. ${tail}`
+}
+
 export function ImageWorkspace(): React.JSX.Element {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [edited, setEdited] = useState<string | null>(null)
@@ -189,12 +210,8 @@ export function ImageWorkspace(): React.JSX.Element {
   const setCrop = (c: Partial<typeof crop>): void => edit({ crop: { ...crop, ...c } })
   const applyAspect = (a: Aspect): void => {
     setAspect(a)
-    const r = ASPECTS.find((x) => x.value === a)?.r
-    if (!r || !opened) { if (a === 'free') edit({ crop: undefined }); return }
-    const sideways = stack.turn === 90 || stack.turn === 270
-    const W = sideways ? opened.height : opened.width, H = sideways ? opened.width : opened.height
-    const w = Math.min(1, (H * r) / W), h = Math.min(1, W / r / H)
-    edit({ crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h } })
+    const next = aspectCrop(a, opened, stack.turn)
+    if (next !== null) edit({ crop: next })
   }
   const identity = isIdentityQuickEdit(stack)
   const shown = opened ? (showBefore || !edited ? opened.preview : edited) : null
@@ -204,7 +221,7 @@ export function ImageWorkspace(): React.JSX.Element {
   const canSync = !busy && presentSyncGroups(syncSource).length > 0
   const outSize = opened ? editedOutputSize(opened, stack) : null
   const showingSource = Boolean(opened && (showBefore || !edited))
-  const cropGuide = panel === 'crop' && showingSource && (crop.x > 0 || crop.y > 0 || crop.w < 1 || crop.h < 1)
+  const cropGuide = panel === 'crop' && showingSource && isPartialCrop(crop)
 
   return (
     <section className="image-workspace" aria-label="Image" data-testid="image-workspace">
@@ -305,9 +322,7 @@ export function ImageWorkspace(): React.JSX.Element {
               ) : null}
             </div>
             <figcaption className="ui-hint" data-testid="image-size-caption" style={{ marginTop: 8, textAlign: 'center' }}>
-              {outSize && (outSize.width !== opened.width || outSize.height !== opened.height || !identity)
-                ? `Edited ${outSize.width} × ${outSize.height} px (source ${opened.width} × ${opened.height}). The original stays untouched; export makes a new file.`
-                : `${opened.width} × ${opened.height} px. The original stays untouched; export makes a new file.`}
+              {sizeCaption(opened, outSize, identity)}
             </figcaption>
           </figure>
           <div className="image-edit-panel" style={{ flex: '0 1 300px', display: 'flex', flexDirection: 'column', gap: 8 }}>
