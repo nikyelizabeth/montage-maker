@@ -3,6 +3,7 @@
 Image Studio is off unless it is enabled for this build. When it is on, an **Image** page appears in the page list on the left of the studio bar and in Ctrl K.
 
 ## What is built
+- **Edit in Image Studio** (right-click a picture in the Library) opens that picture here. The original file is not changed or linked.
 - **Open picture** opens a JPEG, PNG, WebP, BMP, TIFF, HEIC or AVIF picture. It uses the same picture reader as the Library, so what you see is what the Library shows.
 - **Export as new file** writes a PNG, JPEG or WebP to a name you choose. The original is never changed and is never overwritten. If the name already exists you are asked to pick another.
 - A picture kept in a protected area is not exported to a plain file here.

@@ -2474,6 +2474,7 @@ export default function App(): React.JSX.Element {
     'workspace.documents': { run: () => openPage('documents') },
     'workspace.live': { run: () => openPage('live') },
     'workspace.image': { run: () => openPage('image') },
+    'image.editIn': { run: () => openPage('image') },
     'documents.newTxt': {
       run: () => {
         openPage('documents')

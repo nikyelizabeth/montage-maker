@@ -6,7 +6,7 @@
  */
 import { access, rename, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { openImage } from './images'
+import type { Sharp } from 'sharp'
 import { isProtectedPath } from '../shared/library'
 import { checkImageExportTarget, cleanImageExportOptions, isImageStudioStill, type ImageExportOptions } from '../shared/imageStudio'
 
@@ -18,9 +18,13 @@ export const PREVIEW_MAX_SIDE = 1600
 export interface ImageStudioOpened { width: number; height: number; preview: string }
 export type ImageStudioResult<T> = ({ ok: true } & T) | { ok: false; reason: string }
 
+/** How a picture is opened. Default is the shared decoder in images.ts, loaded lazily (it needs the electron-vite worker import); tests inject sharp. */
+export type StillOpener = (file: string) => Promise<Sharp>
+const defaultOpener: StillOpener = async (file) => (await import('./images')).openImage(file)
+
 const exists = (p: string): Promise<boolean> => access(p).then(() => true, () => false)
 
-export async function openStill(file: unknown): Promise<ImageStudioResult<ImageStudioOpened>> {
+export async function openStill(file: unknown, openImage: StillOpener = defaultOpener): Promise<ImageStudioResult<ImageStudioOpened>> {
   if (typeof file !== 'string' || !isImageStudioStill(file)) return { ok: false, reason: 'This file is not a picture Image Studio can open.' }
   try {
     const img = await openImage(file)
@@ -32,7 +36,7 @@ export async function openStill(file: unknown): Promise<ImageStudioResult<ImageS
   }
 }
 
-export async function exportStill(src: unknown, dest: unknown, options: unknown): Promise<ImageStudioResult<{ path: string }>> {
+export async function exportStill(src: unknown, dest: unknown, options: unknown, openImage: StillOpener = defaultOpener): Promise<ImageStudioResult<{ path: string }>> {
   if (typeof src !== 'string' || !isImageStudioStill(src)) return { ok: false, reason: 'This file is not a picture Image Studio can export.' }
   if (isProtectedPath(src)) return { ok: false, reason: 'Pictures in a protected area are not exported to a plain file here.' }
   const o: ImageExportOptions = cleanImageExportOptions(options)

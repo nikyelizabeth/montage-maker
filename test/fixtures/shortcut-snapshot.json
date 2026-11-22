@@ -785,6 +785,13 @@
       "Tools > Browser"
     ]
   },
+  "image.editIn": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "workspace.image": {
     "shortcut": null,
     "also": [],

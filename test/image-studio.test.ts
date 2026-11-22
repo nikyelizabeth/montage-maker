@@ -10,6 +10,7 @@ import {
 import { requestImageHandoff as viaHandoff } from '../src/shared/handoff'
 import { PAGE_DESTINATIONS, pageDestinationsFor } from '../src/shared/pageDestinations'
 import { navFor } from '../src/shared/navModel'
+import { commandById, commandState } from '../src/shared/commands'
 import { decoyAllows } from '../src/main/decoy'
 import { devImageStudioFlag } from '../src/shared/testHooks'
 
@@ -24,6 +25,14 @@ test('flag on: one page list gains Image (shared selector, no second one)', () =
   const ids = pageDestinationsFor({ imageStudio: true }).map((d) => d.id)
   assert.equal(ids.filter((i) => i === 'image').length, 1)
   assert.ok(navFor({ studio: 'video', flags: { musicStudio: false, imageStudio: true } }).tabs.includes('image'))
+})
+
+test('image.editIn is hidden with the flag off, visible with it on, hidden while locked', () => {
+  const c = commandById('image.editIn')!
+  const base = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'library', capabilities: { assistant: true, aiModels: true } }
+  assert.equal(commandState(c, base).visible, false)
+  assert.equal(commandState(c, { ...base, imageStudio: true }).visible, true)
+  assert.equal(commandState(c, { ...base, imageStudio: true, locked: true }).visible, false)
 })
 
 test('export never targets the source and needs a matching still extension', () => {
