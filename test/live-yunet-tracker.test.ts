@@ -16,7 +16,7 @@ function fakeSession(withFace: boolean, drop?: string): { s: YunetSession; feeds
         const obj = new Float32Array(n)
         const bbox = new Float32Array(n * 4)
         if (withFace && stride === 16) {
-          const idx = 5 * 20 + 7
+          const idx = 5 * (YUNET_INPUT_SIZE / 16) + 7
           cls[idx] = 0.9
           obj[idx] = 0.9
           bbox.set([0.5, 0.5, Math.log(4), Math.log(5)], idx * 4)
@@ -49,8 +49,9 @@ test('tracker: face tensors become a subject; input shape is NCHW', async () => 
   const dims: unknown[] = []
   const tr = createYunetTracker(s, (_d, d) => (dims.push(d), 'T'))
   const sub = await tr.track(frame(64, 48), 64, 48)
-  assert.ok(sub && Math.abs(sub.cx - 120 / 320) < 1e-6 && Math.abs(sub.cy - 88 / 320) < 1e-6)
-  assert.deepEqual(dims[0], [1, 3, 320, 320])
+  // 64x48 letterboxed into 640: scale 10, 80 px bars top/bottom; model-space (120, 88) -> frame (0.1875, 8/480)
+  assert.ok(sub && Math.abs(sub.cx - 120 / 640) < 1e-6 && Math.abs(sub.cy - 8 / 480) < 1e-6)
+  assert.deepEqual(dims[0], [1, 3, 640, 640]) // the pinned model's fixed input (320 was rejected by ORT)
   assert.equal(feeds[0]!.input, 'T')
 })
 

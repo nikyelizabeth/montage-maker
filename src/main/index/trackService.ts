@@ -34,6 +34,8 @@ export interface TrackServiceDeps {
   blocked?: () => boolean
   now?: () => number
   requestTimeoutMs?: number
+  /** Worker error text (security-safe diagnostics line). */
+  onDiag?: (error: string) => void
 }
 
 export interface TrackFrame {
@@ -97,11 +99,14 @@ export class TrackService {
 
   private request(w: TrackWorkerHandle, req: TrackRequestBody, ms = this.d.requestTimeoutMs ?? 2000): Promise<SubjectBox | null | 'error'> {
     const id = this.nextId++
+    const g = this.generation
     return new Promise((resolve) => {
+      if (this.worker !== w) return resolve('error') // stale handle (stopped meanwhile): nothing to post to, nothing to kill
       const timer = setTimeout(() => {
         this.pending.delete(id)
         resolve('error')
-        void this.stop()
+        // Only the worker this request was sent to is stopped: a late timer must never kill a newer healthy worker.
+        if (g === this.generation && this.worker === w) void this.stop()
       }, ms)
       this.pending.set(id, { resolve, timer })
       w.postMessage({ ...req, id } as TrackRequest)
@@ -114,6 +119,7 @@ export class TrackService {
     if (!p) return
     this.pending.delete(r.id)
     clearTimeout(p.timer)
+    if (!r.ok) this.d.onDiag?.(String(r.error).slice(0, 200)) // error text only: never pixels or paths
     p.resolve(r.ok ? r.box : 'error')
   }
 
@@ -135,8 +141,7 @@ export class TrackService {
     const gen = ++this.generation
     const w = this.d.fork()
     w.on('message', (m) => this.onReply(gen, m))
-    w.on('exit', () => {
-      if (this.worker === w) this.worker = null
+    w.on('exit', () => {      if (this.worker === w) this.worker = null
       if (gen === this.generation) this.failAll()
     })
     this.worker = w
@@ -163,7 +168,8 @@ export class TrackService {
     this.lastAt.set(senderId, t)
     this.inflight.add(senderId)
     try {
-      this.starting ??= this.start().finally(() => (this.starting = null))
+      // Start only when there is no worker: a second start() would bump the generation and drop the running frame's reply.
+      if (!this.worker) this.starting ??= this.start().finally(() => (this.starting = null))
       const w = this.worker ?? (await this.starting)
       if (!w || this.d.blocked?.()) return null
       const gen = this.generation
@@ -178,8 +184,7 @@ export class TrackService {
   }
 
   /** Kills the worker (lock, decoy, quit, Live stop, model removal); pending frames resolve null. */
-  async stop(): Promise<void> {
-    const w = this.worker
+  async stop(): Promise<void> {    const w = this.worker
     this.generation++
     this.worker = null
     this.failAll()

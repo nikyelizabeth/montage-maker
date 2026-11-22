@@ -62,6 +62,70 @@ test('track returns a box with the model installed, null when missing', async ()
   assert.equal(none.running, false)
 })
 
+test('worker error reply: null quickly, diagnostic reported, worker kept (not a 2 s timeout kill)', async () => {
+  const a = await setup(true)
+  const diag: string[] = []
+  let killed = 0
+  const fork = (): TrackWorkerHandle => {
+    let onMsg: (m: TrackReply) => void = () => {}
+    return {
+      postMessage(m: TrackRequest) {
+        setImmediate(() => onMsg(m.op === 'track' ? { id: m.id, ok: false, error: 'boom' } : { id: m.id, ok: true, box: null }))
+      },
+      on(ev: string, cb: never) { if (ev === 'message') onMsg = cb },
+      kill: () => (killed++, true)
+    } as unknown as TrackWorkerHandle
+  }
+  const svc = new TrackService({ root: a.root, entry: a.entry, fork, onDiag: (e) => diag.push(e) })
+  const t0 = Date.now()
+  assert.equal(await svc.track(1, frame()), null)
+  assert.ok(Date.now() - t0 < 500)
+  assert.deepEqual(diag, ['boom'])
+  assert.equal(killed, 0)
+  assert.equal(svc.running, true)
+})
+
+test('one worker serves many frames (no respawn per frame)', async () => {
+  const a = await setup(true)
+  const log: TrackRequest[] = []
+  let forks = 0
+  const base = fakeWorker({ cx: 0.3, cy: 0.3 }, log)
+  let t = 0
+  const svc = new TrackService({ root: a.root, entry: a.entry, fork: () => (forks++, base()), now: () => (t += 1000) })
+  for (let i = 0; i < 4; i++) assert.deepEqual(await svc.track(1, frame()), { cx: 0.3, cy: 0.3 })
+  assert.equal(forks, 1)
+  assert.deepEqual(log.map((m) => m.op), ['init', 'track', 'track', 'track', 'track'])
+})
+
+test('a late timeout of a stopped worker never kills the newer healthy worker', async () => {
+  const a = await setup(true)
+  let forks = 0
+  const killed: number[] = []
+  const fork = (): TrackWorkerHandle => {
+    const n = ++forks
+    let onMsg: (m: TrackReply) => void = () => {}
+    return {
+      postMessage(m: TrackRequest) {
+        if (n === 1 && m.op === 'track') return // first worker never answers a frame
+        setImmediate(() => onMsg({ id: m.id, ok: true, box: m.op === 'track' ? { cx: 0.4, cy: 0.4 } : null }))
+      },
+      on(ev: string, cb: never) { if (ev === 'message') onMsg = cb },
+      kill: () => (killed.push(n), true)
+    } as unknown as TrackWorkerHandle
+  }
+  let t = 0
+  const svc = new TrackService({ root: a.root, entry: a.entry, fork, requestTimeoutMs: 60, now: () => (t += 1000) })
+  const first = svc.track(1, frame()) // stuck on worker 1
+  await new Promise((r) => setTimeout(r, 15))
+  await svc.stop() // e.g. Live stop / model event
+  assert.deepEqual(killed, [1])
+  assert.deepEqual(await svc.track(2, frame()), { cx: 0.4, cy: 0.4 }) // worker 2 healthy
+  assert.equal(await first, null)
+  await new Promise((r) => setTimeout(r, 120)) // past worker 1's old timer
+  assert.deepEqual(killed, [1])
+  assert.equal(svc.running, true)
+})
+
 test('locked/decoy refuses and kills the worker; rate limit applies', async () => {
   const a = await setup(true)
   let blocked = false

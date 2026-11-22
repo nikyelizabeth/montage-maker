@@ -18,16 +18,22 @@ const FACE_FN = `
 window.__face = (w, h, fx) => {
   const rgba = new Uint8ClampedArray(w * h * 4);
   for (let i = 0; i < w * h; i++) { rgba[i*4] = 70; rgba[i*4+1] = 90; rgba[i*4+2] = 120; rgba[i*4+3] = 255; }
-  const cx = fx * w, cy = h * 0.45, rx = h * 0.2, ry = h * 0.27;
+  const cx = fx * w, cy = h * 0.5, rx = h * 0.3, ry = h * 0.4;
   const put = (x, y, r, g, b) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const o = (y*w + x) * 4; rgba[o]=r; rgba[o+1]=g; rgba[o+2]=b; };
   const disc = (ex, ey, erx, ery, r, g, b) => { for (let y = Math.floor(ey-ery); y <= ey+ery; y++) for (let x = Math.floor(ex-erx); x <= ex+erx; x++) { const dx=(x-ex)/erx, dy=(y-ey)/ery; if (dx*dx+dy*dy <= 1) put(x,y,r,g,b) } };
-  disc(cx, h*0.78, rx*2.2, ry*1.1, 40, 60, 140);           // shoulders
-  disc(cx, cy, rx, ry, 224, 172, 138);                      // face
+  disc(cx, h*1.0, rx*2.4, ry*0.9, 40, 60, 140);            // shoulders
+  disc(cx, cy + ry*0.95, rx*0.45, ry*0.35, 205, 152, 120);  // neck
+  disc(cx - rx*1.0, cy, rx*0.12, ry*0.2, 214, 160, 128);    // ears
+  disc(cx + rx*1.0, cy, rx*0.12, ry*0.2, 214, 160, 128);
+  // face with soft shading (lighter centre, darker rim) so it is not one flat colour
+  for (let y = Math.floor(cy-ry); y <= cy+ry; y++) for (let x = Math.floor(cx-rx); x <= cx+rx; x++) { const dx=(x-cx)/rx, dy=(y-cy)/ry, d=dx*dx+dy*dy; if (d <= 1) { const k = 1.12 - 0.3*d; put(x, y, Math.min(255, 224*k), Math.min(255, 172*k), Math.min(255, 138*k)) } }
   disc(cx, cy - ry*0.85, rx*1.05, ry*0.35, 50, 35, 25);     // hair
   disc(cx - rx*0.42, cy - ry*0.12, rx*0.16, ry*0.07, 255, 255, 255);
   disc(cx + rx*0.42, cy - ry*0.12, rx*0.16, ry*0.07, 255, 255, 255);
   disc(cx - rx*0.42, cy - ry*0.12, rx*0.07, ry*0.07, 30, 20, 20);
   disc(cx + rx*0.42, cy - ry*0.12, rx*0.07, ry*0.07, 30, 20, 20);
+  disc(cx - rx*0.42, cy - ry*0.3, rx*0.22, ry*0.04, 60, 40, 30);   // brows
+  disc(cx + rx*0.42, cy - ry*0.3, rx*0.22, ry*0.04, 60, 40, 30);
   disc(cx, cy + ry*0.12, rx*0.08, ry*0.12, 190, 130, 105);  // nose
   disc(cx, cy + ry*0.5, rx*0.3, ry*0.07, 150, 50, 60);      // mouth
   return rgba;

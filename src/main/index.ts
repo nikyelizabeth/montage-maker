@@ -1327,7 +1327,8 @@ const embedService = createEmbedService({
 /** Live auto-framing tracker: its own worker (never the CLIP one); stopped on lock, decoy, quit and model removal. */
 const trackService = createTrackService({
   root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
-  blocked: () => inDecoy() || isLocked()
+  blocked: () => inDecoy() || isLocked(),
+  onDiag: (error) => diagLog()?.log('warn', 'main', 'live-track-error', undefined, { error })
 })
 
 /** Model-based indexing phase (plan E2b-1): only at the Smart level, only for a profile that may use the model. */
