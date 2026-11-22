@@ -1,3 +1,4 @@
+2026-11-22 | QA-1.7.3 | Agent: claude | see git log | partial | typecheck, npm test 6947/0 fail, build, audit, bench, journeys green; health:check FAIL (ImageWorkspace complexity 58) + REVIEW HIGH (dest) open; queued 1500z2a/b FIX + 1500z2c QA-1.7.3b; MAP regenerated
 2026-11-22 | REVIEW-1.7.3 | Agent: claude | see git log | partial | 1 HIGH: merge/thumbnail/social dest paths not bound to save-dialog allow-set or app-data refusal; FIX-REVIEW-1.7.3-dest named (manager places); rest confirmed in bounded read
 2026-11-22 | 1500b22b-UIREVIEW-IMG-retouch | Agent: claude-opus | see git log | done | PASS 0 high/medium, 3 low; tab fit, round hover ring, round source ring confirmed in Mirage/Light/HC; no fix round
 2026-11-22 | 1500b22a-FIX-IMG-retouch-review | Agent: claude | see git log | done | Retouch tab row fits 300 px panel, round hover brush ring + round source ring on non-square pictures, hints moved to tooltips; harness 21/21; Mirage/Light/HC shots
