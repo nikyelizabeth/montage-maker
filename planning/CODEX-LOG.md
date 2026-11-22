@@ -1,3 +1,4 @@
+2026-11-22 | STAB-live-residue | Agent: Claude | d7e1558d3 | done | templates hint to ? popover, browser badge honest (Authorized · placeholder); privacy notify-warn and chat help link already fixed; protected-denial shot and packaged Go Live code exclusion deferred
 2026-11-22 | QA-1.7.3 | Agent: claude | see git log | partial | typecheck, npm test 6947/0 fail, build, audit, bench, journeys green; health:check FAIL (ImageWorkspace complexity 58) + REVIEW HIGH (dest) open; queued 1500z2a/b FIX + 1500z2c QA-1.7.3b; MAP regenerated
 2026-11-22 | REVIEW-1.7.3 | Agent: claude | see git log | partial | 1 HIGH: merge/thumbnail/social dest paths not bound to save-dialog allow-set or app-data refusal; FIX-REVIEW-1.7.3-dest named (manager places); rest confirmed in bounded read
 2026-11-22 | 1500b22b-UIREVIEW-IMG-retouch | Agent: claude-opus | see git log | done | PASS 0 high/medium, 3 low; tab fit, round hover ring, round source ring confirmed in Mirage/Light/HC; no fix round
@@ -129,3 +130,5 @@
 2026-11-22 | FIX-REVIEW-1.7.3-dest | Agent: Claude | see git log | done | Image Studio dests bound to main-side save-dialog grants; app-data/protected refused; 18 tests pass
 2026-11-22 | FIX-health-ImageWorkspace | Agent: Claude | see git log | done | ImageWorkspace split into parts/tools files; health:check passes, typecheck clean, 37 image tests, harness ALL PASS
 2026-11-22 | QA-1.7.3b | Agent: Claude | see git log | done | typecheck, npm test 6951/0 fail, build, health, audit, bench, journeys (MV 58/58) green; MAP regenerated; qa:ui pr not run
+2026-11-22 | PREP-1.7.3 | Agent: Claude | 6df284307 | done | version 1.7.3 (package.json + lock root), What's new section, static checks only; whatsNew/updateDataSafety tests 14/0 fail
+2026-11-22 | STAB-capture-residue | Agent: Claude | see git log | done | M1/M2/theme evidence already landed (13a058018, cap-schedule-fire shots); capture tests 23/0 fail, typecheck clean; report only
