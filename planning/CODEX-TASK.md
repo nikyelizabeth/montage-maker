@@ -1,42 +1,39 @@
-﻿## STATE (updated 2026-11-22 by claude-opus)
-Last commit: bdce1c3ea docs: regenerate MAP after lane B changes (runner)
-Done: cp1, cp2, cp3 (verdict FAIL, fix task 3713a1a queued)
-Next action: none (task done)
-Failing: planning/app/checks/reference-match.mjs 1366x768 + 1440x900: "panel inside the window width" (w 191, was 404) -> fixed by 3713a1a
-Files in progress (uncommitted): none
+﻿# Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-R12b-reference-match
-Release: 1.6.12
+Id: REVIEW-1.7.2
+Release: 1.7.2
 Lane: A
-Size: small
-Depends: R12b-reference-match
-Owns: planning/app/checks/reference-match.mjs, planning/app/shots/reference-match*, docs/help/music/reference-match.md, docs/help/music/images/reference-match*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/reference*, planning/reports/UIREVIEW-R12b-reference-match.md
-Must-not-touch: referenceMatch.ts measurement method (must stay equal to native MeterScopes.h); stable checkout/data; runner/release scripts
-Patent: none known
-Tests: npm run typecheck; test/referenceMatch.test.ts; planning/app/checks/reference-match.mjs (1366x768 + 1440x900)
+Model: sonnet
+Agents: claude
+Size: large
+Overlap-ok: yes
+Depends: IMG-contract, IMG-core, IMG-quick-edit, IMG-culling, IMG-sync-edits, IMG-metadata-privacy, IMG-keymaps, IMG-large-budget, UIREVIEW-IMG-core, UIREVIEW-IMG-quick-edit, UIREVIEW-IMG-culling, UIREVIEW-IMG-sync-edits, IMG-core-b, IMG-core-c, IMG-core-d, FIX-INTEG-image-merge, FIX-INTEG-imageStudio-main, IMG-graded-export-speed, FIX-UIREVIEW-IMG-all, FIX-IMG-strip-culling-harness
+Owns: planning/reports/REVIEW-1.7.2.md; FIX-REVIEW-1.7.2-ml follow-up file only if needed (manager places)
+Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/protected-media gates; GPL/Lensfun introduction
+Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
+Patent: confirm no DRM bypass; no network AI without opt-in; no plaintext protected leaks
 
 # Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Reference match box added by R12b-reference-match
-(see planning/reports/R12b-reference-match.md) in Mixer â€º Tools â€º Mastering: reference / mix lines, Choose referenceâ€¦, Capture mix
-while playing / Stop capture, Mix from fileâ€¦, comparison table, Strength (Gentle/Normal/Full), move list with tick boxes and
-detail text, Preview moves, Undo match. No board exists: review against docs/spec/ux-guidelines.md and the rest of the
-Mastering panel.
+Independent review of Image Studio core first slice: non-destructive stills; additive formats; opt-in-clear metadata privacy; no second pipeline; no GPL/Lensfun; decoy deny on image channels; large-image budgets honest; keymaps Mirage-authored only.
 
-## Checkpoints
-1. Run planning/app/checks/reference-match.mjs at 1366x768 and 1440x900 (7 theme shots each), Read the shots. Done when the
-   difference table (element | expectation | app | fixed / reason) is in the report.
-2. Usability: comparison table alignment (row headings centred and bold in the shots - judge against other mixer tables); move
-   detail text length inline vs behind a tooltip/"?" (help-text-out-of-the-way rule); capture flow discoverability (needs
-   transport play); whether a Ctrl K command "Reference match" is wanted (needs src/shared/commands.ts + snapshot fixture).
-   Done when the verdict names each.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
+# Acceptance
+- Critical/high findings fixed or FIX tasks filed before QA; medium capped per review-loop rule.
+- Confirm originals never rewritten; protected encryption intact; nothing in exposed-commands.json.
+- Confirm manager metadata rule (opt-in-clear) implemented, not silent strip.
+- Report lists deferred layers/AI/Lensfun still dark (90-DEFERRED).
 
-## Manager decisions (carried over from R12b-reference-match, claude-opus)
-- Profiles are session memory only (never project/disk/cache); only previewed moves become project edits (one batch "Reference match").
-- Moves: 6-band parametric EQ "refmatch-eq" + Utility "refmatch-width" on Master, before a master limiter, re-used on re-apply;
-  master volume never pushes the measured peak over -1 dBFS (rest = limiter advice); dynamics = advice only.
-- Reference A/B playback stays dark (not part of this task).
-- No new command id: the box is reached through the existing music.masteringPanel command.
+# Done when
+REVIEW report committed; critical/high cleared or FIX Ids filed; Status readyâ†’done for this gate when acceptance met.
+
+# Manager rules (1.7.2 Image Studio)
+- Non-destructive edits; originals never modified; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
+- Metadata privacy: stripping/redacting EXIF/GPS on export is opt-in-clear and tested; protected profiles never leak plaintext to disk.
+- RAW/codec libraries: MIT/BSD/Apache only (LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision (defer).
+- No network calls; AI features only on user opt-in with local models (downloads only on opt-in).
+- Large-image budget: memory/time budgets with tests; no UI freezes on the main thread.
+- UI follows approved mockups' design intent; on-screen test windows on desktops 2/3/4 only.
+- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels.
+
+# Manager note (2026-11-22 08:24 UTC)
+- R-release-1.7.1 removed from Depends: 1.7.1 is fully gated and only waits for the owner to close the app; 1.7.2 review/QA/prep may proceed. R-release-1.7.2 still runs after 1.7.1 publishes.
