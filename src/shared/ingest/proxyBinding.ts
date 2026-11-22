@@ -63,7 +63,33 @@ export function parseBindingIndex(text: string): ProxyBindingIndex {
   return emptyBindingIndex()
 }
 
-export type BindingCheck = 'ok' | 'missing-original' | 'hash-mismatch'
+export interface BindingMeta {
+  sourceSha256: string
+  reel?: string
+  tcStart?: string
+}
+
+/**
+ * What a Library asset can tell the proxy binding: its content hash (the same SHA-256 the offload report
+ * and the Library duplicate check use), plus reel / start TC when the asset carries them. Null when there
+ * is no usable hash, or the hash was taken from an older state of the file (`hashSource` != `source`), so
+ * a stale hash is never bound. A malformed TC is dropped, never stored. Assets without offload data give
+ * a hash-only binding or null; neither is an error.
+ */
+export function bindingMetaFor(
+  a: { sha256?: string; hashSource?: string; reel?: string; tcStart?: string },
+  source: string
+): BindingMeta | null {
+  if (!a.sha256 || !HEX64.test(a.sha256.toLowerCase())) return null
+  if (a.hashSource !== undefined && a.hashSource !== source) return null
+  return {
+    sourceSha256: a.sha256.toLowerCase(),
+    reel: a.reel || undefined,
+    tcStart: a.tcStart && TC.test(a.tcStart) ? a.tcStart : undefined
+  }
+}
+
+export type BindingCheck ='ok' | 'missing-original' | 'hash-mismatch'
 
 /** Compares a binding with the original found on disk (null = not there). */
 export function checkOriginal(b: ProxyBinding, original: { size: number; sha256: string } | null): BindingCheck {

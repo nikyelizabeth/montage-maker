@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkOriginal, emptyBindingIndex, findProxy, makeBinding, parseBindingIndex, withBinding } from '../src/shared/ingest/proxyBinding'
+import { bindingMetaFor, checkOriginal, emptyBindingIndex, findProxy, makeBinding, parseBindingIndex, withBinding } from '../src/shared/ingest/proxyBinding'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
@@ -42,4 +42,14 @@ test('prepare-after-offload: binding made from offload hash replaces an earlier 
   idx = withBinding(idx, makeBinding({ ...base, proxyName: 'k2.mp4' }))
   assert.equal(Object.keys(idx.bindings).length, 1)
   assert.equal(idx.bindings[H1]?.proxyName, 'k2.mp4')
+})
+
+test('bindingMetaFor: hash from the asset, reel/TC kept, stale or missing hash gives none', () => {
+  const key = '10|20'
+  assert.deepEqual(bindingMetaFor({ sha256: H1.toUpperCase(), hashSource: key, reel: 'A001', tcStart: '01:02:03:04' }, key), { sourceSha256: H1, reel: 'A001', tcStart: '01:02:03:04' })
+  assert.equal(bindingMetaFor({ sha256: H1 }, key)?.sourceSha256, H1) // object asset: no hashSource
+  assert.equal(bindingMetaFor({}, key), null) // prepare without offload/hash data: no binding, no error
+  assert.equal(bindingMetaFor({ sha256: H1, hashSource: '9|9' }, key), null) // file changed since hashing
+  assert.equal(bindingMetaFor({ sha256: 'nope' }, key), null)
+  assert.equal(bindingMetaFor({ sha256: H1, tcStart: 'bad' }, key)?.tcStart, undefined)
 })
