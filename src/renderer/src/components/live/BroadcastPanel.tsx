@@ -176,6 +176,21 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
     setPrivateNotice(r.label ?? `Private test mode: ${r.mode}`)
   }
 
+  // Scheduled Go Live: this panel is the acknowledged editor (shows LIVE + Stop). Main fires only after the ack.
+  useEffect(() => {
+    const off = liveService.onScheduleFire((raw) => {
+      const n = raw as { ok?: boolean; kind?: string; notice?: string | null; profile?: BroadcastProfile | null }
+      if (n.kind === 'stream' && n.ok && n.profile) {
+        setError(null)
+        void liveService.goLiveStatus().then((r) => { const s = asStatus(r); if (s) setStatus(s) }).catch(() => undefined)
+        startPump(n.profile)
+      } else if (n.notice) setError(n.notice)
+    })
+    void liveService.scheduleAck().catch(() => undefined)
+    return off
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Stop feeding frames as soon as the broadcast has ended on its own (retries used up).
   useEffect(() => { if (status.state === 'failed' || status.state === 'stopped') stopPump() }, [status.state, stopPump])
 

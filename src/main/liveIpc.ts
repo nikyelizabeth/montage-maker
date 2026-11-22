@@ -86,8 +86,21 @@ export interface LiveIpcDeps {
     save: (doc: LiveScheduleDoc, baseRevision: number) => Promise<LiveScheduleSaveResult>
     isLocked: () => boolean
     host?: LiveScheduleHost
+    /** Window id of the editor renderer (must have called live:schedule-ack to receive scheduled fires). */
+    editorSenderId?: () => number | null
+    /** Renderer notice/state push for scheduled fires (live:schedule-fire). */
+    notifyFire?: (p: LiveScheduleFireNotice) => void
+    /** Receives the gate + start used by the schedule host (index.ts wires them into LiveScheduleHost). */
+    bind?: (h: LiveScheduledStarter) => void
   }
 }
+
+export interface LiveScheduleFireNotice { ok: boolean; kind: 'stream' | 'record'; notice: string | null; profile?: BroadcastProfile | null }
+export interface LiveScheduledStarter {
+  canFire: () => string | null
+  start: (profile: BroadcastProfile) => Promise<string | null>
+}
+export const SCHEDULE_NEEDS_EDITOR_LIVE_NOTICE = 'Scheduled live skipped: open the editor to go live.'
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
@@ -121,7 +134,8 @@ export const LIVE_CHANNELS = [
   'live:private-test',
   'live:schedule-list',
   'live:schedule-upsert',
-  'live:schedule-cancel'
+  'live:schedule-cancel',
+  'live:schedule-ack'
 ] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
@@ -206,7 +220,61 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
     }
     return withHealth(d.broadcast.sink.status(), 'sample')
   }
+  /** Shared start path for live:go-live and scheduled Go Live (liveProfile, health reset, adaptive policy). */
+  const startBroadcast = async (b: NonNullable<LiveIpcDeps['broadcast']>, profile: BroadcastProfile, key: string): Promise<string | null> => {
+    health.resetSession()
+    const err = await b.sink.start(profile, key, true)
+    if (err) {
+      adaptive = null
+      return err
+    }
+    liveProfile = profile
+    adaptive = createAdaptivePolicy(profile, {
+      capability: typeof b.sink.adaptEncoding === 'function' ? 'available' : 'unavailable',
+      unavailableReason: typeof b.sink.adaptEncoding === 'function'
+        ? undefined
+        : 'This encoder cannot change bitrate while live.',
+      nowMs: now()
+    })
+    return null
+  }
+  // Editor renderer that confirmed it shows the LIVE indicator + Stop and listens for schedule fires.
+  let ackedSender: number | null = null
+  const editorAcked = (): boolean => {
+    const id = d.schedule?.editorSenderId?.() ?? null
+    return id !== null && ackedSender === id
+  }
+  d.schedule?.bind?.({
+    /** Gate for LiveScheduleHost.canFire: null = allowed. */
+    canFire: () => {
+      if (!d.enabled()) return 'Scheduled live skipped: Live Studio is not available.'
+      if (!editorAcked()) return SCHEDULE_NEEDS_EDITOR_LIVE_NOTICE
+      return null
+    },
+    /** Scheduled Go Live through the same path as live:go-live; notifies the renderer so LIVE + Stop show. */
+    start: async (raw: BroadcastProfile): Promise<string | null> => {
+      if (!d.enabled()) return NOT_AVAILABLE
+      if (!editorAcked()) return SCHEDULE_NEEDS_EDITOR_LIVE_NOTICE
+      const b = broadcast()
+      const bad = validateBroadcastProfile(raw)
+      if (bad) return bad
+      const profile = cleanBroadcastProfile(raw)
+      const key = await b.credentials.get(profile.id)
+      if (!key) return 'The stream key is missing or expired.'
+      const err = await startBroadcast(b, profile, key)
+      d.schedule?.notifyFire?.({ ok: !err, kind: 'stream', notice: err, profile: err ? null : profile })
+      return err
+    }
+  })
   return {
+    'live:schedule-ack': async (e) => {
+      gate()
+      const id = (e as { sender?: { id?: number } } | null)?.sender?.id
+      ackedSender = typeof id === 'number' ? id : null
+      // An entry deferred for want of an editor fires now (it stayed due and un-attempted).
+      void d.schedule?.host?.tickNow()
+      return { ok: true as const }
+    },
     // Chat: replies carry provider id/label/connected and sanitized ChatEvent values only, never a token.
     'live:chat-providers': async () => {
       gate()
@@ -274,20 +342,8 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       const profile = cleanBroadcastProfile(rawProfile as BroadcastProfile)
       const key = await b.credentials.get(profile.id)
       if (!key) return { ok: false as const, error: 'Enter and save the stream key first.', ...withHealth(b.sink.status()) }
-      health.resetSession()
-      const err = await b.sink.start(profile, key, true)
-      if (err) {
-        adaptive = null
-        return { ok: false as const, error: err, ...withHealth(b.sink.status()) }
-      }
-      liveProfile = profile
-      adaptive = createAdaptivePolicy(profile, {
-        capability: typeof b.sink.adaptEncoding === 'function' ? 'available' : 'unavailable',
-        unavailableReason: typeof b.sink.adaptEncoding === 'function'
-          ? undefined
-          : 'This encoder cannot change bitrate while live.',
-        nowMs: now()
-      })
+      const err = await startBroadcast(b, profile, key)
+      if (err) return { ok: false as const, error: err, ...withHealth(b.sink.status()) }
       return { ok: true as const, ...withHealth(b.sink.status()) }
     },
     // One authorized program frame (RGBA, profile size). The curtain is enforced HERE, in main: while it is up the incoming

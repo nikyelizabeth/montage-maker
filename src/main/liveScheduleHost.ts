@@ -27,6 +27,13 @@ export interface LiveScheduleHostDeps {
    * Return an error string to mark the entry refused without retrying the same executionId.
    */
   onFire: (entry: LiveScheduleEntry, decision: Extract<LiveScheduleFireDecision, { action: 'fire' }>) => void | Promise<string | null | void>
+  /**
+   * Pre-fire gate (flag on + acknowledged editor showing LIVE/Stop). Return a notice to DEFER: the entry stays due,
+   * is not marked attempted, and fires on a later tickNow() once the gate opens. Return null to allow the fire.
+   */
+  canFire?: (entry: LiveScheduleEntry) => string | null
+  /** Called with the notice when canFire defers a due entry. */
+  onDeferred?: (entry: LiveScheduleEntry, notice: string) => void
   /** Persist after status transitions (optional in pure unit tests). */
   onUpdate?: (doc: LiveScheduleDoc) => void | Promise<void>
 }
@@ -157,6 +164,11 @@ export class LiveScheduleHost {
         return decision
       }
       if (decision.action === 'fire') {
+        const hold = this.deps.canFire?.(entry) ?? null
+        if (hold) {
+          this.deps.onDeferred?.(entry, hold)
+          return { action: 'wait', remainingMs: 0 }
+        }
         this.attempted.add(entry.executionId)
         let err: string | null | void
         try {

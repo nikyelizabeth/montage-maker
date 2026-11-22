@@ -45,6 +45,8 @@ type LiveApi = {
   scheduleList: () => Promise<unknown>
   scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean) => Promise<unknown>
   scheduleCancel: (id: string, userInitiated: boolean) => Promise<unknown>
+  scheduleAck: () => Promise<unknown>
+  onScheduleFire: (cb: (e: unknown) => void) => () => void
 }
 type ModelsApi = {
   status: () => Promise<ModelsStatus>
@@ -103,6 +105,9 @@ export const liveService = {
   scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean): Promise<unknown> =>
     api().scheduleUpsert(entry, baseRevision, userInitiated),
   scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => api().scheduleCancel(id, userInitiated),
+  /** Tell main this window shows LIVE + Stop, so a scheduled Go Live may fire (it never fires without it). */
+  scheduleAck: (): Promise<unknown> => api().scheduleAck(),
+  onScheduleFire: (cb: (e: unknown) => void): (() => void) => api().onScheduleFire(cb),
   /** Auto-framing tracker (local worker): one downscaled frame -> subject box or null. */
   track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
     api().track(frame),

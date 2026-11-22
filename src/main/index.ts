@@ -258,7 +258,7 @@ import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryp
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
-import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
+import { LIVE_CHANNELS, createLiveHandlers, type LiveScheduledStarter } from './liveIpc'
 import { createLiveBrowserBroker } from './liveBrowser'
 import { createLiveCredentialStore } from './liveCredentials'
 import { createLiveChatBroker } from './liveChat'
@@ -2590,19 +2590,23 @@ function registerIpc(): void {
     const liveScheduleDir = () => app.getPath('userData')
     // Shared sink so scheduled fires and manual Go Live use the same publisher (no second pipeline).
     const liveBroadcastSink = new LiveNetworkSink({ bin: FFMPEG_BIN })
+    // Bound by createLiveHandlers below: gate (flag + acknowledged editor) and the shared go-live start path.
+    let liveStarter: LiveScheduledStarter | null = null
     const liveScheduleHost = new LiveScheduleHost({
       isLocked: () => isLocked() || inDecoy(),
       hasCredential: (id) => liveCredentialStore.has(id),
+      // Never go on air / record without the flag and an acknowledged editor showing LIVE + Stop; entry stays due.
+      canFire: () => (liveStarter ? liveStarter.canFire() : 'Scheduled live skipped: Live Studio is not ready.'),
+      onDeferred: (entry, notice) => { broadcast('live:schedule-fire', { ok: false, kind: entry.kind === 'stream' ? 'stream' : 'record', notice, profile: null }) },
       onFire: async (entry, decision) => {
         // Consent was recorded at schedule time; still refuse when locked or key missing (decideScheduleFire).
         if (decision.kind === 'stream') {
-          const key = await liveCredentialStore.get(entry.profileId)
-          if (!key) return 'The stream key is missing or expired.'
+          if (!liveStarter) return 'Live Studio is not ready.'
           const profile = {
             ...defaultBroadcastProfile(entry.profileId, entry.name || 'Scheduled'),
             serverUrl: entry.serverUrl
           }
-          return liveBroadcastSink.start(profile, key, true)
+          return liveStarter.start(profile)
         }
         // Record: start the shared program path only with userInitiated from the schedule consent.
         let set: LiveSceneSet = { sources: [], scenes: [] }
@@ -2681,6 +2685,9 @@ function registerIpc(): void {
       schedule: {
         isLocked: () => isLocked() || inDecoy(),
         host: liveScheduleHost,
+        editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null),
+        notifyFire: (p) => { broadcast('live:schedule-fire', p) },
+        bind: (h) => { liveStarter = h },
         load: () => loadLiveSchedule(liveScheduleDir(), liveScheduleCrypto),
         save: (doc, base) => saveLiveSchedule(liveScheduleDir(), liveScheduleCrypto, doc, base)
       }

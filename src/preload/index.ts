@@ -1225,7 +1225,9 @@ const api = {
     scheduleList: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-list'),
     scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean): Promise<unknown> =>
       ipcRenderer.invoke('live:schedule-upsert', entry, baseRevision, userInitiated),
-    scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated)
+    scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated),
+    scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-ack'),
+    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {
