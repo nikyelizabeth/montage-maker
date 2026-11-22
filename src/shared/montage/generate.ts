@@ -166,13 +166,14 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'aspectFocus' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'ramp' | 'conform' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled' | 'generator'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'aspectFocus' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'ramp' | 'conform' | 'reverse' | 'freeze' | 'boomerang' | 'muteAudio' | 'disabled' | 'generator'> => ({
   ...(visualKeyframes(c.kf) ? { kf: visualKeyframes(c.kf) } : {}),
   ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
   ...(c.conform && c.speed && c.speed !== 1 ? { conform: true } : {}),
   ...(cleanRamp(c.ramp) && !c.freeze ? { ramp: cleanRamp(c.ramp)! } : {}),
   ...(c.reverse ? { reverse: true } : {}),
   ...(c.freeze ? { freeze: true } : {}),
+  ...(c.boomerang && c.boomerang > 0 && !c.freeze && !c.reverse && !cleanRamp(c.ramp) ? { boomerang: c.boomerang } : {}),
   ...(c.muteAudio ? { muteAudio: true } : {}),
   ...(c.disabled ? { disabled: true } : {}),
   // Generators only when the clip is not disabled (disabled → black filler).

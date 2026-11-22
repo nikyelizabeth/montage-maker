@@ -70,6 +70,21 @@ export function rampSetptsExpr(ramp: readonly SpeedKey[]): string {
 }
 
 /**
+ * Boomerang (ends in a comma): the same whole-frame ping-pong as `remapTime` (frames 0..n-1, then n-2..1, period 2n-2,
+ * turn-around frames shown once), at the project frame rate, looped for as long as the segment needs (the later
+ * `trim=end_frame` ends it). The leg is held in memory at no more than twice the panel width.
+ */
+function boomerangChain(clip: Clip, playFrames: number, fps: number, cw: number): string {
+  const span = sourceSpan(clip, playFrames / fps, clip.item?.naturalDuration ?? null)
+  const n = Math.max(1, Math.round(span * fps))
+  const stamp = `setpts=N/(${fps}*TB)`
+  const head = `fps=${fps},scale=w='min(iw,${Math.max(2, Math.round(cw * 2))})':h=-2,trim=end_frame=${n},${stamp}`
+  if (n <= 2) return `${head},loop=loop=-1:size=${n},${stamp},`
+  const back = `[bm_b]trim=start_frame=1:end_frame=${n - 1},${stamp},reverse[bm_c]`
+  return `${head},split[bm_a][bm_b];${back};[bm_a][bm_c]concat=n=2:v=1:a=0,${stamp},loop=loop=-1:size=${2 * n - 2},${stamp},`
+}
+
+/**
  * First filters of a remapped moving clip (ends in a comma, '' for normal playback): a freeze keeps the first
  * decoded frame; a reversed clip reverses the used stretch of source (scaled to at most twice the panel first, so the
  * frames held in memory stay small); a speed divides the timestamps (the `fps` filter later picks the frames).
@@ -77,6 +92,7 @@ export function rampSetptsExpr(ramp: readonly SpeedKey[]): string {
 export function timeRemap(clip: Clip, playFrames: number, fps: number, cw: number): string {
   if (!clip.item || clip.item.kind !== 'video' || !isRemapped(clip)) return ''
   if (clip.freeze) return 'trim=end_frame=1,setpts=PTS-STARTPTS,'
+  if (clip.boomerang) return boomerangChain(clip, playFrames, fps, cw)
   const ramp = activeRamp(clip)
   const s = clipSpeed(clip)
   const retime = ramp ? `setpts='${rampSetptsExpr(ramp)}',` : `setpts=(PTS-STARTPTS)/${s},`
@@ -112,7 +128,7 @@ export const clipColor = (clip: Clip, colors: Map<string, ColorInfo>): ColorInfo
 function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
   const out: string[] = []
   // Speed, reverse and freeze (K4): the time mapping decides which source frames are used.
-  if (isRemapped(clip)) out.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}${activeRamp(clip) ? `,r${activeRamp(clip)!.map((k) => `${k.t}@${k.speed}`).join(';')}` : ''}`)
+  if (isRemapped(clip)) out.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}${clip.boomerang ? `,b${clip.boomerang}` : ''}${activeRamp(clip) ? `,r${activeRamp(clip)!.map((k) => `${k.t}@${k.speed}`).join(';')}` : ''}`)
   if (clip.crop) out.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
   if (clip.flip && clip.flip !== 'none') out.push(`flip:${clip.flip}`)
   if (clip.dynamic || !originalLook(segmentSteps(clip))) out.push(`fx:${FILTER_PIPELINE}`)

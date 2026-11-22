@@ -50,6 +50,8 @@ export interface Clip {
   conform?: boolean
   reverse?: boolean
   freeze?: boolean
+  /** Boomerang leg in seconds of source (see `montage/speed.ts`). */
+  boomerang?: number
   muteAudio?: boolean
   /** Disabled clips project as black fillers (`item: null`) and stay silent. */
   disabled?: boolean

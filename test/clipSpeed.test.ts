@@ -158,4 +158,10 @@ test('timeline clips carry the speed fields', () => {
   assert.equal(t.lanes[0].clips[0].speed, 0.5)
   assert.equal(t.lanes[0].clips[0].reverse, true)
   assert.equal(sceneTimeline(p.arrangement, p.media).lanes[0].clips[0].speed, undefined)
+  // Boomerang reaches the export timeline (TL-freeze-reverse-b); a clip that also reverses does not carry both.
+  const boom = produce(p, (d) => {
+    Object.assign(locate(d.arrangement as never, ref)!.clip, { boomerang: 2 })
+  })
+  assert.equal(sceneTimeline(boom.arrangement, boom.media).lanes[0].clips[0].boomerang, 2)
+  assert.equal(sceneTimeline(p.arrangement, p.media).lanes[0].clips[0].boomerang, undefined)
 })

@@ -1,6 +1,10 @@
 // TL-freeze-reverse: boomerang recipe (forward leg then back, seam shown once, silent, refusals).
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { test } from 'node:test'
+import { FFMPEG } from '../src/main/ffmpeg'
+import { timeRemap } from '../src/main/segmentGraph'
 import { boomerangRefusal, setClipBoomerang } from '../src/shared/montage/edit'
 import { clipAudible, isRemapped, remapTime, sourceSpan, speedBadge } from '../src/shared/montage/speed'
 
@@ -38,4 +42,24 @@ test('boomerangRefusal / setClipBoomerang', () => {
   assert.equal((c as { boomerang?: number }).boomerang, 2)
   setClipBoomerang(c, null)
   assert.equal((c as { boomerang?: number }).boomerang, undefined)
+})
+
+// Export agreement: the FFmpeg chain (timeRemap) shows the same source frames, in the same order, as remapTime (preview).
+test('export chain ping-pongs the same source frames as remapTime', { skip: !existsSync(FFMPEG) && 'no FFmpeg binary' }, () => {
+  const clip = { in: 0, boomerang: 0.5, item: { kind: 'video', naturalDuration: 2, width: 64, height: 64 } } as never
+  const play = 14
+  const chain = timeRemap(clip, play, FPS, 64)
+  const graph = `[0:v]${chain}trim=end_frame=${play},format=gray[o]`
+  const r = spawnSync(
+    FFMPEG,
+    ['-v', 'error', '-f', 'lavfi', '-i', `color=c=black:s=64x64:r=${FPS}:d=2,format=gray,geq=lum='10*N'`, '-filter_complex', graph, '-map', '[o]', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+    { maxBuffer: 1 << 24 }
+  )
+  assert.equal(r.status, 0, String(r.stderr))
+  const frame = 64 * 64
+  assert.equal(r.stdout.length, play * frame)
+  const got = Array.from({ length: play }, (_, k) => Math.round(r.stdout[k * frame] / 10))
+  const want = Array.from({ length: play }, (_, k) => Math.floor(remapTime(clip as never, k, play, FPS, 2) * FPS))
+  assert.deepEqual(got, want)
+  assert.deepEqual(got, [0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 4, 3])
 })
