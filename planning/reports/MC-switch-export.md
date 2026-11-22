@@ -32,5 +32,12 @@ Codex decision: reference audio is NOT a separate lane (overlays use layerMedia,
 `npm run typecheck`: clean (no output).
 Full `npm test`/build, harness, preview/export parity: NOT run (no render/UI wiring yet).
 
-## Follow-up
-`planning/queue/` file `5xxx` not created here: CODEX-TASK stays `Status: ready` with STATE listing the next step (render/preview wiring, monitor UI, commands, harness, parity). Deviation: no UI, render integration, or harness this session.
+## Session 6 (final)
+Agent: Claude. Result: partial (only the in-app harness is left).
+- Commits: 1de7b1bb5 (decoded-frame parity test), 9cf7648a8 (fixes found by the full suite).
+- `test/multicamParity.test.ts`: 2/2 (25 and 29.97 fps): real FFmpeg frame of each expanded span's first frame equals the angle's own frame at group time + offset.
+- Full suite found 3 defects in earlier multicam work, all fixed: (1) template holes in the `multicam.cutAngle*` descriptors (uiSecurity test) → 9 static defs; (2) two raw `<button>` in MulticamBar (qaUi controls scan) → shared `Button`; (3) `multicam.*` was exposed to automation by default (Timeline category) → added `^multicam\.` to HELD_ID in `src/shared/automation/commandMeta.ts`, nothing added to exposed-commands.json; plus 13 rows in test/fixtures/shortcut-snapshot.json (no shortcuts, no menu).
+- Final run (TAP to file): tests 7071, pass 7058, fail 1 = automation allow-list (fixed above, then automation/shortcutSnapshot/uiSecurity/uiReachability re-run green). Earlier run also showed `live-track-service` "a late timeout of a stopped worker" failing under 12-way concurrency; passes alone 9/9 (timing flake, unrelated).
+- `npm run typecheck` clean; `npm run build` OK.
+- Not done: in-app harness (sync+switch+undo+reopen + screenshot of the bar). The app has no UI to create a group/host clip yet, so the check must patch a project file. Queued as `planning/queue/1800a9b-MC-switch-harness.md`.
+- Limits unchanged: audio spans outside any picture span are dropped; sped-up host clips use unscaled plan time; no separate switch-event lane.

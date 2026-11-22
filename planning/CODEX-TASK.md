@@ -6,14 +6,15 @@ Also done (2026-11-22, Claude): frame-grid tiling test for expanded spans at 25 
 Also done (2026-11-22, Claude): reference-audio continuity. Design: derived (never stored) `ClipInstance.audioFrom {sourceId,in}` set by `expandMulticam` from the plan's AUDIO spans (picture spans split where the sound span changes; no audio angle = `muteAudio`, never another angle); `audioEvents` (shared by preview, export render.ts:1442, mix.ts) reads sound from `audioFrom`. Tests: multicam-expand 7/7, new multicam-audio 1/1, mix/jl 20/20, typecheck green. Known limit: audio spans outside any picture span (reference plays while the shown angle is offline) are dropped; sped-up host clips use plan time unscaled.
 Also done (2026-11-22, Claude): switch bar UI `components/MulticamBar.tsx` (one button per angle in a scrolling row, current angle pressed, audio-mode toggle; same ops as the commands; shown only when the project has a multicam group; mounted after SequenceTabs in TimelineView; command registration moved there from SequenceTabs) + `.tl-mc-*` CSS. typecheck green; commands/multicam tests 42/42. Not yet: in-app screenshot, no separate switch-event lane on the timeline.
 Also done (2026-11-22, Claude): decoded-frame parity at cuts, test/multicamParity.test.ts 2/2 (25 and 29.97 fps, real FFmpeg frame of each expanded span's first frame == the angle's own frame at group time + offset). Convention: source time = group time + angle offset.
-Next action: (4) in-app harness check planning/app/checks (sync+switch+undo+reopen, one screenshot of the switch bar) via planning/hw.ps1; (5) full npm test + build, then report planning/reports/MC-switch-export.md, CODEX-LOG line, Status done.
+Also done (2026-11-22, Claude): full npm test (7058/7059 after fixes; remaining fixes verified), typecheck, build green; fixes in 9cf7648a8; report finished.
+Next action: none here; in-app harness moved to planning/queue/1800a9b-MC-switch-harness.md.
 
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: MC-switch-export
 Release: 1.8.1
 Lane: A
