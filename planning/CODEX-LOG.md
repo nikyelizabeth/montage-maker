@@ -1,4 +1,4 @@
-2026-11-22 | UIREVIEW-STAB-live | Agent: cursor | (pending) | done | PASS 0 high/medium; notify-warn warn Notice; templates ?; browser Authorized · placeholder; Chat help link; report planning/reports/UIREVIEW-STAB-live.md
+2026-11-22 | UIREVIEW-STAB-live | Agent: cursor | 028079808 | done | PASS 0 high/medium; notify-warn warn Notice; templates ?; browser Authorized · placeholder; Chat help link; report planning/reports/UIREVIEW-STAB-live.md
 2026-11-22 | UIREVIEW-STAB-image | Agent: cursor | 60662d986 | done | PASS 0 high/medium; Thumbnail/Social layout cleared; metadata honesty OK; lows = stale merges shot + deferred dialog themes; report planning/reports/UIREVIEW-STAB-image.md
 2026-11-22 | STAB-health-complexity-b | Agent: Claude | 8a7a458e1,bd20dd40a | partial | JobRow + SplitView split, health:check OK (56 -> 50), full npm test 6940 pass/0 fail; renderBatch + rest of SplitView queued as 1600a24
 2026-11-22 | STAB-health-complexity | Agent: Claude | see git log | partial | requiredVersion + applyOp split, typecheck, 73 targeted tests, health:check OK, full npm test 6939 pass/0 fail; SplitView/JobRow/renderBatch queued as 1500z2bb
