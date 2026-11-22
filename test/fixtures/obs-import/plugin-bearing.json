@@ -1,0 +1,39 @@
+{
+  "name": "PluginTrap",
+  "sources": [
+    {
+      "uuid": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      "id": "scene",
+      "versioned_id": "scene",
+      "name": "Trap",
+      "settings": {
+        "items": [
+          {
+            "name": "EvilPlugin",
+            "source_uuid": "11111111-1111-1111-1111-111111111111",
+            "visible": true
+          }
+        ]
+      }
+    },
+    {
+      "uuid": "11111111-1111-1111-1111-111111111111",
+      "id": "my_custom_plugin",
+      "versioned_id": "my_custom_plugin",
+      "name": "EvilPlugin",
+      "settings": {
+        "plugin_path": "C:\\\\Plugins\\\\evil.dll",
+        "script": "alert(1)"
+      }
+    },
+    {
+      "uuid": "22222222-2222-2222-2222-222222222222",
+      "id": "image_source",
+      "versioned_id": "image_source",
+      "name": "Logo",
+      "settings": {
+        "file": "C:\\\\Users\\\\Public\\\\logo.png"
+      }
+    }
+  ]
+}

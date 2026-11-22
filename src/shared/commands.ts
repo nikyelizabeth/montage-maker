@@ -207,6 +207,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('documents.syncChordMarkers', 'Sync document chords to arrangement', 'View', 'DocumentsChord.syncMarkers', 'Link the open document to the music arrangement and sync section/chord markers (edit path only)', { needs: ['unlocked', 'project-writable'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   def('workspace.live', 'Live', 'Tools', 'App.setView(live)', 'Go to the Live page: scenes, sources and program record (dev flag)', { needs: ['unlocked', 'live-studio'] }),
+  // LIVE-privacy (LV-7): privacy curtain — not in docs/automation/exposed-commands.json (automation must not drive hide).
+  def('live.privacyCurtain', 'Privacy curtain', 'Tools', 'LiveWorkspace.togglePrivacyCurtain', 'Hide the Live program behind a safe scene instantly (preview, local recording, and later virtual output). Stop stays available. Shortcut works while Live is open.', { needs: ['unlocked', 'live-studio'], shortcut: 'Mod+Shift+H', shortLabel: 'Curtain' }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),
   def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'], shortLabel: 'Music' }),

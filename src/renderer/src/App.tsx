@@ -2813,10 +2813,42 @@ export default function App(): React.JSX.Element {
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
   const saveStatus: StripSave = appStripSaveStatus(saving, doc.dirty, doc.filePath, media.length, audio.length)
-  function appShellPages(): React.JSX.Element {
+  function homeTodayLive(): TodayStepEntry | null {
+    if (!doc.filePath) return null
+    const step = projectNextStep(
+      nextStepInputFromProject(project, {
+        name: projectName,
+        unfinishedExports: jobs
+          .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
+          .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
+      })
+    )
+    return { file: doc.filePath, name: projectName, label: step.label, kind: step.kind, focus: step.focus, at: Date.now() }
+  }
+  function homeContinue(atStored?: boolean): void {
+    if (doc.filePath) {
+      snapshotResumePosition(
+        profile?.displayName ?? null,
+        doc.filePath,
+        parseWorkspaceMode(readySettings?.ui.workspaceMode),
+        project.music,
+        project.render?.fps ?? 30
+      )
+      requestResumeAfterOpen(doc.filePath, !!atStored)
+    }
+    openPage('montage')
+  }
+  function homeOpenToday(row: TodayStepEntry): void {
+    requestResumeAfterOpen(row.file, true)
+    if (doc.filePath && row.file === doc.filePath) {
+      if (row.focus?.kind === 'comp') switchStudio('music')
+      else openPage('montage')
+      return
+    }
+    openRecent(row.file)
+  }
+  function homeView(): React.JSX.Element {
     return (
-      <>
-        {view === 'home' && (
           <HubView
             onCommand={(id) => void runCommand(id)}
             recent={readySettings.ui.recent}
@@ -2841,55 +2873,18 @@ export default function App(): React.JSX.Element {
             continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
             continueFile={doc.filePath}
             continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
-            onContinue={(atStored) => {
-              if (doc.filePath) {
-                snapshotResumePosition(
-                  profile?.displayName ?? null,
-                  doc.filePath,
-                  parseWorkspaceMode(readySettings?.ui.workspaceMode),
-                  project.music,
-                  project.render?.fps ?? 30
-                )
-                requestResumeAfterOpen(doc.filePath, !!atStored)
-              }
-              openPage('montage')
-            }}
+            onContinue={homeContinue}
             userName={profile?.displayName ?? null}
             jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j), finishedAt: j.finishedAt, type: j.type }))}
-            todayLive={
-              doc.filePath
-                ? (() => {
-                    const step = projectNextStep(
-                      nextStepInputFromProject(project, {
-                        name: projectName,
-                        unfinishedExports: jobs
-                          .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
-                          .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
-                      })
-                    )
-                    const row: TodayStepEntry = {
-                      file: doc.filePath,
-                      name: projectName,
-                      label: step.label,
-                      kind: step.kind,
-                      focus: step.focus,
-                      at: Date.now()
-                    }
-                    return row
-                  })()
-                : null
-            }
-            onOpenToday={(row) => {
-              requestResumeAfterOpen(row.file, true)
-              if (doc.filePath && row.file === doc.filePath) {
-                if (row.focus?.kind === 'comp') switchStudio('music')
-                else openPage('montage')
-                return
-              }
-              openRecent(row.file)
-            }}
+            todayLive={homeTodayLive()}
+            onOpenToday={homeOpenToday}
           />
-        )}
+    )
+  }
+  function appShellPages(): React.JSX.Element {
+    return (
+      <>
+        {view === 'home' && homeView()}
         {(view === 'convert' || view === 'split') && FLAGS.mediaTools && (
           <MediaToolsView
             entry={view === 'convert' ? 'convert' : 'split'}

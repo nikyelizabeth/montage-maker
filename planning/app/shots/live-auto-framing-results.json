@@ -1,0 +1,274 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "add scene",
+      "pass": true
+    },
+    {
+      "name": "camera source present",
+      "pass": true,
+      "detail": "src1"
+    },
+    {
+      "name": "auto-framing enabled in UI",
+      "pass": true
+    },
+    {
+      "name": "missing-model shot (download button visible)",
+      "pass": true
+    },
+    {
+      "name": "face model installed via opt-in download",
+      "pass": true
+    },
+    {
+      "name": "subject visible on canvas for both positions",
+      "pass": true,
+      "detail": {
+        "left": {
+          "n": 8727,
+          "cx": 0.37475900939612694,
+          "w": 320
+        },
+        "right": {
+          "n": 8763,
+          "cx": 0.625,
+          "w": 320
+        }
+      }
+    },
+    {
+      "name": "window moved: face centroid is nearer centre than raw 0.25/0.75",
+      "pass": true,
+      "detail": {
+        "left": 0.37475900939612694,
+        "right": 0.625
+      }
+    },
+    {
+      "name": "tracker timing measured (no threshold)",
+      "pass": true,
+      "detail": {
+        "n": 150,
+        "hits": 150,
+        "p50": 45.30000000447035,
+        "p95": 52.70000000298023,
+        "max": 63.30000000447035,
+        "mean": 46.22399999986092,
+        "elapsedS": 30.02789999999851
+      }
+    },
+    {
+      "name": "tracker worker working set recorded",
+      "pass": true,
+      "detail": "77"
+    }
+  ],
+  "info": {
+    "modelMissingAtStart": true,
+    "downloadCompleted": true,
+    "probe": [
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      },
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      },
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      },
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      },
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      },
+      {
+        "cx": 0.25252485871315,
+        "cy": 0.5266293313768174
+      }
+    ],
+    "followLeft": {
+      "n": 8727,
+      "cx": 0.37475900939612694,
+      "w": 320
+    },
+    "followRight": {
+      "n": 8763,
+      "cx": 0.625,
+      "w": 320
+    },
+    "trackerTiming": {
+      "n": 150,
+      "hits": 150,
+      "p50": 45.30000000447035,
+      "p95": 52.70000000298023,
+      "max": 63.30000000447035,
+      "mean": 46.22399999986092,
+      "elapsedS": 30.02789999999851
+    },
+    "callMsSeries": [
+      47,
+      46,
+      45,
+      45,
+      50,
+      45,
+      47,
+      49,
+      50,
+      47,
+      46,
+      49,
+      46,
+      54,
+      46,
+      45,
+      49,
+      50,
+      47,
+      47,
+      55,
+      51,
+      50,
+      49,
+      46,
+      51,
+      63,
+      55,
+      53,
+      50,
+      45,
+      44,
+      46,
+      44,
+      45,
+      46,
+      51,
+      45,
+      44,
+      45,
+      45,
+      46,
+      47,
+      45,
+      45,
+      46,
+      47,
+      49,
+      46,
+      47,
+      47,
+      45,
+      46,
+      47,
+      47,
+      54,
+      53,
+      45,
+      47,
+      47,
+      44,
+      46,
+      44,
+      45,
+      45,
+      46,
+      47,
+      43,
+      45,
+      45,
+      45,
+      46,
+      44,
+      45,
+      47,
+      45,
+      46,
+      46,
+      45,
+      45,
+      45,
+      47,
+      45,
+      47,
+      46,
+      44,
+      58,
+      46,
+      45,
+      45,
+      44,
+      46,
+      45,
+      47,
+      45,
+      45,
+      45,
+      44,
+      44,
+      44,
+      46,
+      45,
+      50,
+      47,
+      47,
+      45,
+      44,
+      44,
+      43,
+      46,
+      46,
+      52,
+      44,
+      45,
+      45,
+      51,
+      43,
+      43,
+      43,
+      44,
+      44,
+      45,
+      44,
+      45,
+      44,
+      43,
+      43,
+      45,
+      47,
+      44,
+      45,
+      46,
+      45,
+      44,
+      44,
+      45,
+      45,
+      43,
+      45,
+      47,
+      43,
+      44,
+      44,
+      44,
+      50,
+      45,
+      43,
+      44,
+      43,
+      43
+    ],
+    "trackerWorkerWorkingSetMb": "77"
+  },
+  "note": "synthetic face; hardware unverified"
+}

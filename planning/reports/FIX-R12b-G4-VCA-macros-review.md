@@ -3,6 +3,8 @@
 Agent: claude-opus
 Result: done
 
+Re-promotion note (2026-11-21, claude-opus): the runner promoted this task again after it was finished. Checked: b93fc0efb is an ancestor of HEAD; the `.mm-details-menu-panel > .mx-vca-tools` surface rules are in components/music/mixer.css:51-62; final review 5e9882b3d PASS; leftover polish sits in queue-hold/3712c1bc (review cap reached). Re-ran `node --import ./test/ts-hooks.mjs --test test/vca.test.ts test/vcaMacros.test.ts test/vcaLaneMacroRange.test.ts`: tests 18, pass 18, fail 0. No code change, no new queue file.
+
 Journey status: Music → mixer → VCA (add, members, fader, Spill, Fold, export) passes in the real app at 1366x768 and 1440x900 (harness mixer-vca passAll at both sizes). No passing journey stage regressed: full suite 5412 tests, 5404 pass, 0 fail, 8 skipped.
 
 ## What and why

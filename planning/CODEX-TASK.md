@@ -1,47 +1,42 @@
-﻿## STATE (updated 2026-11-21T23:00:00Z by claude)
-Last commit: 375b5557d UIREVIEW-LIVE-templates: FAIL 1 medium (help paragraph); reserve FIX Ids (cursor)
-Done: UIREVIEW-LIVE-templates (FAIL: 0 high, 1 medium — always-visible templates help paragraph; FIX Ids 1200b23a/1200b23b reserved for manager)
-Next action: stop — task complete; manager places FIX if desired
+﻿## STATE (updated 2026-11-21 by claude-opus)
+Last commit: (this commit) UIREVIEW-R12b-EP2-modulation-follower-engine verdict PASS
+Done: cp1 (follower check re-run 10/10 at 1366x768 + 1440x900, 7 themes read), cp2 (help shot already in page, offlineHelp 3/3), cp3 (verdict PASS, no fix task)
+Next action: none; task done
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (pre-existing dirty paths from other sessions left untouched)
 
 # Task
-
 Status: done
-Id: UIREVIEW-LIVE-templates
-Release: 1.7.0
-Lane: A
 Model: opus
-Size: medium
-Overlap-ok: yes
-Depends: LIVE-templates
-Owns: planning/reports/UIREVIEW-LIVE-templates.md; follow-up FIX task file only if high/medium findings (manager places)
-Must-not-touch: product code unless filing a FIX task; stable checkout/data; runner/release scripts; queues (except naming FIX Id in report)
-Tests: none (read-only review); Read board/app PNGs per UIREVIEW-TEMPLATE
-Patent: none
-Common: planning/templates/UIREVIEW-TEMPLATE.md
+Agents: claude-opus
+Id: UIREVIEW-R12b-EP2-modulation-follower-engine
+Release: 1.6.12
+Lane: A
+Size: small
+Depends: R12b-EP2-modulation-follower-engine
+Owns: planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/shots/*modulation*, docs/help/music/modulation.md, docs/help/music/images/modulation*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/modulat*, planning/reports/UIREVIEW-R12b-EP2-modulation-follower-engine.md
+Must-not-touch: native/**; src/shared/music/modulation.ts engine fold; stable checkout/data; runner/release scripts
+Patent: none known
+Tests: npm run typecheck; test/modulationFollowerDialog.test.tsx; harness check(s) named below
 
 # Goal
-Independent UI review of Live scene-template picker/apply/edit flows against brand kit intent and ux-guidelines: five templates discoverable, apply is undoable, missing-asset states honest, themes readable.
+Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Audio follower card added to the
+Modulation dialog by R12b-EP2-modulation-follower-engine (commit on develop, see its report): Type "Audio follower",
+"Listens to" source picker, Attack / Release sliders, Modulate picker limited to track Volume / Pan, plain-language notices
+(later / same / removed / folder source, effect or master target).
 
-# Acceptance
-- Difference table + verdict PASS only with 0 critical/high; medium â†’ one FIX + re-review Ids.
-- Reviewer Reads real harness shots from LIVE-templates.
-- Confirm apply never looks destructive without undo; no third-party brand names.
+## Checkpoints
+1. Extend the existing modulation harness check (planning/app/checks/uireview-mixer-modulation.mjs or mixer-modulation.mjs)
+   to add an Audio follower (Kick -> Pad volume) and shoot the card at 1366x768 and 1440x900 in all 7 themes. Done when the
+   check passes and the shots are read (difference table in the report: element | expectation | app | fixed / reason).
+2. Help: add one real harness shot of the follower card to docs/help/music/modulation.md (`npm run help:shot`), regenerate
+   offline help. Done when the image is in the page and offlineHelp tests pass.
+3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
 
-# Manager decisions (2026-11-21 20:05 UTC)
-- Agents must NEVER create planning/OWNER-PRESENT or planning/QUIET. Real-device steps only if planning/OWNER-PRESENT already exists and is dated today; otherwise null-device path only and report real-device evidence as not done.
-- Never change hardware/driver settings, gain, INST, Focusrite Control. Test windows on desktops 2/3/4; never close the owner's apps.
-- No network sending, no RTMP/RTMPS, no OBS/libobs, no kernel driver, no AWS/hosting, no purchases, no GPL/AGPL (LGPL only dynamically linked). Browser sources load only URLs the user explicitly adds (no default remote URLs). Local AI models: no download or network call without explicit user opt-in.
-- Capture/Live: explicit user start, always-visible indicator + one-click Stop; dark behind dev flag; nothing added to docs/automation/exposed-commands.json.
-- No install/uninstall of any Montage Maker installer (installer HOLD).
-
-
-## Runner automatic check FAILED (2026-11-21T14:31:12)
-After commit(s) 041e367..0fd8598: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-B-20261121-143111.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Moved from lane B (2026-11-21T14:31:18)
-Reason: no lane B agent available until Sat 14:58. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions (carried over)
+- Updated by R12b-EP2-follower-effect-targets (claude-opus): the follower's Modulate picker now offers track volume / pan,
+  built-in effect dry/wet and ranged parameters, master volume and master effects (shared `followerCanTarget`); plugin
+  parameters, switch / choice settings and master pan are not offered. Review the longer picker (an effect on Pad and the
+  master in the fixture) as part of checkpoint 1.
+- Follower targets (original): track volume / pan only (engine); other targets show a plain notice.
+- Source must come earlier in the mix (same rule as sidechain keys).

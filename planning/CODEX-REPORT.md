@@ -1,5 +1,5 @@
-# CODEX-REPORT — PERF-parallelism-64gb
-Agent: cursor
-Result: done
-
-Raised `npm test` concurrency 8→12 and qa:ui default shards min(4,cores/2)→min(6,cores/2) on a 20-core / ~64 GB host. Three npm test runs at 12 kept the same sole failure as concurrency-8 re-baseline (`documentPdf` missing `pdf-lib`); mean ~163 s vs 200 s. Two qa:ui runs kept blocking 24; run 2 matched baseline pass 696 / fail 30. Full write-up: planning/reports/PERF-parallelism-64gb.md.
+# CODEX-REPORT
+Task: UIREVIEW-R12b-EP2-modulation-follower-engine | Agent: claude-opus | Result: done
+Full report: planning/reports/UIREVIEW-R12b-EP2-modulation-follower-engine.md
+Journeys: no regression; Music Studio mixer → Modulation → Audio follower works end to end.
+Summary: verdict PASS. Follower harness check 10/10 at 1366x768 and 1440x900, card read in 7 themes; F1-F3 fixes hold with the longer effect/master picker; help shot already in modulation.md (offlineHelp 3/3, follower dialog test 1/1, typecheck clean). One low item held, no fix task.

@@ -17,6 +17,15 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.24: Documents core (first slice)
+- **Documents workspace** inside a project: documents open, edit and recover with the project; in a protected project they stay inside the encrypted project data.
+- **Script, mind maps and math**: script writing, mind maps and LaTeX math rendered with KaTeX (MIT).
+- **Timecode, lyrics and outline**: timed notes with timecode, line-level lyrics, and an outline view.
+- **Backlinks, tasks and versions**: links between documents, a task list per document, and document versions.
+- **Chord track** for songs, as a document.
+- **PDF annotate and visual stamp**: create a blank PDF, add highlight, note and ink marks, and apply them to a working copy; the original bytes are kept. A **visual stamp** is a picture only: it is not a legal electronic signature or certificate. Form fill works only where a PDF already has form fields; otherwise the app says it is not available.
+- Not in this release: cryptographic or certificate PDF signing, syllable-level lyrics, a page-image PDF viewer, deep version compare, and a project-wide task inbox (tasks are per document). Documents on macOS and Linux are not verified.
+
 ## Release 1.6.23: Capture engine core (first slice)
 - **Capture engine** behind the capture setting: recording core with a visible indicator and Stop, separate audio tracks, markers and save-last, capture profiles (stored encrypted), scheduled recording with a visible countdown and Cancel, and quick trim that saves a new clip and never changes the original.
 - Recording only ever starts from your action or a schedule you armed, and stops keep what was recorded.

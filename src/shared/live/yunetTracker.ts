@@ -13,17 +13,29 @@ export interface YunetSession {
 /** Builds the model input tensor value; the host supplies the runtime-specific Tensor class. */
 export type TensorFactory = (data: Float32Array, dims: readonly number[]) => unknown
 
-export const YUNET_INPUT_SIZE = 320
+/** The pinned model has a fixed 640x640 input (ORT rejects 320: "Expected: 640"). */
+export const YUNET_INPUT_SIZE = 640
 
-/** Nearest-neighbour resize to size x size, RGBA -> planar BGR float (what opencv_zoo feeds YuNet). */
+/** Where the frame sits inside the square model input: aspect kept (a stretched 16:9 face is squashed and detects badly). */
+export function letterbox(w: number, h: number, size = YUNET_INPUT_SIZE): { scale: number; offX: number; offY: number } {
+  const scale = Math.min(size / w, size / h)
+  return { scale, offX: (size - w * scale) / 2, offY: (size - h * scale) / 2 }
+}
+
+/** Nearest-neighbour resize into a size x size letterboxed square (zero padding), RGBA -> planar BGR float (opencv_zoo input). */
 export function toYunetInput(rgba: ArrayLike<number>, w: number, h: number, size = YUNET_INPUT_SIZE): Float32Array {
   const out = new Float32Array(3 * size * size)
   if (!(w > 0 && h > 0) || rgba.length < w * h * 4) return out
   const plane = size * size
+  const { scale, offX, offY } = letterbox(w, h, size)
   for (let y = 0; y < size; y++) {
-    const sy = Math.min(h - 1, Math.floor(((y + 0.5) * h) / size))
+    const fy = (y + 0.5 - offY) / scale
+    if (fy < 0 || fy >= h) continue // padding row
+    const sy = Math.floor(fy)
     for (let x = 0; x < size; x++) {
-      const sx = Math.min(w - 1, Math.floor(((x + 0.5) * w) / size))
+      const fx = (x + 0.5 - offX) / scale
+      if (fx < 0 || fx >= w) continue
+      const sx = Math.floor(fx)
       const i = (sy * w + sx) * 4
       const o = y * size + x
       out[o] = rgba[i + 2]!
@@ -56,7 +68,12 @@ export function createYunetTracker(session: YunetSession, makeTensor: TensorFact
       const bbox = collect(outputs, 'bbox')
       if (!cls || !obj || !bbox) return null
       const t: YunetTensors = { cls, obj, bbox }
-      return pickSubject(decodeYunet(t, YUNET_INPUT_SIZE, YUNET_INPUT_SIZE, minScore), YUNET_INPUT_SIZE, YUNET_INPUT_SIZE)
+      const s = pickSubject(decodeYunet(t, YUNET_INPUT_SIZE, YUNET_INPUT_SIZE, minScore), YUNET_INPUT_SIZE, YUNET_INPUT_SIZE)
+      if (!s) return null
+      // Back from letterboxed model space to fractions of the original frame.
+      const { scale, offX, offY } = letterbox(w, h)
+      const clamp = (v: number): number => Math.min(1, Math.max(0, v))
+      return { cx: clamp((s.cx * YUNET_INPUT_SIZE - offX) / (w * scale)), cy: clamp((s.cy * YUNET_INPUT_SIZE - offY) / (h * scale)) }
     }
   }
 }

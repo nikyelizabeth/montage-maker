@@ -792,6 +792,13 @@
     "local": false,
     "menu": []
   },
+  "live.privacyCurtain": {
+    "shortcut": "Mod+Shift+H",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "studio.video": {
     "shortcut": "Mod+Alt+1",
     "also": [],

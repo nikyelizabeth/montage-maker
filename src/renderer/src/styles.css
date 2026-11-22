@@ -11262,6 +11262,9 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
   .home-search { min-width: 56px; }
   .home-search kbd { display: none; }
   .home-top-row { gap: 8px; }
+  /* Documents is a ninth tab: tighter tab padding keeps the whole row inside the window (no sideways scroll) */
+  .home-tabs { margin-left: 0; gap: 2px; }
+  .home-tabs button { padding: 6px 8px; }
 }
 @media (max-width: 1100px) {
   .home-menu-hint, .home-avatar-name, .home-search-text { display: none; }

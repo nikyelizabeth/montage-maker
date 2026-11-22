@@ -255,6 +255,10 @@ import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
+import { createLiveBrowserBroker } from './liveBrowser'
+import { createLiveCredentialStore } from './liveCredentials'
+import { LiveNetworkSink } from './liveNetworkSink'
+import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
@@ -382,6 +386,7 @@ import { modelsRoot } from './models/download'
 import { CLIP_MODEL_ID, MODELS } from '../shared/models'
 import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
 import { createEmbedService } from './index/embedMain'
+import { createTrackService } from './index/trackMain'
 import { capabilitiesFor } from '../shared/entitlements'
 import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../shared/ai'
 import { Assistant } from './ai/assistant'
@@ -1197,6 +1202,7 @@ const models = new ModelManager({
   beforeRemove: async () => {
     await llama.stop().catch(() => {})
     await embedService.stop().catch(() => {})
+    await trackService.stop().catch(() => {})
   },
   onProgress: (p: ModelsProgress) => {
     if (!inDecoy() && !isLocked()) broadcast('models:progress', p)
@@ -1308,6 +1314,7 @@ function stopAiForLock(): void {
   cloud.cancel()
   void llama.stop()
   void embedService.stop()
+  void trackService.stop()
   embedder.dropQueries()
   suggester.clear()
 }
@@ -1317,6 +1324,13 @@ const embedService = createEmbedService({
   root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
   blocked: () => inDecoy() || isLocked(),
   onEvent: (kind) => logSecurityEvent(kind)
+})
+
+/** Live auto-framing tracker: its own worker (never the CLIP one); stopped on lock, decoy, quit and model removal. */
+const trackService = createTrackService({
+  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  blocked: () => inDecoy() || isLocked(),
+  onDiag: (error) => diagLog()?.log('warn', 'main', 'live-track-error', undefined, { error })
 })
 
 /** Model-based indexing phase (plan E2b-1): only at the Smart level, only for a profile that may use the model. */
@@ -2524,8 +2538,17 @@ function registerIpc(): void {
       editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
-    // LIVE-scenes-sources-ui cp1: Live Studio IPC, dark behind MM_FLAG_LIVE_STUDIO. Scene set is stored in the profile folder.
+    // LIVE-scenes-sources-ui cp1 + LIVE-browser + LIVE-privacy: Live Studio IPC, dark behind MM_FLAG_LIVE_STUDIO.
+    // Scene set is stored in the profile folder. Browser sources use per-source in-memory partitions (no persist:).
     const liveFile = path.join(app.getPath('userData'), 'live', 'scenes.json')
+    const liveNotifyDir = path.join(app.getPath('userData'), 'live')
+    const liveNotifications = createLiveNotificationSuppressAdapter({ journalDir: () => liveNotifyDir })
+    void restoreLiveNotificationsAfterCrash(liveNotifications, liveNotifyDir)
+    const liveBrowser = createLiveBrowserBroker({
+      protectedProfile: () => isEncrypted(),
+      profileKey: () => path.basename(app.getPath('userData')),
+      sessionFactory: (partition) => session.fromPartition(partition) as unknown as import('./liveBrowser').LiveBrowserSession
+    })
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
@@ -2537,9 +2560,18 @@ function registerIpc(): void {
         const tmp = `${liveFile}.tmp`
         await writeFile(tmp, JSON.stringify(set), 'utf8')
         await rename(tmp, liveFile)
-      }
+      },
+      browser: liveBrowser,
+      notifications: liveNotifications,
+      // Go Live: no connection exists until the person presses Go Live (live:go-live); the key is sealed with the OS.
+      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: createLiveCredentialStore(() => liveNotifyDir) }
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
+    // Auto-framing tracker: a downscaled frame in, a subject box (or null) out. Refuses (null) when the flag is off, protected, invalid.
+    handle('live:track', (e, frame: unknown) =>
+      devLiveStudioFlag(process.env, app.isPackaged) ? trackService.track(e.sender.id, frame as Parameters<typeof trackService.track>[1]) : null
+    )
+    handle('live:track-stop', async () => { await trackService.stop() })
   }
   // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
   // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.

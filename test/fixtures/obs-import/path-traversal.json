@@ -1,0 +1,29 @@
+{
+  "name": "PathTraversal",
+  "sources": [
+    {
+      "uuid": "33333333-3333-3333-3333-333333333333",
+      "id": "scene",
+      "versioned_id": "scene",
+      "name": "S",
+      "settings": {
+        "items": [
+          {
+            "name": "BadImage",
+            "source_uuid": "44444444-4444-4444-4444-444444444444",
+            "visible": true
+          }
+        ]
+      }
+    },
+    {
+      "uuid": "44444444-4444-4444-4444-444444444444",
+      "id": "image_source",
+      "versioned_id": "image_source",
+      "name": "BadImage",
+      "settings": {
+        "file": "..\\..\\..\\Windows\\System32\\config\\sam"
+      }
+    }
+  ]
+}

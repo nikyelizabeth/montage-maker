@@ -50,3 +50,6 @@ Shots (7 themes × 2 sizes each): `planning/app/shots/mixer-vca-{chip,lane,macro
 
 ## Manager: delete
 none
+
+## Re-promotion note (2026-11-21, Agent: claude-opus)
+The runner promoted this task again after it was done. Checked: `git merge-base --is-ancestor 783f1a9db HEAD` gives exit 0, and re-running `test/vcaLaneMacroRange.test.ts test/vca.test.ts test/vcaMacros.test.ts` on HEAD 174cd690e gives tests 18, pass 18, fail 0. No code change and no new queue file. Result: done.
