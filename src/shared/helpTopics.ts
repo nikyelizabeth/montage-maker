@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'conform' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
 
 
 export interface HelpSection {
@@ -708,6 +708,36 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'quick-montage', 'convert']
+  },
+  {
+    id: 'conform',
+    title: 'Conform to originals',
+    summary: 'Point offline Library items at their original files in a folder you choose: preview what matches and why, conform, then undo.',
+    keywords: ['conform', 'originals', 'offline', 'missing', 'relink', 'match', 'reel', 'timecode', 'name', 'undo', 'proxy', 'moved', 'original files'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'What it does',
+        text: ['Conform to originals finds the original files for offline Library items. You see every match, ambiguous or refused row and its reason before anything changes, then conform the matched items in one step.'],
+        points: [
+          'Only the saved location of each item changes. No files are moved, copied or deleted.',
+          'Matching uses the same content, then reel and start timecode, then clip name. A name alone is accepted only when no fingerprint or length is stored for the item.',
+          'Ambiguous items (two or more originals fit) and mismatched items are never picked; they are reported.',
+          'Undo conform, in the Library bar right after a conform, puts the items back at their previous locations.',
+          'Project timelines are not changed. Slow-motion conform is a different feature.'
+        ]
+      },
+      {
+        heading: 'Using it',
+        steps: [
+          'Select the items to conform, or select nothing to check every missing linked item.',
+          'Click "Conform to originals…" in the Library bar, or press Ctrl K and run "Library: Conform to originals...".',
+          'Choose the folder with the original files and read the preview.',
+          'Click "Conform N items". Use "Undo conform" to put them back.'
+        ]
+      }
+    ],
+    related: ['library', 'protection']
   },
   {
     id: 'browser',

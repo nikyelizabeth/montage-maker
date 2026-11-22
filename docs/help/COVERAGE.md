@@ -131,6 +131,8 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 | RELEASE-MAP 1.6.15 / demo + what's new | Demo / what's new i18n | present: [whats-new.md](whats-new.md) | partial / manual review (R14 scaffold + catalogue `whatsNew.*`; dialog chrome wiring follow-up) |
 | RELEASE-MAP 1.6.15 / tutorials | Journey tutorials for new stages | present: [tutorials/](tutorials/) | partial / missing per new stage until written |
 
+Manual add (CF-conform-help, 2026-11-22): Conform to originals (Library bar, Ctrl K `library.conform`) — page [library/conform-to-originals.md](library/conform-to-originals.md); Tutorial topic `conform` in `src/shared/helpTopics.ts`; harness shots `planning/app/checks/cf-conform-ui.mjs` (Quick). Coverage **present**; in-app Advanced-mode shots exist but are not embedded. Project-timeline conform and interchange round trip are not covered (not built).
+
 ---
 
 ## Historical checklist / matrix candidates

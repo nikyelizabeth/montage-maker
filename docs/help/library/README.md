@@ -8,4 +8,5 @@ This folder is reserved for truthful pages written from tested current behavior.
 | Smart search | [smart-search.md](smart-search.md) |
 | Search everything | [search-everything.md](search-everything.md) |
 | Import / remove original | [import-and-remove-original.md](import-and-remove-original.md) |
+| Conform to originals (offline items) | [conform-to-originals.md](conform-to-originals.md) |
 | Ratings / flags / compare (IG-2) | [../image/culling-ratings.md](../image/culling-ratings.md) |
