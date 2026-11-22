@@ -4,17 +4,22 @@ import { Button, Dialog } from '../ui'
 import { formatBytes } from './StorageDialog'
 
 interface Props {
-  kind?: 'search' | 'assistant'
+  kind?: 'search' | 'assistant' | 'captions'
   onClose: () => void
 }
 
 /** Runtime ids are `llama-<tag>-vulkan|cpu`; the CPU build is for PCs without a suitable graphics card. */
 const isCpuRuntime = (m: ModelInfo): boolean => m.role === 'llm-runtime' && m.id.endsWith('-cpu')
 
-/** The files one dialog needs: the search model, or the assistant's language model plus the chosen llama.cpp build. */
-function partsFor(kind: 'search' | 'assistant', status: ModelsStatus | null, cpuOnly: boolean): ModelInfo[] {
+/** The files one dialog needs: search, assistant (llama + llm), or captions (whisper runtime + ggml-base). */
+function partsFor(kind: 'search' | 'assistant' | 'captions', status: ModelsStatus | null, cpuOnly: boolean): ModelInfo[] {
   if (!status) return []
   if (kind === 'search') return status.models.filter((m) => m.role === 'embed')
+  if (kind === 'captions') {
+    const runtime = status.models.find((m) => m.role === 'stt-runtime')
+    const stt = status.models.find((m) => m.role === 'stt')
+    return runtime && stt ? [runtime, stt] : []
+  }
   const runtime = status.models.find((m) => m.role === 'llm-runtime' && isCpuRuntime(m) === cpuOnly)
   const llm = status.models.find((m) => m.role === 'llm')
   return runtime && llm ? [runtime, llm] : []
@@ -45,6 +50,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
   const lowDisk = all && status?.freeBytes != null && status.freeBytes < needed
   const licences = [...new Set(parts.map((m) => m.licence))].join(', ')
   const assistant = kind === 'assistant'
+  const captions = kind === 'captions'
   // Unpinned entries have no size yet; never show "0 B".
   const sizeEl = total > 0 ? <strong>{formatBytes(total)}</strong> : <strong>a large file</strong>
 
@@ -73,7 +79,12 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
   }
 
   const pct = progress && progress.total > 0 ? Math.min(100, Math.floor((progress.done / progress.total) * 100)) : null
-  const title = assistant ? 'AI model' : 'Search model'
+  const title = captions ? 'Captions engine' : assistant ? 'AI model' : 'Search model'
+  const removeTitle = captions
+    ? 'Deletes the captions engine from this PC (all profiles). Automatic captions stop until it is downloaded again.'
+    : assistant
+      ? 'Deletes AI from this PC (all profiles). It stops working until it is downloaded again.'
+      : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'
 
   return (
     <Dialog
@@ -93,11 +104,8 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
             </Button>
           )}
           {all && status?.canManage && installed && !busy && (
-            <Button
-              onClick={() => void remove()}
-              title={assistant ? 'Deletes AI from this PC (all profiles). It stops working until it is downloaded again.' : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'}
-            >
-              Remove {assistant ? 'AI' : 'model'}
+            <Button onClick={() => void remove()} title={removeTitle}>
+              Remove {captions ? 'engine' : assistant ? 'AI' : 'model'}
             </Button>
           )}
           <Button onClick={onClose} disabled={busy} autoFocus>
@@ -113,12 +121,21 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
           <p className="muted">Models aren’t available right now.</p>
         ) : !all ? (
           <p className="muted">
-            {assistant ? 'AI isn’t part of this version yet.' : 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'}
+            {captions
+              ? 'Captions are not part of this version yet.'
+              : assistant
+                ? 'AI isn’t part of this version yet.'
+                : 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'}
           </p>
         ) : (
           <>
             <p>
-              {assistant ? (
+              {captions ? (
+                <>
+                  Automatic captions need a one-time download of {sizeEl} (whisper.cpp and a speech model). Speech stays on this PC; nothing is
+                  sent to a network service. Shared by every profile on this PC.
+                </>
+              ) : assistant ? (
                 <>
                   AI needs a one-time download of {sizeEl} (a language model and the program that runs it). It runs on this PC only; your media and
                   project never leave it. It is shared by every profile on this PC.

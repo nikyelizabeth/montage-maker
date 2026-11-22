@@ -109,7 +109,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     id: 'advanced',
     title: 'Advanced',
     summary: 'Labs flags and optional online AI',
-    keywords: 'advanced labs experimental flags unfinished private-dev development profile risk online assistant cloud ai optional'
+    keywords: 'advanced labs experimental flags unfinished private-dev development profile risk online assistant cloud ai optional captions speech whisper transcript'
   }
 ]
 
@@ -205,6 +205,7 @@ export const SETTINGS_CONTROLS: readonly SettingsControl[] = [
   { id: 'updates-panel', label: 'Update settings', sectionId: 'updates', keywords: 'updates channel', dataSetting: 'updates-panel' },
   { id: 'labs-panel', label: 'Labs', sectionId: 'advanced', keywords: 'labs flags', dataSetting: 'labs-panel' },
   { id: 'assistant-panel', label: 'Online AI', sectionId: 'advanced', keywords: 'online assistant cloud', dataSetting: 'assistant-panel' },
+  { id: 'captions-panel', label: 'Captions', sectionId: 'advanced', keywords: 'captions speech whisper transcript auto', dataSetting: 'captions-panel' },
   // Wizard
   { id: 'run-setup-wizard', label: 'Run setup wizard', sectionId: 'audio-midi', keywords: 'hardware setup wizard', dataSetting: 'run-setup-wizard' }
 ]

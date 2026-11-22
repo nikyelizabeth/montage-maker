@@ -57,7 +57,16 @@ export type ModelState = 'missing' | 'installed' | 'downloading' | 'unpinned'
 
 export interface ModelInfo {
   id: string
-  role: 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime'
+  role:
+    | 'embed'
+    | 'embed-runtime'
+    | 'llm'
+    | 'llm-runtime'
+    | 'stt'
+    | 'stt-runtime'
+    | 'upscale'
+    | 'interpolate'
+    | 'live-track'
   state: ModelState
   /** Total bytes of all files. */
   size: number

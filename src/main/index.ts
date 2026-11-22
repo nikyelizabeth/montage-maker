@@ -402,6 +402,7 @@ import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
 import { CLIP_MODEL_ID, MODELS } from '../shared/models'
 import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
+import { WhisperHost, createWhisperPrepare } from './ai/whisperTranscriber'
 import { createEmbedService } from './index/embedMain'
 import { createTrackService } from './index/trackMain'
 import { capabilitiesFor } from '../shared/entitlements'
@@ -1210,13 +1211,27 @@ function modelCapabilities(): ReturnType<typeof capabilitiesFor> {
   }
   return capabilitiesFor({ inProfile: true, isAdmin })
 }
+const modelsRootPath = (): string => modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER))
+const whisper = new WhisperHost({ prepare: createWhisperPrepare(modelsRootPath()) })
+const syncWhisperFromStatus = async (): Promise<void> => {
+  if (inDecoy() || isLocked()) {
+    whisper.clear()
+    return
+  }
+  const st = await models.status()
+  await whisper.sync((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
+}
 const models = new ModelManager({
-  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  root: modelsRootPath(),
   entries: MODELS,
   caps: modelCapabilities,
   blocked: () => inDecoy() || isLocked(),
-  onEvent: (kind) => logSecurityEvent(kind),
+  onEvent: (kind) => {
+    logSecurityEvent(kind)
+    if (kind === 'model-verified' || kind === 'model-removed') void syncWhisperFromStatus()
+  },
   beforeRemove: async () => {
+    whisper.clear()
     await llama.stop().catch(() => {})
     await embedService.stop().catch(() => {})
     await trackService.stop().catch(() => {})
@@ -1258,7 +1273,7 @@ void soundPacks.init().catch(() => {})
 
 /** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
 const llama = new LlamaServer({
-  prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
+  prepare: createPrepare(modelsRootPath(), MODELS, async () => {
     const st = await models.status()
     return pickVariant((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
   }),
@@ -1326,6 +1341,7 @@ async function assistantStatus(): Promise<AssistantStatus> {
 function stopAiForLock(): void {
   models.cancelAll()
   soundPacks.cancelActive()
+  whisper.clear()
   assistant.clear()
   chats.reset()
   cloud.cancel()
@@ -4379,6 +4395,7 @@ app.whenReady().then(async () => {
         else cancelProxies()
       } else {
         if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
+        void syncWhisperFromStatus()
         void sendPendingProject()
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {
