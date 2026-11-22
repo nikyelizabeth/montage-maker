@@ -26,13 +26,14 @@ import {
 } from '../../../../shared/imageSyncEdits'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
 import { editedOutputSize } from './editedOutputSize'
+import { MaskOverlay, MasksPanel, useImageMasks } from './imageMasksUi'
 
 export { editedOutputSize } from './editedOutputSize'
 
 interface Opened { path: string; width: number; height: number; preview: string }
 
 const LABEL: Record<ImageExportFormat, string> = { png: 'PNG (lossless)', jpeg: 'JPEG', webp: 'WebP' }
-type Panel = 'crop' | 'adjust' | 'filter'
+type Panel = 'crop' | 'adjust' | 'filter' | 'local'
 type Aspect = 'free' | '1:1' | '4:3' | '3:2' | '16:9'
 const ASPECTS: { value: Aspect; label: string; r?: number }[] = [
   { value: 'free', label: 'Free' }, { value: '1:1', label: '1 : 1', r: 1 }, { value: '4:3', label: '4 : 3', r: 4 / 3 },
@@ -205,6 +206,7 @@ export function ImageWorkspace(): React.JSX.Element {
   }
 
   const edit = (patch: Partial<QuickEditStack>): void => setStack((s) => cleanQuickEdit({ ...s, ...patch }))
+  const masks = useImageMasks(stack, edit)
   const turn = (by: 90 | 270): void => edit({ turn: (((stack.turn + by) % 360) as QuickEditTurn), crop: undefined })
   const crop = stack.crop ?? { x: 0, y: 0, w: 1, h: 1 }
   const setCrop = (c: Partial<typeof crop>): void => edit({ crop: { ...crop, ...c } })
@@ -303,6 +305,7 @@ export function ImageWorkspace(): React.JSX.Element {
                 data-testid="image-preview"
                 style={{ maxWidth: '100%', maxHeight: 'min(60vh, 520px)', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', objectFit: 'contain' }}
               />
+              {panel === 'local' && !showBefore ? <MaskOverlay m={masks} /> : null}
               {cropGuide ? (
                 <div
                   data-testid="qe-crop-guide"
@@ -326,8 +329,9 @@ export function ImageWorkspace(): React.JSX.Element {
               label={t('image.quickEdit')}
               value={panel}
               onChange={setPanel}
-              items={[{ id: 'crop', label: 'Crop', testId: 'qe-tab-crop' }, { id: 'adjust', label: 'Adjust', testId: 'qe-tab-adjust' }, { id: 'filter', label: 'Filter', testId: 'qe-tab-filter' }]}
+              items={[{ id: 'crop', label: 'Crop', testId: 'qe-tab-crop' }, { id: 'adjust', label: 'Adjust', testId: 'qe-tab-adjust' }, { id: 'filter', label: 'Filter', testId: 'qe-tab-filter' }, { id: 'local', label: 'Local', testId: 'qe-tab-local' }]}
             />
+            {panel === 'local' ? <MasksPanel m={masks} /> : null}
             {panel === 'crop' ? (
               <div data-testid="qe-crop" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', gap: 8 }}>

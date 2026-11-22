@@ -88,3 +88,4 @@
 2026-11-22 | PREP-1.7.2 | Agent: claude | n/a | waiting | QA-1.7.2 only partial; queued 1400z2b-QA-1.7.2b re-run, no prep checks run
 2026-11-22 | QA-1.7.2c | Agent: claude | (this commit) | done | typecheck, npm test 6889 (6877 pass/0 fail/12 skipped), build, health, audit, bench, journeys 58/58 OK; MAP regenerated; qa:ui pr 726 pass 0 fail
 2026-11-22 | PREP-1.7.2 | Agent: Claude | (this commit) | done | version 1.7.2, What's new Image Studio section, static checks only (no new deps, no GPL/Lensfun), whatsNew+updateDataSafety 14 pass
+2026-11-22 | IMG-masks | Agent: Claude | 997e8aebc + cp3 commit | done | Image Studio Local tab: rect/ellipse/lasso/brush/linear/radial masks on additive quick-edit field; 7 mask tests, npm test 6884 pass 0 fail, harness 12/12, health OK, MAP regenerated
