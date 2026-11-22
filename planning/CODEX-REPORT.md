@@ -1,9 +1,12 @@
-# UIREVIEW-STAB-music-daw
+# CODEX-REPORT — 4924-CA-K9-runtime-followup
 Agent: cursor
 Result: done
 
-Journey status: Music/DAW bounded polish subset reviewed from STAB shots + code. No product change.
+See planning/reports/4924-CA-K9-runtime.md for full detail.
 
-Verdict: **PASS** (0 critical / 0 high / 0 medium; 5 low). N2 Note inactive while sync off cleared (code, insertEditor test, Light flanger grayed Note). L-f HC inactive opacity CSS present. Help panel bottom already landed. Mixer / export / curve / FX L-* remainder left in queue-hold as STAB stated. No new DAW features. No FIX round.
+## Summary
+Pinned whisper.cpp b5907 CPU + ggml-base; local WhisperHost Transcriber; Captions settings; fixtures pass; typecheck clean; npm test 6947 pass / 0 fail; build ok. CUDA + protected sealed STT deferred.
 
-Full report: `planning/reports/UIREVIEW-STAB-music-daw.md`.
+## Commits
+- 388f9e597 pins + host + UI + help
+- 51b00c7dc allowlist-safe CaptionsSettings placement

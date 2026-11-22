@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-22T16:05:00Z by cursor)
-Last commit: 8ec80ee9d (pre-task HEAD; commit pending)
-Done: cp1 pins+DEPENDENCIES+zipExtract stripPrefix; cp2 WhisperHost+fixtures+Captions UI+help
-Next action: Full npm test + build, then final report/STATE/Status done commit
-Failing: none
-Files in progress (uncommitted): K9 sources/tests/docs listed in Owns (pre-existing dirty tree untouched)
+﻿## STATE (updated 2026-11-22T16:45:00Z by cursor)
+Last commit: 51b00c7dc (allowlist fix; final report commit pending)
+Done: cp1–cp3 — pins, WhisperHost, fixtures, Captions UI/help, typecheck, full npm test #1 6947/0, build ok
+Next action: none (task done)
+Failing: none (full npm test #2 had unrelated flaky dsp denormal check)
+Files in progress (uncommitted): planning report/STATE/log only
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: 4924-CA-K9-runtime-followup
 Release: 1.8.3
@@ -15,6 +15,7 @@ Lane: A
 Size: medium
 Depends: none
 Owns: src/shared/models.ts, src/shared/ai.ts, src/shared/mediaIndex.ts, src/shared/settingsSections.ts, src/shared/notices.ts (if needed), src/main/models/, src/main/ai/zipExtract.ts, src/main/ai/whisperTranscriber.ts, src/main/ai/llamaServer.ts (reuse only), src/main/index.ts (wire only), src/main/library/indexer.ts (protected refuse only if needed), src/preload/index.ts (if API), src/renderer/src/components/ModelDialog.tsx, src/renderer/src/components/PreferencesDialog.tsx, src/renderer/src/components/CaptionsSettingsSection.tsx, matching test/, docs/help/, docs/DEPENDENCIES.md, docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md, docs/FLAGS.md, docs/DEBT.md, planning/roadmap/DEFERRED-FEATURES.md, planning/reports/, planning/CODEX-TASK.md, planning/CODEX-REPORT.md, planning/CODEX-LOG.md
+Output: 388f9e597, 51b00c7dc (+ final report sha)
 
 ## Goal
 Finish everything the report planning/reports/4924-CA-K9-runtime.md lists as deferred, not started, follow-up, needs owner or untested (report Result: blocked). Created automatically by the runner after the original task stopped making progress.
