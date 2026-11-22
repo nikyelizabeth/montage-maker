@@ -1,38 +1,39 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (FIX-QA-1.7.1-health)
-Done: 1, 2, 3
-Next action: none; task complete
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: FIX-QA-1.7.1-health
+Id: PREP-1.7.1
 Release: 1.7.1
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: small
 Overlap-ok: yes
-Depends: QA-1.7.1
-Owns: src/renderer/src/App.tsx; src/renderer/src/components/MediaPlayer.tsx; src/renderer/src/components/live/LiveWorkspace.tsx; new pure helper files beside them; docs/MAP.md; planning/reports/FIX-QA-1.7.1-health.md
-Must-not-touch: stable checkout/data; scripts/health baseline (never `--update` to make it pass); publishing; QUIET; OWNER-PRESENT
-Tests: npm run typecheck; npm run health:check; tests covering the touched components (live-*, player, app shell); full npm test before the last commit; npm run docs:map:check
-Patent: none
+Depends: QA-1.7.1b, FIX-REVIEW-1.7.1-ml
+Owns: planning/reports/PREP-1.7.1.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if broadcast deps changed)
+Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; OWNER-PRESENT; QUIET; docs/automation/exposed-commands.json
+Tests: static installer checks only; typecheck if docs touched; no live install
+Patent: distribution notices only
 
 # Goal
-`npm run health:check` failed in QA-1.7.1 with 3 new serious regressions (verbatim):
-- FAIL Complexity grew in already-high function: src/renderer/src/components/MediaPlayer.tsx::MediaPlayer#1 59 -> 63 (from IMG-core-c "Edit in Image Studio")
-- FAIL NEW high-complexity function: src/renderer/src/App.tsx::appShellPages#1 = 40 (threshold 40)
-- FAIL NEW high-complexity function: src/renderer/src/components/live/LiveWorkspace.tsx::LiveWorkspace#1 = 40 (threshold 40) (from the 1.7.1 chat/alerts + schedule panels)
+Prep milestone 1.7.1: **static installer checks only** (NO live install/uninstall). Confirm notices/DEPENDENCIES cover any new licence-clean RTMP/chat deps; FFmpeg corresponding-source rules unchanged unless this cut touched the build (owner required for build changes).
 
-Lower each below its baseline by extracting pure helpers / nested slices (same technique as ARCH-complexity-paydown-1.6.9). No behaviour change, no feature removal.
+# Acceptance
+- Static checklist complete in report; no live install performed by agents.
+- Any new third-party licence recorded; no GPL/libobs slipped in.
+- QA-1.7.1 is Result: done with no critical/high open.
 
-# Checkpoints
-1. MediaPlayer#1 back to <= 59; done when health:check no longer lists it.
-2. appShellPages#1 and LiveWorkspace#1 < 40; done when health:check lists neither.
-3. `npm run health:check` passes; regenerate MAP; full npm test green before the last commit.
+# Done when
+PREP report committed; static checks listed; ready for runner R-release.
+
+# Manager rules (1.7.1 broadcasting)
+- Network traffic ONLY after explicit user Go Live, to a destination the user typed; no default endpoints; no telemetry.
+- Stream keys/tokens only in secure OS storage (main); never logged, never in project files, argv, or diagnostics plaintext.
+- No OBS/libobs embedding. OBS import = parse user-exported scene-collection JSON only (no OBS binaries/plugins).
+- RTMP/RTMPS via existing FFmpeg path or licence-clean (MIT/BSD/Apache; LGPL dynamic only) library; no GPL/AGPL; no purchases; no paid services; no AWS/hosting/CDN.
+- Platform chat/alerts only via userâ€™s own account + OAuth they start; platforms needing app registration/secrets/paid tier â†’ 90-DEFERRED (keep interface).
+- Stay dark behind `liveStudio`; always-visible recording/live indicator + one-click Stop + distinct LIVE/on-air indicator; privacy curtain applies to broadcast output.
+- CI: null-device / local loopback RTMP test server only. Real platform streaming evidence only when `planning/OWNER-PRESENT` exists dated today. Agents never create OWNER-PRESENT or QUIET.
+- Nothing added to docs/automation/exposed-commands.json.
 
 # Manager decisions
-- Do not refresh the health baseline: the QA gate requires no NEW serious regression.
+- Prep = static only (permanent CURRENT-RULES).
