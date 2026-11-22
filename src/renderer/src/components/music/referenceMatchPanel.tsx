@@ -166,14 +166,14 @@ export function ReferenceMatchPanel({
       <input /* qa-ui-allow: native file picker, no shared file control exists */ ref={refInput} type="file" accept="audio/*" hidden data-testid="reference-match-file" onChange={(e) => { void load(e.target.files?.[0], 'reference'); e.target.value = '' }} />
       <input /* qa-ui-allow: native file picker, no shared file control exists */ ref={mixInput} type="file" accept="audio/*" hidden data-testid="reference-match-mix-file" onChange={(e) => { void load(e.target.files?.[0], 'mix'); e.target.value = '' }} />
 
-      <p className="muted small">
+      <p className="muted small refmatch-profile">
         Reference: <ProfileLine p={ref} testId="reference-match-ref" />
       </p>
       <Button data-testid="reference-match-load" disabled={busy !== null} onClick={() => refInput.current?.click()} title="Measure a reference recording (WAV, FLAC, MP3, AAC, OGG); the first 10 minutes are used">
         Choose reference…
       </Button>
 
-      <p className="muted small">
+      <p className="muted small refmatch-profile">
         Mix: <ProfileLine p={mix} testId="reference-match-mix" />
       </p>
       {capture ? (

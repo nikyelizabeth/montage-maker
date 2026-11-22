@@ -2479,6 +2479,9 @@ export default function App(): React.JSX.Element {
     'image.rotateLeft': { run: () => { openPage('image'); requestImageCommand('rotateLeft') } },
     'image.rotateRight': { run: () => { openPage('image'); requestImageCommand('rotateRight') } },
     'image.resetEdits': { run: () => { openPage('image'); requestImageCommand('resetEdits') } },
+    'image.merges': { run: () => { openPage('image'); requestImageCommand('openMerges') } },
+    'image.thumbnail': { run: () => { openPage('image'); requestImageCommand('openThumbnail') } },
+    'image.socialTemplates': { run: () => { openPage('image'); requestImageCommand('openSocialTemplates') } },
     'documents.newTxt': {
       run: () => {
         openPage('documents')

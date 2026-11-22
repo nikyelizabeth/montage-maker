@@ -53,69 +53,419 @@
       "list": "none",
       "text": "Low end +3.0 dB (low shelf 80 Hz) i",
       "tip": true,
-      "h": 36
+      "h": 24
     },
     {
       "list": "none",
       "text": "Air −5.0 dB (high shelf 12 kHz) i",
       "tip": true,
-      "h": 36
+      "h": 24
     },
     {
       "list": "none",
       "text": "Master volume +4.0 dB i",
       "tip": true,
-      "h": 36
+      "h": 24
     },
     {
       "list": "none",
       "text": "Stereo width 150 % (Utility on Master) i",
       "tip": true,
-      "h": 36
+      "h": 24
     }
   ],
   "panelByTheme": {
     "mirage": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(156, 162, 178)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "studio": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(153, 159, 175)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "hardware": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(154, 161, 176)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "light": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(83, 91, 106)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "gray": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(197, 201, 208)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "pink": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(207, 165, 189)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     },
     "hc": {
-      "w": 191,
-      "h": 831,
+      "w": 389,
+      "h": 718,
       "color": "rgb(208, 212, 224)",
-      "inWindow": true
+      "inWindow": true,
+      "sw": 387,
+      "cw": 387,
+      "lineSw": [
+        [
+          371,
+          371,
+          1408,
+          1417
+        ],
+        [
+          371,
+          371,
+          1408,
+          1417
+        ]
+      ],
+      "lineCss": [
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          10,
+          366,
+          "\"reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB\""
+        ],
+        [
+          "muted small refmatch-profile",
+          "block",
+          "normal",
+          "anywhere",
+          "inline",
+          "normal",
+          9,
+          298,
+          "\"mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB\""
+        ]
+      ],
+      "widest": [],
+      "noOverflow": true,
+      "fullInside": true,
+      "linesFit": true,
+      "moveH": [
+        24,
+        24,
+        24,
+        24
+      ]
     }
   },
   "status": "Applied 4 moves as one step. Play to listen; Undo (or Ctrl Z) takes it back.",
@@ -151,7 +501,7 @@
   "afterCapture": {
     "lines": [
       "Reference: reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB",
-      "Mix: Live mix · 2 s · -13.5 LUFS · peak -12.0 dBFS · crest 4.0 dB",
+      "Mix: Live mix · 2 s · -13.5 LUFS · peak -12.0 dBFS · crest 4.1 dB",
       "Applied 4 moves as one step. Play to listen; Undo (or Ctrl Z) takes it back."
     ],
     "buttons": [
@@ -208,8 +558,16 @@
       "pass": true
     },
     {
-      "name": "panel inside the window width in every theme",
-      "pass": false
+      "name": "panel inside the window width and at full Tools-column width (w >= 360) in every theme",
+      "pass": true
+    },
+    {
+      "name": "no clipping: panel scrollWidth <= clientWidth, Full segment inside, profile lines fit",
+      "pass": true
+    },
+    {
+      "name": "each move row one line (h <= 28) in every theme",
+      "pass": true
     },
     {
       "name": "Preview moves pressed",
@@ -244,5 +602,5 @@
       "pass": true
     }
   ],
-  "passAll": false
+  "passAll": true
 }

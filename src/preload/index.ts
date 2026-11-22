@@ -1200,7 +1200,42 @@ const api = {
     ): Promise<
       | { ok: true; id: string; count: number; results: { path: string; stack: unknown; unchanged: boolean }[] }
       | { ok: false; reason: string }
-    > => ipcRenderer.invoke('image:studio-sync', source, groups, targets)
+    > => ipcRenderer.invoke('image:studio-sync', source, groups, targets),
+    /** Multi-select sources for panorama / HDR / focus merge (IMG-merges). */
+    mergePick: (): Promise<string[]> => ipcRenderer.invoke('image:studio-merge-pick'),
+    /** Save dialog for the NEW merged file (never overwrites a source). */
+    mergeSave: (mode: string, format: 'png' | 'jpeg' | 'webp'): Promise<string | null> =>
+      ipcRenderer.invoke('image:studio-merge-save', mode, format),
+    /** Queue a photo-merge job on the existing Jobs list; originals untouched. */
+    merge: (req: {
+      mode: 'panorama' | 'hdr' | 'focus'
+      sources: string[]
+      dest: string
+      format: 'png' | 'jpeg' | 'webp'
+    }): Promise<{ ok: true; id: string; dest: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-merge', req),
+    /** Save dialog for a NEW thumbnail file (IMG-thumbnail). */
+    thumbnailSave: (spec: unknown): Promise<string | null> => ipcRenderer.invoke('image:studio-thumbnail-save', spec),
+    /** Export a template thumbnail (new file only; originals untouched). */
+    thumbnail: (
+      src: string,
+      dest: string,
+      spec: unknown,
+      edits?: unknown
+    ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-thumbnail', src, dest, spec, edits),
+    /** Save dialog for a NEW social-template draft/export (IMG-social-templates). */
+    socialSave: (doc: unknown): Promise<string | null> => ipcRenderer.invoke('image:studio-social-save', doc),
+    /** Materialize a bundled social template as a NEW draft file (open in Image Studio). */
+    socialOpen: (doc: unknown, dest: string): Promise<{ ok: true; path: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-social-open', doc, dest),
+    /** Export a social template composition as a NEW file (originals untouched). */
+    socialExport: (
+      doc: unknown,
+      dest: string,
+      edits?: unknown
+    ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-social-export', doc, dest, edits)
   },
   /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
   live: {

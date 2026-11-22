@@ -8,7 +8,10 @@ import { access, rename, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import sharp, { type Sharp } from 'sharp'
-import { checkImageBudget, exportTimeBudgetMs, runInSlices } from '../shared/imageBudget'
+import { checkImageBudget, exportTimeBudgetMs, IMAGE_SLICE_PIXELS, runInSlices } from '../shared/imageBudget'
+import { applyImageFilters, imageFiltersActive } from '../shared/imageFilters'
+import { applyImageRetouch, imageRetouchActive } from '../shared/imageRetouch'
+import { localAdjustmentRenderer, localAdjustmentsActive } from '../shared/imageMasks'
 import { isProtectedPath } from '../shared/library'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, isIdentityQuickEdit } from '../shared/imageQuickEdit'
 import { checkImageExportTarget, cleanImageExportOptions, isImageStudioStill, type ImageExportOptions } from '../shared/imageStudio'
@@ -18,7 +21,15 @@ export const IMAGE_STUDIO_CHANNELS = [
   'image:studio-pick-many',
   'image:studio-open',
   'image:studio-export',
-  'image:studio-sync'
+  'image:studio-sync',
+  'image:studio-merge',
+  'image:studio-merge-pick',
+  'image:studio-merge-save',
+  'image:studio-thumbnail',
+  'image:studio-thumbnail-save',
+  'image:studio-social-save',
+  'image:studio-social-open',
+  'image:studio-social-export'
 ] as const
 
 /** The biggest side of the preview; the original is never resized by opening it. */
@@ -56,6 +67,20 @@ export async function applyQuickEdit(img: Sharp, stackRaw: unknown): Promise<Sha
   const out = await cur.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   // Sliced with event-loop yields: a 100 MP still must not freeze the main process (IMG-large-budget).
   await runInSlices(out.data, (s) => applyQuickEditColourRgba8(s, stack))
+  if (localAdjustmentsActive(stack.local)) {
+    // Local adjustments (IMG-masks): row bands of about one slice each, yielding between bands like runInSlices.
+    const { width: w, height: h } = out.info
+    const render = localAdjustmentRenderer(stack.local, w, h)
+    const rows = Math.max(1, Math.floor(IMAGE_SLICE_PIXELS / Math.max(1, w)))
+    for (let y = 0; y < h; y += rows) {
+      render(out.data, y, Math.min(h, y + rows))
+      await new Promise<void>((r) => setImmediate(r))
+    }
+  }
+  // Retouch strokes (IMG-retouch): after colour and local adjustments, before the filters; normalised coordinates, so preview and export agree.
+  if (imageRetouchActive(stack.retouch)) await applyImageRetouch(out.data, out.info.width, out.info.height, stack.retouch)
+  // Filters (IMG-filters): ratios of the shorter side, so preview and export agree; band-sliced with yields.
+  if (imageFiltersActive(stack.filters)) await applyImageFilters(out.data, out.info.width, out.info.height, stack.filters)
   return sharp(out.data, { raw: { width: out.info.width, height: out.info.height, channels: 4 } })
 }
 
@@ -104,7 +129,7 @@ export async function exportStill(src: unknown, dest: unknown, options: unknown,
     // openImage applied the EXIF turn. Budget gate before heavy work (IMG-large-budget).
     let img = (await openImage(src)).clone()
     const meta = await img.metadata()
-    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined)
+    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined, edits !== undefined && (imageFiltersActive(cleanQuickEdit(edits).filters) || imageRetouchActive(cleanQuickEdit(edits).retouch)))
     if (!gate.ok) return { ok: false, reason: gate.reason }
     const started = performance.now()
     // Quick-edit rematerialises RGBA8. Keep path copies EXIF/IPTC/XMP via keepMetadata when there are no

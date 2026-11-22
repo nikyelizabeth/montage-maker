@@ -109,7 +109,7 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
   }
 
   return (
-    <section className="mixer-monitor" data-testid="mastering-panel" role="group" aria-label="Mastering">
+    <section className="mixer-monitor mixer-mastering" data-testid="mastering-panel" role="group" aria-label="Mastering">
       <h4 className="mx-name">
         Mastering
         <InfoTip topic="Mastering panel">

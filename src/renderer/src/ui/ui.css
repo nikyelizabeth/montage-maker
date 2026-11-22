@@ -156,6 +156,17 @@
   min-inline-size: 15rem;
   padding-inline-end: var(--space-3);
 }
+/* Five tabs (Crop/Adjust/Filter/Local/Retouch) must fit the 300 px panel: share the width instead of fixed padding. */
+.image-edit-panel > .ui-tabs-segmented {
+  width: 100%;
+  box-sizing: border-box;
+}
+.image-edit-panel > .ui-tabs-segmented .ui-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  font-size: var(--font-sm);
+}
 .ui-radio-group {
   display: flex;
   flex-direction: column;
