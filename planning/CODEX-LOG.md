@@ -147,3 +147,4 @@
 2026-11-22 | QA-1.7.4b | Agent: Claude | see git log | blocked | browser-real-clicks.mjs still exits 1; screenshot shows Bitdefender "Most protection layers are off" toast covering the All-bookmarks context menu; owner must dismiss/disable it; check not changed
 2026-11-22 | FIX-UIREVIEW-R12b-surround-panner | Agent: claude-opus | bc2dae3f7 | done | re-promotion: fix already on HEAD (ancestor check exit 0); surroundPannerKeys 3/3 pass; no code change
 2026-11-22 | TL-retime-map | Agent: Claude | see git log | done | SF-1 ramp model (Remap.ramp, requires speed-ramp, setClipRamp, clip.ramp op); 27+74 targeted tests pass, typecheck clean
+2026-11-22 | TL-jl-drag | Agent: Claude | d19c7662c | partial | J/L sound strip drawn + edge drag (one undo, clamped); jl.test.ts 11/11, typecheck clean; harness/shots deferred to queue/TL-jl-dragb-harness.md

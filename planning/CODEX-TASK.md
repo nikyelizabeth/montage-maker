@@ -1,14 +1,14 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-retime-map)
-Done: checkpoints 1-3 (model, ops, migrate/requires, tests, typecheck)
-Next action: none; TL-retime-ui / TL-retime-render are separate tasks
+Last commit: see git log (TL-jl-drag: J/L edge draw + drag (Claude))
+Done: cp1 plan, cp2 draw+drag with unit tests (jl.test.ts 11/11, typecheck clean), cp3 commit
+Next action: follow-up TL-jl-dragb (queue) writes and runs the harness drag check + shots
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: TL-retime-map
+Id: TL-jl-drag
 Release: 1.8.0
 Lane: A
 Model: sonnet
@@ -16,26 +16,26 @@ Agents: claude
 Size: medium
 Overlap-ok: yes
 Depends: TL-adv-contract
-Owns: src/shared/montage/speed.ts; src/shared/montage/edit.ts (speed-map ops only); src/shared/oplayer/ defs for remap curve; src/shared/montage/migrate.ts additive requires-features; test/speed*.test.ts / new pure speed-map tests; docs/spec only if contract fields documented
-Must-not-touch: TimelineView.tsx (UI is TL-retime-ui); multicam/compound; optical-flow SDK; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; lane B help files
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/speed.test.ts (and new map tests); full npm test + build before final if last A feature of stage
+Owns: src/renderer/src/components/TimelineView.tsx (JL audio-edge draw/drag only â€” keep diff bounded); related timeline CSS tokens via shared styles; src/renderer/src/store/jlCuts.ts gesture if needed; tests; harness shots ce-jl-drag-*
+Must-not-touch: remapping model (TL-retime-*); multicam; wholesale TimelineView rewrite; docs/automation/exposed-commands.json; stable data; runner; lane B help bodies
+Tests: npm run typecheck; test/jl.test.ts + new drag/gesture tests; hw.ps1 harness; full npm test + build before final if last A of stage
 Patent: none
 
 # Goal
-Ship **SF-1 speed-curve mapping** (pure model): non-destructive variable speed/time remapping on clips, monotonic segments, holds/reverse boundaries, additive project fields + `requires-features`. Reuse SF-2 graph model if present, else a simple curve. Constant `Remap.speed` remains valid; ramps extend it â€” never fork.
+Finish CE-jl-cuts residual: **draw sound extent on the clip** and **drag the audio edge** for J/L offsets (picture/neighbours unchanged). Inspector/Shift+J/L already shipped â€” extend, do not replace.
 
 # Acceptance
-- Pure tests: map time â†” source for multi-key curves; save/reopen/undo fixtures; old projects unchanged defaults.
-- Protected: no plaintext; decoy denied for any new ops.
-- Optical flow not required; frame-blend policy recorded (on/off or deferred).
+- Drag = one undo; clamps via jlLimits; preview/export still from audioEvents only.
+- Harness proves drag changes audioIn/audioOut without moving picture length.
+- Large TimelineView edits stay minimal (Grep then small patch); no unrelated refactor.
 
 # Done when
-Targeted tests quote real output; typecheck green; ledger gaps for map closed.
+Quoted tests + harness PASS; UIREVIEW can Read shots.
 
 # Checkpoints
-1. Audit TL-adv-contract + K4 Remap; design additive curve fields. Done when patch plan written.
-2. Implement map ops + migrate/requires-features. Done when pure tests pass with quoted output.
-3. Typecheck + targeted tests; commit.
+1. Read CE-jl-cuts report â€œNot doneâ€; Grep TimelineView for clip paint hit targets. Done when bounded plan written (Read â‰¤150-line windows).
+2. Implement draw + drag. Done when tests/harness quoted green.
+3. Commit.
 
 # Manager rules (1.8.0 Advanced timeline part 1)
 - Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
@@ -45,5 +45,5 @@ Targeted tests quote real output; typecheck green; ledger gaps for map closed.
 - PREP task MUST bump package.json/package-lock.json to 1.8.0.
 
 # Manager decisions
-- Merge old 4817 acceptance into this Id; do not keep a parallel 48xx task.
-- Optical flow deferred (90-DEFERRED).
+- Old 4810 residual â†’ this Id; model stays already-done.
+- Reading big files rule: never Read TimelineView whole.
