@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { staleCaptionIds } from '../../../shared/montage/captions'
 import { parseResolution } from '../../../shared/montage/layouts'
 import { layerBox, targetRect } from '../../../shared/montage/layers'
 import type { TextAlign, TextScript, TextStyle } from '../../../shared/montage/model'
@@ -28,6 +27,7 @@ import {
   exportSubtitles,
   fmtSec,
   importFonts,
+  isCaptionStale,
   onForgetText,
   removeText,
   replaceFont,
@@ -353,10 +353,7 @@ function TextInspector({
   useEffect(() => {
     if (!captionAsset || !captionSource) return setCaptionStale(false)
     let live = true
-    void window.api.text
-      .captionSources([captionAsset])
-      .then((m) => live && setCaptionStale(staleCaptionIds([{ id: t.id, captions: { asset: captionAsset, source: captionSource } as TextScript['captions'] }], m).length > 0))
-      .catch(() => live && setCaptionStale(false))
+    void isCaptionStale(t.id, captionAsset, captionSource).then((s) => live && setCaptionStale(s))
     return () => {
       live = false
     }

@@ -16,7 +16,7 @@ import {
 import { newTextFadeIn, newTextFadeOut, newTextTiming, sizeForTarget, type Frac } from '../../../shared/montage/textPlace'
 import { nudgeBy } from '../../../shared/montage/textSnap'
 import { duplicateText, splitText, type TrackEdit } from '../../../shared/montage/textTrack'
-import { scriptToCues, toSrt, toVtt } from '../../../shared/montage/captions'
+import { scriptToCues, staleCaptionIds, toSrt, toVtt } from '../../../shared/montage/captions'
 import { opByName } from '../../../shared/oplayer/defs'
 import { applyProjectBatch } from '../../../shared/oplayer/plan'
 import { opsContext } from './ops'
@@ -225,6 +225,16 @@ export async function addCaptionsFromAsset(assetId: string, offset = 0): Promise
   const added = (store.getState().project.arrangement.texts ?? []).at(-1)
   if (added) selectLayer(added.id)
   return null
+}
+
+/** 4925b: true when the Library item's transcript changed since these captions were made. Failures count as "not stale". */
+export async function isCaptionStale(textId: string, asset: string, source: string): Promise<boolean> {
+  try {
+    const m = await window.api.text.captionSources([asset])
+    return staleCaptionIds([{ id: textId, captions: { asset, source } as TextScript['captions'] }], m).length > 0
+  } catch {
+    return false
+  }
 }
 
 /** K9: saves a caption/subtitle text as .srt or .vtt. Returns an error text, the saved file name, or null when cancelled. */
