@@ -1,53 +1,38 @@
-﻿## STATE (updated 2026-11-21 by claude)
-Last commit: (this commit) IMG-large-budget
-Done: checkpoints 1-3 (budgets, sliced non-blocking graded export, tests); graded-export speed -> queue/1400a10e
-Next action: none for this task
-Failing: none (automationWire engine-session flake passed on rerun)
+﻿## STATE (updated 2026-11-21 by claude-opus)
+Last commit: (this commit) UIREVIEW-R12b-snapshots: independent review, FAIL (0 high, 3 medium) -> 3712f1a fix + 3712f1b review
+Done: 1, 2, 3
+Next action: none (task done); runner promotes 3712f1a-FIX-R12b-snapshots-review.
+Failing: planning/app/checks/mixer-snapshots.mjs S2 (panel top 458 vs header bottom 460, both sizes) - fixed by 3712f1a
 Files in progress (uncommitted): none
 
-# Task
-
 Status: done
-Id: IMG-large-budget
-Release: 1.7.2
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-R12b-snapshots
+Release: 1.6.12
 Lane: A
-Model: sonnet
-Agents: claude
-Size: medium
-Overlap-ok: yes
-Depends: IMG-contract, IMG-core
-Owns: large-image memory/time budgets extending existing `images`/perf Budget seams; tiled or chunked decode/preview path; main-thread freeze guards; tests with large fixtures; docs/benchmarks notes if needed
-Must-not-touch: stable checkout/data; runner/release scripts; queues; second decode pipeline; GPL codecs; Lensfun; purchases; docs/automation/exposed-commands.json
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-large-budget*.test.ts (create or map); npm run bench:budgets if budgets registered; full npm test + build before final if last feature commit
+Size: small
+Depends: R12b-snapshots
+Owns: planning/app/checks/*snapshots*.mjs, planning/app/shots/*snapshots*, docs/help/music/mixer-snapshots.md, docs/help/music/images/mixer-snapshots*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/snapshot*, planning/reports/UIREVIEW-R12b-snapshots.md
+Must-not-touch: src/main/mixerSnapshotTemplateStore.ts protection rules; src/shared/music/mixerSnapshotModel.ts format; stable checkout/data; runner/release scripts
+Patent: none known
+Tests: npm run typecheck; test/mixerSnapshot.test.ts; test/mixerSnapshotTemplates.test.ts; planning/app/checks/mixer-snapshots.mjs (1366x768 + 1440x900)
 
 # Goal
-Ship G9-IMG-3 **large-image performance budget**: memory and time budgets with tests; previews/exports of large stills must not freeze the UI main thread.
+Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the mixer Snapshots menu added by R12b-snapshots
+(see planning/reports/R12b-snapshots.md): Mix A/B, selected-strip A/B, Name + Save mix + Save as template, saved-mix rows
+(Recall, Compare, Update, Rename, Remove) with the Compare table, Templates list (Apply, Remove, "protected" tag).
+No board exists for this menu: review against docs/spec/ux-guidelines.md and the other mixer menus (view options, VCA menu).
 
-# Acceptance
-- Explicit memory/time budgets (named in report) enforced or measured with fail-loud when exceeded.
-- Decode/preview/export work off the UI main thread (worker/existing image worker pool); UI stays responsive under fixture load.
-- Extends `src/main/images.ts` / shared perf Budget â€” no second pipeline.
-- Protected large stills stay encrypted on disk/cache.
-- Tests use generated or checked-in large fixtures under test/ (never planning/); quote real timings/memory where asserted.
-- Nothing in exposed-commands.json.
+## Checkpoints
+1. Run planning/app/checks/mixer-snapshots.mjs at 1366x768 and 1440x900 (7 theme shots each), Read the shots. Done when the
+   difference table (element | expectation | app | fixed / reason) is in the report.
+2. Usability: the "Snapshots" summary looks like plain text next to "..." (no button chrome) - judge discoverability; the
+   per-strip A/B row (only with exactly one strip selected) - judge whether it also needs a place on the strip; keyboard Tab
+   order and focus rings inside the panel; panel height with many snapshots (scrolls at 70vh). Done when the verdict names each.
+3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
 
-# Done when
-Budget tests pass with quoted output; typecheck green; no main-thread freeze regressions in harness if run; final full test/build if this is the last feature commit.
-
-# Checkpoints
-1. Measure current decode path; name budget numbers + fixtures. Done when contract ledger updated.
-2. Implement budget guards + off-main-thread preview/export path as needed. Done when tests quote real output.
-3. Typecheck + targeted (+ bench:budgets if registered) + final full test/build if last.
-
-# Manager rules (1.7.2 Image Studio)
-- Non-destructive edits; originals never modified; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
-- Metadata privacy: stripping/redacting EXIF/GPS on export is opt-in-clear and tested; protected profiles never leak plaintext to disk.
-- RAW/codec libraries: MIT/BSD/Apache only (LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision (defer).
-- No network calls; AI features only on user opt-in with local models (downloads only on opt-in).
-- Large-image budget: memory/time budgets with tests; no UI freezes on the main thread.
-- UI follows approved mockups' design intent; on-screen test windows on desktops 2/3/4 only.
-- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels.
-
-# Manager decisions
-- 100 MP / 32K tiled offline depth beyond budget guards â†’ 90-DEFERRED if it does not fit checkpoints.
-- Never claim a pass without measured output.
+## Manager decisions (carried over from R12b-snapshots, claude-opus)
+- Hosted plugin slots are not part of a snapshot (strip presets cover plugin state); listed under Limits in the help page.
+- Templates match strips by name; protected templates are stored sealed only and applied only to protected projects.
+- Recall/A-B/Apply are one batch of ordinary mixer commands; locked strips are skipped and reported, never forced.

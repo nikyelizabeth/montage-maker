@@ -68,6 +68,116 @@
   },
   "templateMsg": "Saved template \"Mix 2\".",
   "templates": 1,
+  "opener": {
+    "cls": "ui-btn ui-btn-secondary mixsnap-sum",
+    "text": "Snapshots ▾",
+    "list": "none",
+    "border": "solid 1px",
+    "bg": "rgb(30, 34, 43)",
+    "h": 32
+  },
+  "many": {
+    "items": 8,
+    "scrollH": 847,
+    "clientH": 628,
+    "max": "630px",
+    "vh": 900,
+    "shadow": "rgba(0, 0, 0, 0.35) 0px 4px 12px 0px",
+    "panelTop": 458,
+    "headerBottom": 460,
+    "panelZ": 200,
+    "toastZ": 300,
+    "inWindow": true
+  },
+  "manyByTheme": {
+    "mirage": true,
+    "studio": true,
+    "hardware": true,
+    "light": true,
+    "gray": true,
+    "pink": true,
+    "hc": true
+  },
+  "walk": [
+    {
+      "inPanel": true,
+      "id": "mixsnap-ab-b",
+      "text": "B",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-name",
+      "text": "",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-save",
+      "text": "Save mix",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-save-template",
+      "text": "Save as template",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-recall",
+      "text": "Recall",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-compare",
+      "text": "Compare",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-update",
+      "text": "Update",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-rename",
+      "text": "Rename",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-remove",
+      "text": "Remove",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-recall",
+      "text": "Recall",
+      "ring": true,
+      "visible": true
+    }
+  ],
+  "openerRing": {
+    "inPanel": false,
+    "id": "mixer-snapshots",
+    "text": "Snapshots ▾",
+    "ring": true,
+    "visible": true
+  },
+  "openedByKey": true,
   "results": [
     {
       "name": "the stereo WAV is imported and the project saved",
@@ -148,7 +258,27 @@
     {
       "name": "template brings Right back to its saved level",
       "pass": true
+    },
+    {
+      "name": "S1 opener: shared button chrome, \"Snapshots ▾\" with a space, no marker",
+      "pass": true
+    },
+    {
+      "name": "8 snapshots listed; the panel scrolls inside 70vh and stays in the window",
+      "pass": true
+    },
+    {
+      "name": "S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it",
+      "pass": false
+    },
+    {
+      "name": "8-snapshot panel open in every theme shot",
+      "pass": true
+    },
+    {
+      "name": "Tab walk: Enter opens the panel, Tab moves through its controls with a visible ring",
+      "pass": true
     }
   ],
-  "passAll": true
+  "passAll": false
 }

@@ -83,8 +83,8 @@
     "max": "537.6px",
     "vh": 768,
     "shadow": "rgba(0, 0, 0, 0.35) 0px 4px 12px 0px",
-    "panelTop": 456,
-    "headerBottom": 456,
+    "panelTop": 458,
+    "headerBottom": 460,
     "panelZ": 200,
     "toastZ": 300,
     "inWindow": true
@@ -269,7 +269,7 @@
     },
     {
       "name": "S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it",
-      "pass": true
+      "pass": false
     },
     {
       "name": "8-snapshot panel open in every theme shot",
@@ -280,5 +280,5 @@
       "pass": true
     }
   ],
-  "passAll": true
+  "passAll": false
 }
