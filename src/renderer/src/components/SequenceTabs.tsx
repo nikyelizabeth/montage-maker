@@ -3,6 +3,7 @@ import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
 import { setActiveSequence, useProjectState } from '../store/project'
 import { Button } from '../ui/Button'
 import { crumbs,hasParent, registerCompoundCommands, returnToParent, sayRefusal } from '../store/compoundNav'
+import { registerMulticamCommands } from '../store/multicamNav'
 import { addSequence, openableSequences, registerSequenceCommands, stepSequenceId } from '../store/sequenceNav'
 
 /**
@@ -14,6 +15,7 @@ export function SequenceTabs(): React.JSX.Element | null {
   const s = useProjectState()
   useEffect(() => registerSequenceCommands(), [])
   useEffect(() => registerCompoundCommands(), [])
+  useEffect(() => registerMulticamCommands(), [])
   const list = openableSequences(s.canonical)
   if (list.length < 2) return null
   const active = s.activeSequence ?? MAIN_SEQUENCE_ID
