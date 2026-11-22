@@ -126,3 +126,5 @@
 2026-11-22 | G-help-demo-adaptive | Agent: claude | none | waiting | 4th waiting: 5278c3 and 5278c4 still queued (planning/queue/), no G-adaptive-* commits or reports; no work done; git status not clean (pre-existing dirty planning/ paths, not committed); manager must move task to queue-hold
 2026-11-22 | G-help-demo-adaptive | Agent: cursor | none | waiting | 5th waiting: 5278c3 and 5278c4 still Status queued in planning/queue/, no G-adaptive-* commits/reports; no work done; pre-existing dirty tree not committed; manager must move task to queue-hold
 2026-11-22 | G-help-demo-adaptive | Agent: claude-opus | none | waiting | 6th waiting: 5278c1-c4 still in planning/queue/, no G-adaptive-* commits; no work done; runner auto-hold did not fire, manager must move task to queue-hold
+2026-11-22 | FIX-REVIEW-1.7.3-dest | Agent: Claude | see git log | done | Image Studio dests bound to main-side save-dialog grants; app-data/protected refused; 18 tests pass
+2026-11-22 | FIX-health-ImageWorkspace | Agent: Claude | see git log | done | ImageWorkspace split into parts/tools files; health:check passes, typecheck clean, 37 image tests, harness ALL PASS

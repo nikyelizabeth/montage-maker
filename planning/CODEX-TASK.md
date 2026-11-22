@@ -1,38 +1,36 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (FIX-REVIEW-1.7.3-dest)
-Done: cp1, cp2, cp3
-Next action: none; task done
+Last commit: see git log (FIX-health-ImageWorkspace)
+Done: 1, 2
+Next action: none; task complete
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: FIX-REVIEW-1.7.3-dest
+Id: FIX-health-ImageWorkspace
 Release: 1.7.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: small
 Overlap-ok: yes
 Depends: none
-Owns: src/main/index.ts (image:studio-merge / -thumbnail / -social-export / -social-open handlers only); src/main/imageMerges.ts; src/main/imageThumbnail.ts; src/main/imageSocialTemplates.ts; test/image*.test.ts for the new guard; planning/reports/FIX-REVIEW-1.7.3-dest.md
-Must-not-touch: stable checkout/data; publishing; docs/automation/exposed-commands.json; weakening any guard
-Tests: npm run typecheck; the image merge/thumbnail/social test files plus a new guard test
+Owns: src/renderer/src/components/image/ImageWorkspace.tsx and new sibling files under src/renderer/src/components/image/; planning/reports/FIX-health-ImageWorkspace.md
+Must-not-touch: stable checkout/data; publishing; changing the health baseline to hide the regression
+Tests: npm run typecheck; npm run health:check; image UI tests
 Patent: none
 
 # Goal
-Close the HIGH from planning/reports/REVIEW-1.7.3.md: renderer-supplied `dest` paths are not bound to a save dialog. Main must only write to a path it obtained from a save dialog this session (record the dialog's `filePath` in a main-side allow-set / token, consume it on use) and must refuse any dest inside userData / profile / keyring / protected store; thumbnail also needs the `isProtectedPath(dest)` refusal that merge and social already have. Keep existing guards (dest != source, extension match, no overwrite, `.part` then rename).
+`npm run health:check` (QA-1.7.3) fails: new high-complexity function `ImageWorkspace#1` = 58 (threshold 40), duplication 0.93% vs baseline 0.77%. Reduce the complexity by extracting hooks/sub-components with no behaviour change. Do not run `--update` on the baseline.
 
 # Acceptance
-- A dest that did not come from a save dialog in this session is refused for merge, thumbnail, social-export and social-open.
-- A dest inside app data / profile / key folders is refused.
-- Unit tests for both refusals and for the happy path.
+- `npm run health:check` passes with no new serious regression.
+- Image UI tests and the image harness check still pass; no visual change.
 
 # Done when
-New guard test and existing image tests pass; typecheck clean; report written.
+health:check prints pass; typecheck clean.
 
 # Checkpoints
-1. Add the allow-set helper and wire the four handlers; tests.
-2. Refuse app-data/profile/key folders; thumbnail protected-path check; tests.
-3. Report, set Status done, add a CODEX-LOG line.
+1. Extract the branchy state/handlers out of ImageWorkspace.
+2. health:check + image tests; report; Status done.
