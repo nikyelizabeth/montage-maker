@@ -12,7 +12,8 @@ import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
 import { conformChange, conformRefusal, realtimeChange } from '../../../shared/montage/conform'
-import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
+import { activeRamp, clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS, speedBadge } from '../../../shared/montage/speed'
+import { SpeedRampEditor } from './SpeedRampEditor'
 import type { SpeedChange } from '../../../shared/montage/edit'
 import {
   CLIP_LOUDNESS_TARGETS,
@@ -1408,7 +1409,9 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
   const muted = common(videos, (c) => String(!!c.muteAudio))
   const conformed = common(videos, (c) => String(!!c.conform))
   const frozen = videos.every((c) => c.freeze)
-  const run = (change: SpeedChange, label: string): void => {
+  const rampedCount = videos.filter((c) => activeRamp(c)).length
+  const single = videos.length === 1 ? videos[0] : null
+  const run =(change: SpeedChange, label: string): void => {
     const r = applySpeed(scope, change, ripple, label)
     setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a freeze frame, a photo, or a reversed clip that would use more than ${MAX_REVERSE_SOURCE} s of video).` : null)
   }
@@ -1582,6 +1585,17 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
           Freeze frame at playhead
         </button>
       </div>
+      {rampedCount > 0 && (
+        <p className="muted small" data-testid="speed-ramp-badge">
+          {rampedCount === 1 ? 'This clip has' : `${rampedCount} of these clips have`} a speed curve ({speedBadge(videos.find((c) => activeRamp(c))!)}); it replaces the constant speed above.
+        </p>
+      )}
+      {single && !single.freeze && (
+        <details className="inspector-fieldset" open={!!activeRamp(single)}>
+          <summary>Speed curve (ramp)</summary>
+          <SpeedRampEditor clip={single} ripple={ripple} onNote={setNote} />
+        </details>
+      )}
       {note && <p className="muted small">{note}</p>}
     </div>
   )

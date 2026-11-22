@@ -1,35 +1,49 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) 1.8.3 captions: 4925b cp3 preview vs export
-Done: cp1, cp2, cp3 (check ALL PASS 11/11; caption in both frames, mean diff 5.18 from a one-frame clip offset). Report planning/reports/4925b-CA-K9-timed-track-harness.md.
-Next action: none (task done). Follow-ups noted in the report: vendor ffmpeg exit -22 on clip01.mp4; language UI deferred.
+Last commit: see git log (TL-retime-ui)
+Done: cp1 audit, cp2 editor + applyRamp + harness PASS, cp3 design:check/inventory/MAP
+Next action: none; UIREVIEW may Read planning/app/shots/tl-retime-*.png
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine
+
+# Task
 
 Status: done
-Id: 4925b-CA-K9-timed-track-harness
-Release: 1.8.3
+Id: TL-retime-ui
+Release: 1.8.0
 Lane: A
-Agents: cursor,claude
 Model: sonnet
-Size: small
-Depends: 4925-CA-K9-timed-track
-Owns: src/renderer/ (caption stale badge, language choice UI), src/main/ (analysis-stale flag IPC), matching test/, docs/help/, planning/app/checks/, planning/app/shots/4925-*.png
-Must-not-touch: stable checkout/data, runner/release scripts, other queue files
-Tests: npm run typecheck; test/captions.test.ts; one in-app harness check via planning/hw.ps1
+Agents: claude
+Size: medium
+Overlap-ok: yes
+Depends: TL-retime-map
+Owns: src/renderer/src/components/ClipInspector.tsx (Speed/ramp section); shared graph/curve editor reuse if present; src/renderer/src/store/ clip speed ramp session state; src/shared/commands.ts additive ramp commands; menus; tests; harness shots under planning/app/shots/tl-retime-*
+Must-not-touch: lane B help pages (TL-help-tutorials); TimelineView JL drag (TL-jl-drag); multicam; docs/automation/exposed-commands.json; stable data; runner scripts
+Tests: npm run typecheck; targeted store/component tests; npm run design:check if UI library touched; harness via planning/hw.ps1 check for curve edit; full npm test + build before final if last A of stage
+Patent: none
 
 # Goal
-Finish the remainder of 4925 (parent report planning/reports/4925-CA-K9-timed-track.md, "Not done").
+**Speed curve editing UI**: handles/presets + numeric edits reuse shared graph editor/Inspector; one gesture = one undo; duration/audio consequences visible before apply; cancel/reset safe. Quick shows that advanced remap is modified.
 
-## Numbered checkpoints
-1. Main-side flag so the renderer can show a "transcript changed" badge on a captions script (captionsStale). Done when a unit test shows the flag flips after re-analysis and old projects are unchanged.
-2. In-app harness check (copy fixtures to %TEMP%): Library More > Add captions on a transcribed item, then Text panel Export .srt. Screenshots planning/app/shots/4925-*.png (git add -f). Done when the .srt file content is read back and matches the cues.
-3. Preview frame vs same frame of a real export with a burned-in caption: report pixel difference. Language selection UI if cheap. Commit `1.8.3 captions: 4925b ... (Claude)`.
+# Acceptance
+- Curve edit undo/reopen; Quick/Standard/Pro consistent (no hidden data).
+- Harness shots on desktops 2/3/4; menu row present; page selector left-only.
+- Nothing in exposed-commands.json.
 
-## Manager decisions
-- Protected-media captions stay deferred (fail closed).
-- Burn-in uses the unchanged text path; no new render code.
+# Done when
+Targeted + harness quote real PASS; typecheck green; UIREVIEW can Read shots.
 
+# Checkpoints
+1. Audit contract Owns + existing ClipInspector Speed UI. Done when UI plan named.
+2. Implement curve editor wiring + commands. Done when tests + harness PASS quoted.
+3. design:check / inventory as required; commit.
 
-## Runner automatic check FAILED (2026-11-22T08:14:59)
-After commit(s) ed6ca50..de36895: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261122-081453.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+# Manager rules (1.8.0 Advanced timeline part 1)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.0.
 
+# Manager decisions
+- Old 4818 â†’ this Id. Help pages land in TL-help-tutorials (lane B) after UI exists.
+- Platform fit: reuse shared curve/graph + command registry; no second inspector.
