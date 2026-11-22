@@ -6,13 +6,26 @@ let cached: boolean | null = null
 export function useImageStudioFlag(): boolean {
   const [on, setOn] = useState<boolean>(cached === true)
   useEffect(() => {
-    if (cached !== null) return
+    // Strict Mode remount: a prior fetch may have filled `cached` while this instance was unmounted.
+    // Always sync local state from cache; never return early without setOn (that left Image page dark).
+    if (cached !== null) {
+      setOn(cached === true)
+      return
+    }
     let alive = true
-    void window.api.flags().then((f) => {
-      cached = f.imageStudio === true
-      if (alive) setOn(cached)
-    }).catch(() => { cached = false })
-    return () => { alive = false }
+    void window.api
+      .flags()
+      .then((f) => {
+        cached = f.imageStudio === true
+        if (alive) setOn(cached)
+      })
+      .catch(() => {
+        cached = false
+        if (alive) setOn(false)
+      })
+    return () => {
+      alive = false
+    }
   }, [])
   return on
 }

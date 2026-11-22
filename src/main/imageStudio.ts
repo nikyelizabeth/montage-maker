@@ -13,7 +13,13 @@ import { isProtectedPath } from '../shared/library'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, isIdentityQuickEdit } from '../shared/imageQuickEdit'
 import { checkImageExportTarget, cleanImageExportOptions, isImageStudioStill, type ImageExportOptions } from '../shared/imageStudio'
 
-export const IMAGE_STUDIO_CHANNELS = ['image:studio-open', 'image:studio-export'] as const
+export const IMAGE_STUDIO_CHANNELS = [
+  'image:studio-pick',
+  'image:studio-pick-many',
+  'image:studio-open',
+  'image:studio-export',
+  'image:studio-sync'
+] as const
 
 /** The biggest side of the preview; the original is never resized by opening it. */
 export const PREVIEW_MAX_SIDE = 1600
@@ -81,12 +87,17 @@ export async function exportStill(src: unknown, dest: unknown, options: unknown,
   const tmp = `${out}.part`
   try {
     await mkdir(path.dirname(out), { recursive: true })
-    const base = (await openImage(src)).clone() // openImage applied the EXIF turn; no metadata is copied to the new file
-    const meta = await base.metadata()
+    // openImage applied the EXIF turn. Budget gate before heavy work (IMG-large-budget).
+    let img = (await openImage(src)).clone()
+    const meta = await img.metadata()
     const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined)
     if (!gate.ok) return { ok: false, reason: gate.reason }
     const started = performance.now()
-    const img = edits === undefined ? base : await applyQuickEdit(base, edits)
+    // Quick-edit rematerialises RGBA8. Keep path copies EXIF/IPTC/XMP via keepMetadata when there are no
+    // colour/geometry edits; strip is opt-in (IMG-metadata-privacy). Never writes EXIF dumps or sidecars; never touches the source.
+    const hasEdits = edits !== undefined && !isIdentityQuickEdit(cleanQuickEdit(edits))
+    if (hasEdits) img = await applyQuickEdit(img, edits)
+    else if (!o.stripMetadata) img = img.keepMetadata()
     if (o.format === 'png') await img.png().toFile(tmp)
     else if (o.format === 'webp') await img.webp({ quality: o.quality }).toFile(tmp)
     else await img.flatten({ background: '#ffffff' }).jpeg({ quality: o.quality }).toFile(tmp)

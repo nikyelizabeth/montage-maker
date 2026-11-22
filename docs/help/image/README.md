@@ -1,3 +1,7 @@
 # Image help coverage
 
-This folder is reserved for truthful pages written from tested current behavior. No feature is documented as complete merely because this folder exists. See ../COVERAGE.md for missing pages; each exposed feature needs real harness evidence and a current page.
+- [Image Studio](image-studio.md) — Image page (dev flag), open/export, quick-edit, Edit in Image Studio.
+- [Sync edits](sync-edits.md) — Copy settings and sync a per-setting checklist to many pictures via Jobs.
+- [Ratings, flags and compare](culling-ratings.md) — Library culling (stars, pick/reject, colour labels, 2-up/4-up). Works with Image Studio off.
+
+No feature is documented as complete merely because this folder exists. See ../COVERAGE.md for missing pages.

@@ -3800,6 +3800,26 @@ button.link:hover {
   margin: var(--space-2);
   max-width: 16rem;
 }
+/* Image Studio export toolbar (IMG-metadata-privacy opt-in strip control) */
+.image-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.image-meta-privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.image-stage {
+  margin: var(--space-3) 0 0;
+}
+.image-preview {
+  max-width: 100%;
+  max-height: min(70vh, 720px);
+  display: block;
+}
 .media-tools-side-actions {
   display: flex;
   flex-direction: column;
@@ -8421,6 +8441,90 @@ button.lib-place.locked:not(:disabled) {
 }
 .lib-fav.on {
   color: var(--warn-on-dark);
+}
+.lib-cull {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  font-size: var(--font-sm);
+  background: rgba(0, 0, 0, 0.55); /* design-check-allow: legacy literal with no token yet */
+  color: rgba(255, 255, 255, 0.9); /* design-check-allow: legacy literal with no token yet */
+  border-radius: var(--radius-sm, 4px);
+  pointer-events: none;
+}
+.lib-stars {
+  letter-spacing: -1px;
+  color: var(--warn-on-dark);
+}
+.lib-flag-pick {
+  color: var(--ok);
+}
+.lib-flag-reject {
+  color: var(--danger);
+}
+.lib-color-dot {
+  font-size: var(--font-sm);
+  line-height: 1;
+  display: inline-block;
+}
+.lib-compare {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+}
+.lib-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lib-compare-grid {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.lib-compare-2up .lib-compare-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lib-compare-4up .lib-compare-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.lib-compare-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 1px solid var(--border, transparent);
+  background: var(--panel, transparent);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 0;
+}
+.lib-compare-slot.selected {
+  outline: 2px solid var(--accent);
+}
+.lib-compare-slot .thumb {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+}
+.lib-compare-title {
+  padding: 0 4px 4px;
+  font-size: var(--font-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lib-meta {
   white-space: nowrap;

@@ -14,18 +14,14 @@ Image Studio is off unless it is enabled for this build. When it is on, an **Ima
 - **Export as new file** writes a PNG, JPEG or WebP to a name you choose. The original is never changed and is never overwritten. If the name already exists you are asked to pick another.
 
   ![A picture open on the Image page](images/image-studio-opened.png)
-- **Quick edit** sits beside the picture: **Crop**, **Adjust** and **Filter**. Nothing is written to the original.
-  - **Crop:** **Turn left** / **Turn right**, a **Shape** (Free, 1 : 1, 4 : 3, 3 : 2, 16 : 9) and Left, Top, Width and Height sliders.
-  - **Adjust:** exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation and vibrance. These are the same colour adjustments as the Video studio's colour grade. Double-click a slider to reset it.
-  - **Filter:** Sepia, Black and white, Warm, Cool or Negative, with a strength slider. They use the same formulas as the video filters.
-  - **Show original** flips between the original and your edited picture. **Reset edits** clears everything.
-  - Your edits are remembered for that picture on this computer, so reopening it brings them back. **Export as new file** applies them to a new file; the original stays as it was.
-
-  ![Quick edit, Adjust tab](images/image-quick-edit-adjust.png)
-  ![Quick edit, Crop tab](images/image-quick-edit-crop.png)
-- A picture kept in a protected area is not exported to a plain file here.
-- Exported files carry no camera or location data (the picture is turned upright first).
+- **Camera and location data:** by default the new file **keeps** the picture’s camera, GPS and other EXIF/IPTC/XMP tags. Tick **Remove camera and location data** only when you want those removed from the export (opt-in). The original is never changed. Editing individual tags is not in this build. Video export metadata privacy stays later.
+- **Quick edit:** Crop (turn + shape), Adjust (shared colour grade) and Filter beside the picture. **Show original** / **Reset edits**. Export applies the stack to a **new** file.
+- **Copy settings** / **Sync edits…:** copy the stack from one picture and apply a per-setting checklist to many others through **Jobs** (see [Sync edits](sync-edits.md)).
+- A picture kept in a protected area is not exported to a plain file here (no plaintext copy, EXIF dump or sidecar).
 - Nothing leaves your computer. There is no online step.
 
+## Ratings and culling
+Stars, pick/reject flags, colour labels and 2-up/4-up compare live in the shared **Library** (see [Ratings, flags and compare](culling-ratings.md)). They are available even when Image Studio is off.
+
 ## Not available yet
-Layers, retouching, culling, metadata options, RAW files and AI tools are not part of this build.
+Layers, RAW files, AI tools and per-tag metadata editing are not part of this build.

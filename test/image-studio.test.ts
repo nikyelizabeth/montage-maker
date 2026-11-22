@@ -43,10 +43,12 @@ test('export never targets the source and needs a matching still extension', () 
   assert.equal(checkImageExportTarget('C:\\a\\p.png', '', 'png').ok, false)
 })
 
-test('export options are cleaned; unknown formats fall back', () => {
-  assert.deepEqual(cleanImageExportOptions({ format: 'gif', quality: 500 }), { format: 'jpeg', quality: 100 })
-  assert.deepEqual(cleanImageExportOptions({ format: 'webp', quality: 0 }), { format: 'webp', quality: 1 })
-  assert.deepEqual(cleanImageExportOptions(null), { format: 'jpeg', quality: 90 })
+test('export options are cleaned; unknown formats fall back; strip is opt-in only', () => {
+  assert.deepEqual(cleanImageExportOptions({ format: 'gif', quality: 500 }), { format: 'jpeg', quality: 100, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions({ format: 'webp', quality: 0 }), { format: 'webp', quality: 1, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions(null), { format: 'jpeg', quality: 90, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions({ format: 'jpeg', quality: 90, stripMetadata: true }), { format: 'jpeg', quality: 90, stripMetadata: true })
+  assert.deepEqual(cleanImageExportOptions({ format: 'jpeg', quality: 90, stripMetadata: 'yes' }), { format: 'jpeg', quality: 90, stripMetadata: false })
   assert.equal(imageExportExt('jpeg'), '.jpg')
 })
 

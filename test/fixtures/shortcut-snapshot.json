@@ -166,6 +166,146 @@
     "local": false,
     "menu": []
   },
+  "library.rateNone": {
+    "shortcut": "0",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.rateOne": {
+    "shortcut": "1",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.rateTwo": {
+    "shortcut": "2",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.rateThree": {
+    "shortcut": "3",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.rateFour": {
+    "shortcut": "4",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.rateFive": {
+    "shortcut": "5",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.flagPick": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.flagReject": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.flagClear": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorNone": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorRed": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorYellow": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorGreen": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorBlue": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorOrange": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.colorPurple": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.compareTwo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.compareFour": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.compareOff": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "library.hideRejects": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "library.smartSearch": {
     "shortcut": null,
     "also": [],

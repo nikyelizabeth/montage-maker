@@ -280,6 +280,86 @@ export const persistableSource = (domain: string | null): boolean => domain === 
 /** One line for tooltips: "Downloaded from <page> (<title>)". */
 export const sourceText = (s: AssetSource | undefined): string => (s ? `Downloaded from ${redactedPageAddress(s.page) ?? s.page}${s.title ? ` (${s.title})` : ''}` : '')
 
+/** Star rating 0–5 (0 = none). Additive IG-2 field; independent of `favorite`. */
+export type AssetRating = 0 | 1 | 2 | 3 | 4 | 5
+export const ASSET_RATINGS: AssetRating[] = [0, 1, 2, 3, 4, 5]
+
+/** Cull flag. Independent of `MachineMeta.rejected` (AI analysis). Reject ≠ delete. */
+export type AssetFlag = 'none' | 'pick' | 'reject'
+export const ASSET_FLAGS: AssetFlag[] = ['none', 'pick', 'reject']
+
+/** Colour label on a Library item (UI says “colour”; id is camelCase). */
+export type AssetColorLabel = 'none' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple'
+export const ASSET_COLOR_LABELS: AssetColorLabel[] = ['none', 'red', 'orange', 'yellow', 'green', 'blue', 'purple']
+
+/** Filter: which cull flag rows to show (`noReject` hides rejects without deleting). */
+export type AssetFlagFilter = 'all' | 'pick' | 'reject' | 'unflagged' | 'noReject'
+
+export function normalizeRating(n: unknown): AssetRating {
+  const v = typeof n === 'number' ? n : Number(n)
+  if (!Number.isFinite(v)) return 0
+  const i = Math.max(0, Math.min(5, Math.round(v)))
+  return i as AssetRating
+}
+
+export function normalizeFlag(v: unknown): AssetFlag {
+  return v === 'pick' || v === 'reject' || v === 'none' ? v : 'none'
+}
+
+export function normalizeColorLabel(v: unknown): AssetColorLabel {
+  return typeof v === 'string' && (ASSET_COLOR_LABELS as string[]).includes(v) ? (v as AssetColorLabel) : 'none'
+}
+
+export function assetRating(a: Pick<Asset, 'rating'>): AssetRating {
+  return normalizeRating(a.rating ?? 0)
+}
+
+export function assetFlag(a: Pick<Asset, 'flag'>): AssetFlag {
+  return normalizeFlag(a.flag ?? 'none')
+}
+
+export function assetColorLabel(a: Pick<Asset, 'colorLabel'>): AssetColorLabel {
+  return normalizeColorLabel(a.colorLabel ?? 'none')
+}
+
+/** Merge cull fields when consolidating exact duplicates (pick > reject > none; max stars; keep a colour if either has one). */
+export function mergeCullFields(keep: Asset, other: Asset): void {
+  keep.rating = Math.max(assetRating(keep), assetRating(other)) as AssetRating
+  const kf = assetFlag(keep)
+  const of = assetFlag(other)
+  keep.flag = kf === 'pick' || of === 'pick' ? 'pick' : kf === 'reject' || of === 'reject' ? 'reject' : 'none'
+  const kc = assetColorLabel(keep)
+  const oc = assetColorLabel(other)
+  keep.colorLabel = kc !== 'none' ? kc : oc
+}
+
+/** Library compare layout (IG-2). No AI “best shot”. */
+export type LibraryCompareMode = 'off' | '2up' | '4up'
+
+/**
+ * Items shown in the 2-up / 4-up compare pane: selection order first, then fill from the
+ * current list order until the slot count is reached. `off` returns [].
+ */
+export function compareCullSlots<A extends { id: string }>(mode: LibraryCompareMode, selected: A[], list: A[]): A[] {
+  const n = mode === '2up' ? 2 : mode === '4up' ? 4 : 0
+  if (!n) return []
+  const out: A[] = []
+  const seen = new Set<string>()
+  for (const a of selected) {
+    if (seen.has(a.id)) continue
+    out.push(a)
+    seen.add(a.id)
+    if (out.length >= n) return out
+  }
+  for (const a of list) {
+    if (seen.has(a.id)) continue
+    out.push(a)
+    seen.add(a.id)
+    if (out.length >= n) break
+  }
+  return out
+}
+
 export interface Asset {
   /** Stable for the life of the asset; projects and collections refer to this. */
   id: string
@@ -295,6 +375,15 @@ export interface Asset {
   sha256?: string
   folderId: string | null
   favorite: boolean
+  /**
+   * Star rating 0–5 (IG-2). Absent or 0 = none. Lives in the domain index (encrypted when the domain is).
+   * Independent of `favorite` and of AI `MachineMeta.rejected`. Additive — older indexes omit it.
+   */
+  rating?: AssetRating
+  /** Pick / reject / none (IG-2). Absent = none. Reject hides via filters; it never deletes the file. */
+  flag?: AssetFlag
+  /** Colour label (IG-2). Absent = none. Additive — older indexes omit it. */
+  colorLabel?: AssetColorLabel
   tags: string[]
   importedAt: string
   captureDate?: string
@@ -624,6 +713,7 @@ export function migrateIndex(raw: unknown, domain: string | null): { index: Doma
     ix.folders = ix.folders.filter(folderUsable)
     ix.assets = ix.assets.filter(assetUsable)
   }
+  // Cull fields (rating / flag / colorLabel) stay optional: omit them rather than rewriting every older index.
   const defaults: Partial<Asset> = { favorite: false, tags: [], prep: 'queued', version: 1, origin: 'import' }
   ix.assets = ix.assets.map((a) => {
     const fixed = { ...defaults, ...a } as Asset
@@ -649,6 +739,9 @@ export type LibraryOp =
   | { op: 'deleteFolder'; id: string }
   | { op: 'setTitle'; ids: string[]; title: string }
   | { op: 'setFavorite'; ids: string[]; favorite: boolean }
+  | { op: 'setRating'; ids: string[]; rating: AssetRating }
+  | { op: 'setFlag'; ids: string[]; flag: AssetFlag }
+  | { op: 'setColorLabel'; ids: string[]; colorLabel: AssetColorLabel }
   /** Edits (or, with an empty page, removes) where a download came from; the address is cleaned like any other source. */
   | { op: 'setSource'; ids: string[]; page: string; title: string }
   | { op: 'addTags'; ids: string[]; tags: string[] }
@@ -787,6 +880,24 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
         changed.add(ix.domain)
       }
       return res()
+    case 'setRating':
+      for (const { ix, a } of assetsById(op.ids)) {
+        a.rating = normalizeRating(op.rating)
+        changed.add(ix.domain)
+      }
+      return res()
+    case 'setFlag':
+      for (const { ix, a } of assetsById(op.ids)) {
+        a.flag = normalizeFlag(op.flag)
+        changed.add(ix.domain)
+      }
+      return res()
+    case 'setColorLabel':
+      for (const { ix, a } of assetsById(op.ids)) {
+        a.colorLabel = normalizeColorLabel(op.colorLabel)
+        changed.add(ix.domain)
+      }
+      return res()
     case 'addTags':
     case 'removeTags': {
       const tags = op.tags.map(cleanTag).filter(Boolean)
@@ -887,6 +998,7 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       const gone = new Set(others.map(({ a }) => a.id))
       for (const { a } of others) {
         k.favorite ||= a.favorite
+        mergeCullFields(k, a)
         k.tags = [...new Set([...k.tags, ...a.tags])]
         if (!k.title && a.title) k.title = a.title
       }
@@ -1328,7 +1440,7 @@ export type LibraryPlace =
   /** A saved smart collection; its members are worked out by the main process and filtered by the window. */
   | { type: 'smart'; id: string }
 
-export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'recent'
+export type LibrarySort = 'title' | 'name' | 'imported' | 'captured' | 'modified' | 'type' | 'duration' | 'dimensions' | 'size' | 'prep' | 'favorite' | 'rating' | 'recent'
 
 /** Direction a sort key starts in when chosen: text keys ascending, dates/sizes/lengths/recency descending. */
 export function defaultLibraryDesc(key: LibrarySort): boolean {
@@ -1344,6 +1456,12 @@ export interface LibraryQuery {
   words: string
   kinds: AssetKind[]
   favorites: boolean
+  /** Minimum star rating (0 = any). Items with `rating >= ratingMin` pass. */
+  ratingMin: AssetRating
+  /** Cull-flag filter. `noReject` hides rejects without deleting files. */
+  flag: AssetFlagFilter
+  /** Colour-label filter; `null` = any. */
+  colorLabel: AssetColorLabel | null
   tag: string | null
   status: 'all' | 'pending' | 'attention' | 'missing' | 'duplicates'
   protection: 'all' | 'plain' | 'protected'
@@ -1356,6 +1474,9 @@ export const DEFAULT_QUERY: LibraryQuery = {
   words: '',
   kinds: [],
   favorites: false,
+  ratingMin: 0,
+  flag: 'all',
+  colorLabel: null,
   tag: null,
   status: 'all',
   protection: 'all',
@@ -1404,6 +1525,12 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
 ${'terms' in a ? ((a as { terms?: string }).terms ?? '') : analysisTerms(a.analysis)}`.toLowerCase().includes(w)))
   if (q.kinds.length) list = list.filter((a) => q.kinds.includes(a.kind))
   if (q.favorites) list = list.filter((a) => a.favorite)
+  if (q.ratingMin > 0) list = list.filter((a) => assetRating(a) >= q.ratingMin)
+  if (q.flag === 'pick') list = list.filter((a) => assetFlag(a) === 'pick')
+  else if (q.flag === 'reject') list = list.filter((a) => assetFlag(a) === 'reject')
+  else if (q.flag === 'unflagged') list = list.filter((a) => assetFlag(a) === 'none')
+  else if (q.flag === 'noReject') list = list.filter((a) => assetFlag(a) !== 'reject')
+  if (q.colorLabel) list = list.filter((a) => assetColorLabel(a) === q.colorLabel)
   if (q.tag) list = list.filter((a) => a.tags.includes(q.tag!))
   if (q.status === 'pending') list = list.filter((a) => a.prep === 'queued' || a.prep === 'processing')
   else if (q.status === 'attention') list = list.filter((a) => a.prep === 'attention')
@@ -1437,6 +1564,7 @@ export function sortAssets<A extends Asset>(list: A[], sort: LibrarySort, desc: 
     size: (a: A, b: A) => a.size - b.size,
     prep: (a: A, b: A) => PREP_ORDER[a.prep] - PREP_ORDER[b.prep],
     favorite: (a: A, b: A) => Number(!!a.favorite) - Number(!!b.favorite),
+    rating: (a: A, b: A) => assetRating(a) - assetRating(b),
     recent: (a: A, b: A) => lastUsed(a) - lastUsed(b)
   }[sort]
   const dir = desc ? -1 : 1

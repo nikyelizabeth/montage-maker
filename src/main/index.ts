@@ -74,6 +74,7 @@ import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './c
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { exportStill, openStill } from './imageStudio'
+import { enqueueImageSync, initImageSyncEdits } from './imageSyncEdits'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
 import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
@@ -2503,8 +2504,21 @@ function registerIpc(): void {
   // IMG-core: Image Studio shell, dark behind the dev flag. Every channel refuses while it is off; decoy sessions are default-deny (decoy.ts lists none).
   handle('image:studio-pick', async () => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return null
+    const hooked = testPickMedia(process.env, app.isPackaged)?.[0]
+    if (hooked) return hooked
     const res = await dialog.showOpenDialog(win!, { title: 'Open a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: IMAGE_STUDIO_OPEN_EXTS.map((x) => x.slice(1)) }] })
     return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('image:studio-pick-many', async () => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return [] as string[]
+    const hooked = testPickMedia(process.env, app.isPackaged)
+    if (hooked?.length) return hooked
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose pictures to sync edits onto',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Pictures', extensions: IMAGE_STUDIO_OPEN_EXTS.map((x) => x.slice(1)) }]
+    })
+    return res.canceled ? [] : res.filePaths
   })
   handle('image:studio-open', (_e, file: unknown, edits?: unknown) => (devImageStudioFlag(process.env, app.isPackaged) ? openStill(file, undefined, edits) : { ok: false as const, reason: 'Image Studio is not available.' }))
   handle('image:studio-export', async (_e, src: unknown, options: unknown, edits?: unknown) => {
@@ -2518,6 +2532,16 @@ function registerIpc(): void {
     })
     if (res.canceled || !res.filePath) return { ok: false as const, reason: 'Export cancelled.' }
     return exportStill(src, res.filePath, o, undefined, edits)
+  })
+  // IMG-sync-edits: copy/sync quick-edit checklist via the existing external job queue (progress/cancel in Jobs).
+  handle('image:studio-sync', (_e, source: unknown, groups: unknown, targets: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    const list = Array.isArray(targets) ? (targets as { path?: unknown; stack?: unknown }[]) : []
+    return enqueueImageSync({
+      source,
+      groups,
+      targets: list.map((t) => ({ path: typeof t?.path === 'string' ? t.path : '', stack: t?.stack }))
+    })
   })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
@@ -4349,6 +4373,7 @@ app.whenReady().then(async () => {
   onProxyReady((r) => {
     if (!isLocked()) broadcast('preview:proxy', r)
   })
+  initImageSyncEdits({ notifyJobs, registerExternalJobs })
   await initJobs(
     (summaries) => {
       jobsChanged(summaries)

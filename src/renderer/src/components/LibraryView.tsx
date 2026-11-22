@@ -1,19 +1,29 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ASSET_COLOR_LABELS,
   DEFAULT_QUERY,
   PREP_POLICIES,
   PROTECTION_STATE_LABEL,
+  assetColorLabel,
+  assetFlag,
+  assetRating,
   assetTitle,
   captureOf,
+  compareCullSlots,
   folderPath,
   LIBRARY_GROUPS,
   queryAssets,
   sourceText,
   usesOf,
+  type AssetColorLabel,
+  type AssetFlag,
+  type AssetFlagFilter,
   type AssetKind,
+  type AssetRating,
   type AssetView,
   type DuplicateGroup,
   type Folder,
+  type LibraryCompareMode,
   type LibraryGroupBy,
   type LibraryOp,
   type LibraryPlace,
@@ -163,7 +173,24 @@ const SORT_LABEL: Record<LibrarySort, string> = {
   size: 'File size',
   prep: 'Preparation state',
   favorite: 'Favourites',
+  rating: 'Star rating',
   recent: 'Recently used'
+}
+const FLAG_FILTER_LABEL: Record<AssetFlagFilter, string> = {
+  all: 'Any flag',
+  pick: 'Picks',
+  reject: 'Rejects',
+  unflagged: 'Unflagged',
+  noReject: 'Hide rejects'
+}
+const COLOR_LABEL_NAME: Record<AssetColorLabel, string> = {
+  none: 'No colour',
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  blue: 'Blue',
+  purple: 'Purple'
 }
 const GROUP_LABEL: Record<LibraryGroupBy, string> = { none: 'No grouping', month: 'Group: month', type: 'Group: type', folder: 'Group: folder', favorites: 'Group: favourites', tag: 'Group: tag' }
 const PREP_LABEL = { queued: 'Queued', processing: 'Processing', ready: 'Ready', attention: 'Needs attention' } as const
@@ -346,6 +373,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const [sideExtra, setSideExtra] = useState<SideExtra>(null)
   const [dateChip, setDateChip] = useState<DateChip>('all')
   const [resChip, setResChip] = useState<ResChip>('all')
+  const [compareMode, setCompareMode] = useState<LibraryCompareMode>('off')
   // SF-4 attribute chips (Library smart search); typed tokens in the box are merged in.
   const [sf4Colour, setSf4Colour] = useState<'all' | 'dark' | 'bright'>('all')
   const [sf4Motion, setSf4Motion] = useState<'all' | 'calm' | 'busy' | 'moderate'>('all')
@@ -535,6 +563,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       protection: query.protection,
       tag: query.tag,
       favorites: query.favorites,
+      ratingMin: query.ratingMin,
+      flag: query.flag,
+      colorLabel: query.colorLabel,
       sideExtra,
       dateChip,
       resChip
@@ -606,9 +637,44 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     [onNotice, lib]
   )
 
+  const compareItems = compareCullSlots(compareMode, sel(), list)
+  const rateSel = useCallback(
+    (rating: AssetRating) => {
+      const ids = selection.ids()
+      if (ids.length) void op({ op: 'setRating', ids, rating })
+    },
+    [op, selection]
+  )
+  const flagSel = useCallback(
+    (flag: AssetFlag) => {
+      const ids = selection.ids()
+      if (ids.length) void op({ op: 'setFlag', ids, flag })
+    },
+    [op, selection]
+  )
+  const colorSel = useCallback(
+    (colorLabel: AssetColorLabel) => {
+      const ids = selection.ids()
+      if (ids.length) void op({ op: 'setColorLabel', ids, colorLabel })
+    },
+    [op, selection]
+  )
+
   // Registry bindings (UX audit F15): act on the current Library selection, same calls as the action bar buttons.
-  const libCmd = useRef({ sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen })
-  libCmd.current = { sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen }
+  const libCmd = useRef({
+    sel,
+    op,
+    onAddToProject,
+    allFav,
+    searchRef,
+    setSf4FiltersOpen,
+    rateSel,
+    flagSel,
+    colorSel,
+    setCompareMode,
+    setQuery
+  })
+  libCmd.current = { sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen, rateSel, flagSel, colorSel, setCompareMode, setQuery }
   useEffect(() => {
     if (picker) return
     return registerCommands({
@@ -627,6 +693,32 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           const items = c.sel()
           if (items.length) void c.op({ op: 'setFavorite', ids: items.map((a) => a.id), favorite: !c.allFav })
         }
+      },
+      'library.rateNone': { run: () => libCmd.current.rateSel(0) },
+      'library.rateOne': { run: () => libCmd.current.rateSel(1) },
+      'library.rateTwo': { run: () => libCmd.current.rateSel(2) },
+      'library.rateThree': { run: () => libCmd.current.rateSel(3) },
+      'library.rateFour': { run: () => libCmd.current.rateSel(4) },
+      'library.rateFive': { run: () => libCmd.current.rateSel(5) },
+      'library.flagPick': { run: () => libCmd.current.flagSel('pick') },
+      'library.flagReject': { run: () => libCmd.current.flagSel('reject') },
+      'library.flagClear': { run: () => libCmd.current.flagSel('none') },
+      'library.colorNone': { run: () => libCmd.current.colorSel('none') },
+      'library.colorRed': { run: () => libCmd.current.colorSel('red') },
+      'library.colorOrange': { run: () => libCmd.current.colorSel('orange') },
+      'library.colorYellow': { run: () => libCmd.current.colorSel('yellow') },
+      'library.colorGreen': { run: () => libCmd.current.colorSel('green') },
+      'library.colorBlue': { run: () => libCmd.current.colorSel('blue') },
+      'library.colorPurple': { run: () => libCmd.current.colorSel('purple') },
+      'library.compareTwo': { run: () => libCmd.current.setCompareMode('2up') },
+      'library.compareFour': { run: () => libCmd.current.setCompareMode('4up') },
+      'library.compareOff': { run: () => libCmd.current.setCompareMode('off') },
+      'library.hideRejects': {
+        run: () =>
+          libCmd.current.setQuery((q) => ({
+            ...q,
+            flag: q.flag === 'noReject' ? 'all' : 'noReject'
+          }))
       },
       'library.smartSearch': {
         run: () => {
@@ -723,6 +815,37 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     ...(canPanel ? [{ label: 'Add to panel', items: panelItems(sel) }, { separator: true, label: '' }] : []),
     { label: 'Add to favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: true }) },
     { label: 'Remove from favourites', onSelect: () => void op({ op: 'setFavorite', ids: selection.ids(), favorite: false }) },
+    {
+      label: 'Star rating',
+      title: 'Set stars 0–5 on the selection (keys 0–5). Independent of favourites.',
+      items: ([0, 1, 2, 3, 4, 5] as AssetRating[]).map((r) => ({
+        label: r === 0 ? 'Clear stars (0)' : `${r} star${r === 1 ? '' : 's'}`,
+        onSelect: () => rateSel(r)
+      }))
+    },
+    {
+      label: 'Flag',
+      title: 'Pick or reject. Reject hides via filters; Remove still asks before deleting.',
+      items: [
+        { label: 'Pick (P)', onSelect: () => flagSel('pick') },
+        { label: 'Reject (X)', onSelect: () => flagSel('reject') },
+        { label: 'Clear flag (U)', onSelect: () => flagSel('none') }
+      ]
+    },
+    {
+      label: 'Colour label',
+      title: 'Colour label on the selection (keys 6–9 for red/yellow/green/blue)',
+      items: ASSET_COLOR_LABELS.map((c) => ({ label: COLOR_LABEL_NAME[c], onSelect: () => colorSel(c) }))
+    },
+    {
+      label: 'Compare',
+      title: '2-up or 4-up compare (no AI best-shot). Cycle with C.',
+      items: [
+        { label: '2-up', onSelect: () => setCompareMode('2up') },
+        { label: '4-up', onSelect: () => setCompareMode('4up') },
+        { label: 'Exit compare', onSelect: () => setCompareMode('off') }
+      ]
+    },
     {
       label: 'Add tags…',
       title: 'Add one or more tags to every selected item (used by search and the tag filter)',
@@ -964,9 +1087,61 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       </div>
     )
   }
+  const onCullKey = (e: React.KeyboardEvent): void => {
+    if (picker) return
+    const t = e.target as HTMLElement | null
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (k >= '0' && k <= '5') {
+      e.preventDefault()
+      rateSel(Number(k) as AssetRating)
+      return
+    }
+    if (k === 'p') {
+      e.preventDefault()
+      flagSel('pick')
+      return
+    }
+    if (k === 'x') {
+      e.preventDefault()
+      flagSel('reject')
+      return
+    }
+    if (k === 'u') {
+      e.preventDefault()
+      flagSel('none')
+      return
+    }
+    if (k === '6') {
+      e.preventDefault()
+      colorSel('red')
+      return
+    }
+    if (k === '7') {
+      e.preventDefault()
+      colorSel('yellow')
+      return
+    }
+    if (k === '8') {
+      e.preventDefault()
+      colorSel('green')
+      return
+    }
+    if (k === '9') {
+      e.preventDefault()
+      colorSel('blue')
+      return
+    }
+    if (k === 'c' && !e.shiftKey) {
+      e.preventDefault()
+      setCompareMode((m) => (m === 'off' ? '2up' : m === '2up' ? '4up' : 'off'))
+    }
+  }
+
   function browserShellMain(): React.JSX.Element {
     return (
-        <section className="lib-main" aria-label="Library items">
+        <section className="lib-main" aria-label="Library items" tabIndex={-1} onKeyDown={onCullKey} data-testid="lib-main">
           <div className="panel-header lib-head">
             {!picker && <LibrarySwitcher lib={lib} onNotice={onNotice} />}
             <h2>
@@ -1013,6 +1188,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             onDateChip={setDateChip}
             resChip={resChip}
             onResChip={setResChip}
+            compareMode={compareMode}
+            onCompareMode={setCompareMode}
             searchRef={searchRef}
             sf4={{
               open: sf4FiltersOpen,
@@ -1101,6 +1278,37 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               >
                 {allFav ? '★ Unfavourite' : '☆ Favourite'}
               </button>
+              <Menu
+                label="Rate ▾"
+                title="Star rating 0–5 (keys 0–5). Independent of favourites."
+                items={([0, 1, 2, 3, 4, 5] as AssetRating[]).map((r) => ({
+                  label: r === 0 ? 'Clear stars' : `${'★'.repeat(r)}`,
+                  onSelect: () => rateSel(r)
+                }))}
+              />
+              <Menu
+                label="Flag ▾"
+                title="Pick or reject. Reject ≠ delete (Remove still asks first)."
+                items={[
+                  { label: 'Pick', onSelect: () => flagSel('pick') },
+                  { label: 'Reject', onSelect: () => flagSel('reject') },
+                  { label: 'Clear flag', onSelect: () => flagSel('none') }
+                ]}
+              />
+              <Menu
+                label="Colour ▾"
+                title="Colour label (keys 6–9 for red/yellow/green/blue)"
+                items={ASSET_COLOR_LABELS.map((c) => ({ label: COLOR_LABEL_NAME[c], onSelect: () => colorSel(c) }))}
+              />
+              <Menu
+                label="Compare ▾"
+                title="Compare 2-up or 4-up for culling. No AI best-shot."
+                items={[
+                  { label: '2-up', onSelect: () => setCompareMode('2up') },
+                  { label: '4-up', onSelect: () => setCompareMode('4up') },
+                  { label: 'Exit compare', onSelect: () => setCompareMode('off') }
+                ]}
+              />
               <button
                 title="Add one or more tags to every selected item (used by search and the tag filter)"
                 onClick={async () => {
@@ -1122,6 +1330,36 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                 Remove…
               </button>
               <Menu label="More ▾" title="Collections, titles, thumbnails, copies, analysis and everything else for the selection" items={selectionItems} align="right" />
+            </div>
+          )}
+          {compareMode !== 'off' && (
+            <div className={`lib-compare lib-compare-${compareMode}`} data-testid="lib-compare" role="region" aria-label={`Compare ${compareMode === '2up' ? 'two' : 'four'} items`}>
+              <div className="lib-compare-bar">
+                <strong>{compareMode === '2up' ? 'Compare 2-up' : 'Compare 4-up'}</strong>
+                <span className="muted small">Selection first, then neighbours. No AI ranking.</span>
+                <button type="button" className="link" /* qa-ui-allow: Library compare exit */ onClick={() => setCompareMode('off')}>
+                  Exit compare
+                </button>
+              </div>
+              <div className="lib-compare-grid">
+                {compareItems.map((a) => (
+                  <button /* qa-ui-allow: Library compare slot */
+                    key={a.id}
+                    type="button"
+                    className={`lib-compare-slot ${selection.has(a.id) ? 'selected' : ''}`}
+                    onClick={(e) => selection.click(e, a.id)}
+                    onDoubleClick={() => handlers.open(a)}
+                    title={tipOf(a)}
+                  >
+                    <div className="thumb">
+                      {!a.src ? <div className="thumb-placeholder">🔒</div> : <Thumb file={a.src} kind={a.kind} missing={a.missing} preview duration={a.duration ?? undefined} hdr={!!a.color && a.color.transfer !== 'sdr'} />}
+                      <CullBadges a={a} />
+                    </div>
+                    <span className="lib-compare-title">{assetTitle(a)}</span>
+                  </button>
+                ))}
+                {compareItems.length === 0 && <p className="muted">Select items to compare, or open compare with items in the list.</p>}
+              </div>
             </div>
           )}
           {list.length === 0 ? (
@@ -1154,7 +1392,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                 </>
               )}
             </div>
-          ) : prefs.view === 'grid' ? (
+          ) : compareMode !== 'off' ? null : prefs.view === 'grid' ? (
             <VirtualGrid
               items={entries}
               minCardWidth={prefs.thumb}
@@ -1950,6 +2188,8 @@ function Toolbar({
   onDateChip,
   resChip,
   onResChip,
+  compareMode,
+  onCompareMode,
   searchRef,
   sf4
 }: {
@@ -1963,6 +2203,8 @@ function Toolbar({
   onDateChip: (v: DateChip) => void
   resChip: ResChip
   onResChip: (v: ResChip) => void
+  compareMode: LibraryCompareMode
+  onCompareMode: (m: LibraryCompareMode) => void
   searchRef: React.RefObject<HTMLInputElement | null>
   sf4: Sf4Toolbar
 }): React.JSX.Element {
@@ -2031,17 +2273,65 @@ function Toolbar({
           </select>
         </label>
         <div className="lib-filter-chip" data-testid="lib-filter-rating">
-          <span className="lib-filter-chip-label">Rating</span>
+          <span className="lib-filter-chip-label">Favourites</span>
           <SegmentedControl
-            label="Rating filter"
+            label="Favourites filter"
             value={query.favorites ? 'fav' : 'all'}
             onChange={(id) => set({ favorites: id === 'fav' })}
             items={[
               { id: 'all', label: 'Any', title: 'Favourites and others' },
-              { id: 'fav', label: '★', title: 'Favourites only (the only rating stored today)' }
+              { id: 'fav', label: '★', title: 'Favourites only' }
             ]}
           />
         </div>
+        <label className="lib-filter-chip" data-testid="lib-filter-stars">
+          <span className="lib-filter-chip-label">Stars</span>
+          <select /* qa-ui-allow: Library cull Stars filter chip */
+            aria-label="Minimum star rating"
+            title="Show items with at least this many stars (0 = any)"
+            value={String(query.ratingMin)}
+            onChange={(e) => set({ ratingMin: Number(e.target.value) as AssetRating })}
+          >
+            <option value="0">Any stars</option>
+            <option value="1">★+</option>
+            <option value="2">★★+</option>
+            <option value="3">★★★+</option>
+            <option value="4">★★★★+</option>
+            <option value="5">★★★★★</option>
+          </select>
+        </label>
+        <label className="lib-filter-chip" data-testid="lib-filter-flag">
+          <span className="lib-filter-chip-label">Flag</span>
+          <select /* qa-ui-allow: Library cull Flag filter chip */
+            aria-label="Flag filter"
+            title="Filter by pick/reject. Hide rejects does not delete files."
+            value={query.flag}
+            onChange={(e) => set({ flag: e.target.value as AssetFlagFilter })}
+          >
+            {(Object.keys(FLAG_FILTER_LABEL) as AssetFlagFilter[]).map((f) => (
+              <option key={f} value={f}>
+                {FLAG_FILTER_LABEL[f]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="lib-filter-chip" data-testid="lib-filter-color-label">
+          <span className="lib-filter-chip-label">Colour</span>
+          <select /* qa-ui-allow: Library cull Colour filter chip */
+            aria-label="Colour label filter"
+            title="Show only items with this colour label"
+            value={query.colorLabel ?? ''}
+            onChange={(e) => set({ colorLabel: (e.target.value || null) as AssetColorLabel | null })}
+          >
+            <option value="">Any colour</option>
+            {ASSET_COLOR_LABELS.filter((c) => c !== 'none').map((c) => (
+              <option key={c} value={c}>
+                {COLOR_LABEL_NAME[c]}
+              </option>
+            ))}
+            <option value="none">No colour</option>
+          </select>
+        </label>
       </div>
       <div className="lib-toolbar-row" aria-label="Search and filters" role="group">
       <input
@@ -2085,6 +2375,19 @@ function Toolbar({
             {{ grid: '▦', table: '☰', list: '≡' }[v]}
           </button>
         ))}
+      </div>
+      <div className="lib-filter-chip" data-testid="lib-compare-toggle">
+        <span className="lib-filter-chip-label">Compare</span>
+        <SegmentedControl
+          label="Compare layout"
+          value={compareMode}
+          onChange={(id) => onCompareMode(id as LibraryCompareMode)}
+          items={[
+            { id: 'off', label: 'Off', title: 'Leave compare and use the normal grid or list' },
+            { id: '2up', label: '2↑', title: 'Compare two items side by side' },
+            { id: '4up', label: '4↑', title: 'Compare four items' }
+          ]}
+        />
       </div>
       <button
         className="lib-toolbar-toggle small"
@@ -2264,6 +2567,33 @@ function SourceChip({ a }: { a: AssetView }): React.JSX.Element {
   )
 }
 
+/** Stars, pick/reject flag and colour label overlays (IG-2). */
+function CullBadges({ a }: { a: AssetView }): React.JSX.Element | null {
+  const stars = assetRating(a)
+  const flag = assetFlag(a)
+  const color = assetColorLabel(a)
+  if (!stars && flag === 'none' && color === 'none') return null
+  return (
+    <div className="lib-cull" data-testid="lib-cull-badges">
+      {color !== 'none' && (
+        <span className="lib-color-dot" data-color={color} title={`Colour: ${COLOR_LABEL_NAME[color]}`} aria-label={`Colour ${COLOR_LABEL_NAME[color]}`}>
+          ●
+        </span>
+      )}
+      {flag !== 'none' && (
+        <span className={`lib-flag lib-flag-${flag}`} title={flag === 'pick' ? 'Pick' : 'Reject (hidden when filtered; not deleted)'}>
+          {flag === 'pick' ? '⚑' : '✘'}
+        </span>
+      )}
+      {stars > 0 && (
+        <span className="lib-stars" title={`${stars} star${stars === 1 ? '' : 's'}`} aria-label={`${stars} stars`}>
+          {'★'.repeat(stars)}
+        </span>
+      )}
+    </div>
+  )
+}
+
 const Card = memo(function Card({ a, selected, dim, h, why }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers; why?: string[] }) {
   const whyLine = why?.length ? why.join(' · ') : ''
   return (
@@ -2301,6 +2631,7 @@ const Card = memo(function Card({ a, selected, dim, h, why }: { a: AssetView; se
         >
           ★
         </button>
+        <CullBadges a={a} />
       </div>
       <div className="card-body">
         <div className="name">
@@ -2356,6 +2687,9 @@ const Row = memo(function Row({ a, table, selected, dim, h, why }: { a: AssetVie
     >
       <span className="lib-row-title">
         {a.favorite ? '★ ' : ''}
+        {assetFlag(a) === 'pick' ? '⚑ ' : assetFlag(a) === 'reject' ? '✘ ' : ''}
+        {assetRating(a) > 0 ? `${'★'.repeat(assetRating(a))} ` : ''}
+        {assetColorLabel(a) !== 'none' ? `● ` : ''}
         {assetTitle(a)}
       </span>
       {table ? (

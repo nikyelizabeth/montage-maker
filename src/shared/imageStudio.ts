@@ -15,9 +15,14 @@ export interface ImageExportOptions {
   format: ImageExportFormat
   /** 1..100; used by jpeg and webp, ignored by png. */
   quality: number
+  /**
+   * IMG-metadata-privacy: opt-in-clear strip of camera/device + GPS (+ EXIF/IPTC/XMP) on the NEW export only.
+   * Default false = keep source metadata. True only when the person ticks the export control.
+   */
+  stripMetadata: boolean
 }
 
-export const DEFAULT_IMAGE_EXPORT: ImageExportOptions = { format: 'jpeg', quality: 90 }
+export const DEFAULT_IMAGE_EXPORT: ImageExportOptions = { format: 'jpeg', quality: 90, stripMetadata: false }
 
 const extOf = (p: string): string => {
   const i = p.lastIndexOf('.')
@@ -29,12 +34,13 @@ export function isImageStudioStill(file: string): boolean {
   return (IMAGE_STUDIO_OPEN_EXTS as readonly string[]).includes(extOf(file))
 }
 
-/** Defensive parse of renderer input: unknown format falls back to the default, quality is clamped to 1..100. */
+/** Defensive parse of renderer input: unknown format falls back to the default, quality is clamped to 1..100; strip is opt-in only. */
 export function cleanImageExportOptions(v: unknown): ImageExportOptions {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
   const format = (IMAGE_STUDIO_EXPORT_FORMATS as readonly unknown[]).includes(o.format) ? (o.format as ImageExportFormat) : DEFAULT_IMAGE_EXPORT.format
   const q = typeof o.quality === 'number' && Number.isFinite(o.quality) ? Math.round(o.quality) : DEFAULT_IMAGE_EXPORT.quality
-  return { format, quality: Math.min(100, Math.max(1, q)) }
+  const stripMetadata = o.stripMetadata === true
+  return { format, quality: Math.min(100, Math.max(1, q)), stripMetadata }
 }
 
 export const imageExportExt = (f: ImageExportFormat): string => (f === 'jpeg' ? '.jpg' : `.${f}`)
