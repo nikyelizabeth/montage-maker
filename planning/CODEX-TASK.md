@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (MC-switch-export: multicamRef expansion in flattenCompounds)
-Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` + test (8/8); `ClipInstance.multicamRef` + `oplayer/multicamExpand.ts` wired into shared `flattenCompounds` (render + preview) + test/multicam-expand.test.ts (5/5)
-Next action: (1) reference-audio continuity for audioMode 'reference' (span audio currently follows its angle); (2) store actions + commands (cut to angle N, next/prev angle, audio mode) in src/shared/commands.ts; (3) monitor + switch-lane UI; (4) harness + decoded-frame parity at cuts (see compoundParity.test.ts pattern); (5) full npm test + build.
+Last commit: see git log (MC-switch-export: multicam.cut / multicam.setAudioMode ops)
+Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` + test (8/8); `ClipInstance.multicamRef` + `oplayer/multicamExpand.ts` wired into shared `flattenCompounds` (render + preview) + test/multicam-expand.test.ts (5/5); undoable ops `multicam.cut` + `multicam.setAudioMode` in oplayer/defs.ts + test/multicam-ops.test.ts (2/2)
+Next action: (1) reference-audio continuity for audioMode 'reference' (span audio currently follows its angle; needs a separate audio path since clips in a panel are sequential); (2) renderer store module `store/multicamNav.ts` (like compoundNav: run ops via applyProjectOps) + commands (cut to angle N, next/prev angle, audio mode) in src/shared/commands.ts; (3) monitor + switch-lane UI; (4) harness + decoded-frame parity at cuts (see compoundParity.test.ts pattern); (5) full npm test + build.
 
 Failing: none
 Files in progress (uncommitted): none

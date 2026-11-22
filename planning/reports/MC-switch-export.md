@@ -21,6 +21,9 @@ Added additive `ClipInstance.multicamRef` (group id; needs `requires: multicam`,
 Known gap: audioMode 'reference' continuity is not separated yet; each span plays its own angle's sound. Not done: monitor/switch-lane UI, commands, harness, decoded-frame parity at cuts, full npm test + build.
 Tests: multicam-expand 5/5, multicam-switch 8/8, compound 8/8 + compoundParity 3/3 (incl. real FFmpeg frame), multicamModel 8/8; `npm run typecheck` clean.
 
+## Session 4 (undoable ops)
+Added ops `multicam.cut` (group, angle, at, take?; frame-snapped, same-frame cut replaced) and `multicam.setAudioMode` in `src/shared/oplayer/defs.ts` (`multicamDefs`), so edits are ordinary one-step undo batches and reach the assistant's closed schema automatically. Not in docs/automation/exposed-commands.json. Reference-audio continuity still open: panel clips are sequential, so a continuous reference bed needs a separate audio path (decision pending, not faked). Tests: multicam-ops 2/2; oplayer + assistant* 42/42; `npm run typecheck` clean. Agent: Claude. Result stays partial (UI, commands, harness, parity, full suite/build not done).
+
 ## Tests
 `node --import ./test/ts-hooks.mjs --test test/multicam-switch.test.ts`: tests 7, pass 7, fail 0.
 `npm run typecheck`: clean (no output).
