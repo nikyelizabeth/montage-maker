@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: pending (checkpoint 1)
-Done: 1 (renderBatch: addStageMs + probeDirectClip helpers; typecheck + 21 render tests green)
-Next action: checkpoint 2, extract SplitView side-panel markers/ranges/within bodies and the strip into components.
-Failing: none
-Files in progress (uncommitted): src/main/render.ts
+Last commit: 29b5f3825 STAB-health-complexity-c: renderBatch stage-time and direct-probe helpers (checkpoint 1); checkpoints 2-3 in the following commit
+Done: 1, 2, 3 (partial: renderBatch still >40, see planning/reports/STAB-health-complexity-c.md)
+Next action: none; remaining renderBatch reduction needs a state-context design, left to the manager.
+Failing: none (typecheck clean, health:check OK, npm test 6940 pass / 0 fail)
+Files in progress (uncommitted): none
 
 # Task
 

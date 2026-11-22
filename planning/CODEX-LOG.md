@@ -139,3 +139,4 @@
 2026-11-22 | PREP-1.7.3 | Agent: Claude | 6df284307 | done | version 1.7.3 (package.json + lock root), What's new section, static checks only; whatsNew/updateDataSafety tests 14/0 fail
 2026-11-22 | STAB-capture-residue | Agent: Claude | see git log | done | M1/M2/theme evidence already landed (13a058018, cap-schedule-fire shots); capture tests 23/0 fail, typecheck clean; report only
 2026-11-22 | STAB-music-daw-polish | Agent: Claude | see git log | done | 3589i1c N2 + L-f fixed (insertEditor 19/0 fail, full npm test 6951 pass, harness N2 verified); L-a reverted (needs wider cell); rest left in queue-hold with reasons
+2026-11-22 | STAB-health-complexity-c | Agent: Claude | see git log | partial | renderBatch helpers + SplitView markers/ranges/within/strip components; typecheck clean, 21 render tests, full npm test 6940 pass/0 fail, health OK; renderBatch still >40 (needs state-context refactor)

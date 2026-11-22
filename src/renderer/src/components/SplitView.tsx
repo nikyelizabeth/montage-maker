@@ -275,6 +275,115 @@ function SplitTransport({ src, s, playing, time, here, g, frameStep, within, onT
   )
 }
 
+/** Side panel for "At markers": the sorted marker list and the add-at-playhead button. */
+function SplitMarkersBody({ s, duration, here, onSeek }: { s: SplitState['settings']; duration: number; here: number; onSeek: (t: number) => void }): React.JSX.Element {
+  return (
+    <div className="split-mode-body">
+      <p className="muted small">Place markers with “Add marker here” under the preview, or type a time.</p>
+      <ul className="split-marker-list">
+        {[...s.markers]
+          .map((m, i) => ({ m, i }))
+          .sort((a, b) => a.m - b.m)
+          .map(({ m, i }) => (
+            <li key={i} className="row">
+              <TimeInput value={m} max={duration} label={`Marker ${i + 1}`} onChange={(t) => editSplit({ markers: s.markers.map((x, j) => (j === i ? t : x)) })} />
+              <button className="link" title="Move the playhead to this marker" onClick={() => onSeek(m)}>
+                Go to
+              </button>
+              <button className="icon" aria-label={`Remove marker at ${splitTime(m)}`} title="Remove this marker" onClick={() => editSplit({ markers: s.markers.filter((_, j) => j !== i) })}>
+                ✕
+              </button>
+            </li>
+          ))}
+      </ul>
+      <button title="Adds a split marker at the playhead's current position" onClick={() => editSplit({ markers: [...s.markers, here] })}>
+        Add a marker at {splitTime(here)}
+      </button>
+    </div>
+  )
+}
+
+/** Side panel for "Extract ranges": the From/To rows and the add-at-playhead button. */
+function SplitRangesBody({ s, duration, here }: { s: SplitState['settings']; duration: number; here: number }): React.JSX.Element {
+  return (
+    <div className="split-mode-body">
+      <ul className="split-range-list">
+        {s.ranges.map((r, i) => (
+          <li key={i} className="row">
+            <span className="small">{i + 1}.</span>
+            <TimeInput value={r.start} max={duration} label={`Extract ${i + 1} from`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, start: t } : x)) })} />
+            <span className="small">to</span>
+            <TimeInput value={r.end} max={duration} label={`Extract ${i + 1} to`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, end: t } : x)) })} />
+            <button className="icon" aria-label={`Remove extract ${i + 1}`} title="Remove this extract" onClick={() => editSplit({ ranges: s.ranges.filter((_, j) => j !== i) })}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        title="Adds an extract starting at the playhead (10 seconds; adjust its To)"
+        onClick={() => editSplit({ ranges: [...s.ranges, { start: here, end: Math.min(duration, here + 10) }] })}
+      >
+        Add an extract at {splitTime(here)}
+      </button>
+    </div>
+  )
+}
+
+/** "Only part of the file" toggle with its From / To fields (every mode except ranges). */
+function SplitWithinFields({ s, duration, within }: { s: SplitState['settings']; duration: number; within: { start: number; end: number } }): React.JSX.Element {
+  return (
+    <div className="split-within-fields">
+      <label className="check small" title="Cut only between a From and To time; the rest of the file is left out of the pieces.">
+        <input type="checkbox" checked={!!s.within} onChange={(e) => editSplit({ within: e.target.checked ? { start: 0, end: duration } : null })} />
+        Only part of the file
+      </label>
+      {s.within && (
+        <div className="row">
+          <TimeInput value={s.within.start} max={duration} label="From" onChange={(t) => editSplit({ within: { ...within, start: t } })} />
+          <span className="small">to</span>
+          <TimeInput value={s.within.end} max={duration} label="To" onChange={(t) => editSplit({ within: { ...within, end: t } })} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The position strip: planned pieces, the "only part" shading, markers and the playhead; click to seek. */
+function SplitStrip({ s, duration, time, planned, onSeek }: {
+  s: SplitState['settings']
+  duration: number
+  time: number
+  planned: readonly { at: number; to: number }[]
+  onSeek: (t: number) => void
+}): React.JSX.Element {
+  const pct = (t: number): string => `${(t / duration) * 100}%`
+  return (
+    <div
+      className="split-strip"
+      role="slider"
+      tabIndex={-1}
+      aria-label="Position"
+      title="Click to move the playhead. Shaded blocks are the planned pieces; hover one for its times."
+      aria-valuemin={0}
+      aria-valuemax={duration}
+      aria-valuenow={time}
+      aria-valuetext={splitTime(time)}
+      onMouseDown={(e) => {
+        const r = e.currentTarget.getBoundingClientRect()
+        onSeek(((e.clientX - r.left) / r.width) * duration)
+      }}
+    >
+      {s.mode !== 'ranges' && s.within && <div className="split-within" style={{ left: pct(s.within.start), width: pct(s.within.end - s.within.start) }} />}
+      {planned.slice(0, 2000).map((p, i) => (
+        <div key={i} className={`split-piece${i % 2 ? ' alt' : ''}`} style={{ left: pct(p.at), width: pct(Math.max(0, p.to - p.at)) }} title={`${i + 1}: ${splitTime(p.at)} – ${splitTime(p.to)}`} />
+      ))}
+      {s.mode === 'markers' && s.markers.map((m, i) => <div key={i} className="split-marker" style={{ left: pct(m) }} />)}
+      <Playhead noHead left={pct(time)} />
+    </div>
+  )
+}
+
 export function SplitView({
   onQueued,
   onFromLibrary,
@@ -463,7 +572,6 @@ export function SplitView({
 
   const action = s.mode === 'ranges' ? `Extract ${n.toLocaleString()} file${n === 1 ? '' : 's'}` : n === 1 ? 'Save the trimmed file' : `Split into ${n.toLocaleString()} files`
   const within = s.within ?? { start: 0, end: src.duration }
-  const pct = (t: number): string => `${(t / src.duration) * 100}%`
 
   return (
     <div className={`split-view${dragOver ? ' drag' : ''}`} {...dropProps}>
@@ -520,28 +628,7 @@ export function SplitView({
           onSeek={seek}
         />
 
-        <div
-          className="split-strip"
-          role="slider"
-          tabIndex={-1}
-          aria-label="Position"
-          title="Click to move the playhead. Shaded blocks are the planned pieces; hover one for its times."
-          aria-valuemin={0}
-          aria-valuemax={src.duration}
-          aria-valuenow={time}
-          aria-valuetext={splitTime(time)}
-          onMouseDown={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            seek(((e.clientX - r.left) / r.width) * src.duration)
-          }}
-        >
-          {s.mode !== 'ranges' && s.within && <div className="split-within" style={{ left: pct(s.within.start), width: pct(s.within.end - s.within.start) }} />}
-          {planned.slice(0, 2000).map((p, i) => (
-            <div key={i} className={`split-piece${i % 2 ? ' alt' : ''}`} style={{ left: pct(p.at), width: pct(Math.max(0, p.to - p.at)) }} title={`${i + 1}: ${splitTime(p.at)} – ${splitTime(p.to)}`} />
-          ))}
-          {s.mode === 'markers' && s.markers.map((m, i) => <div key={i} className="split-marker" style={{ left: pct(m) }} />)}
-          <Playhead noHead left={pct(time)} />
-        </div>
+        <SplitStrip s={s} duration={src.duration} time={time} planned={planned} onSeek={seek} />
         {hasAudio && <Waveform file={file} duration={src.duration} />}
         <div className="split-details small">
           <span>{splitTime(src.duration)}</span>
@@ -564,68 +651,9 @@ export function SplitView({
 
         {s.mode === 'equal' && <SplitEqualBody s={s} countText={st.countText} />}
         {s.mode === 'every' && <SplitEveryBody s={s} everyText={st.everyText} />}
-        {s.mode === 'markers' && (
-          <div className="split-mode-body">
-            <p className="muted small">Place markers with “Add marker here” under the preview, or type a time.</p>
-            <ul className="split-marker-list">
-              {[...s.markers]
-                .map((m, i) => ({ m, i }))
-                .sort((a, b) => a.m - b.m)
-                .map(({ m, i }) => (
-                  <li key={i} className="row">
-                    <TimeInput value={m} max={src.duration} label={`Marker ${i + 1}`} onChange={(t) => editSplit({ markers: s.markers.map((x, j) => (j === i ? t : x)) })} />
-                    <button className="link" title="Move the playhead to this marker" onClick={() => seek(m)}>
-                      Go to
-                    </button>
-                    <button className="icon" aria-label={`Remove marker at ${splitTime(m)}`} title="Remove this marker" onClick={() => editSplit({ markers: s.markers.filter((_, j) => j !== i) })}>
-                      ✕
-                    </button>
-                  </li>
-                ))}
-            </ul>
-            <button title="Adds a split marker at the playhead's current position" onClick={() => editSplit({ markers: [...s.markers, here] })}>
-              Add a marker at {splitTime(here)}
-            </button>
-          </div>
-        )}
-        {s.mode === 'ranges' && (
-          <div className="split-mode-body">
-            <ul className="split-range-list">
-              {s.ranges.map((r, i) => (
-                <li key={i} className="row">
-                  <span className="small">{i + 1}.</span>
-                  <TimeInput value={r.start} max={src.duration} label={`Extract ${i + 1} from`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, start: t } : x)) })} />
-                  <span className="small">to</span>
-                  <TimeInput value={r.end} max={src.duration} label={`Extract ${i + 1} to`} onChange={(t) => editSplit({ ranges: s.ranges.map((x, j) => (j === i ? { ...x, end: t } : x)) })} />
-                  <button className="icon" aria-label={`Remove extract ${i + 1}`} title="Remove this extract" onClick={() => editSplit({ ranges: s.ranges.filter((_, j) => j !== i) })}>
-                    ✕
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button
-              title="Adds an extract starting at the playhead (10 seconds; adjust its To)"
-              onClick={() => editSplit({ ranges: [...s.ranges, { start: here, end: Math.min(src.duration, here + 10) }] })}
-            >
-              Add an extract at {splitTime(here)}
-            </button>
-          </div>
-        )}
-        {s.mode !== 'ranges' && (
-          <div className="split-within-fields">
-            <label className="check small" title="Cut only between a From and To time; the rest of the file is left out of the pieces.">
-              <input type="checkbox" checked={!!s.within} onChange={(e) => editSplit({ within: e.target.checked ? { start: 0, end: src.duration } : null })} />
-              Only part of the file
-            </label>
-            {s.within && (
-              <div className="row">
-                <TimeInput value={s.within.start} max={src.duration} label="From" onChange={(t) => editSplit({ within: { ...within, start: t } })} />
-                <span className="small">to</span>
-                <TimeInput value={s.within.end} max={src.duration} label="To" onChange={(t) => editSplit({ within: { ...within, end: t } })} />
-              </div>
-            )}
-          </div>
-        )}
+        {s.mode === 'markers' && <SplitMarkersBody s={s} duration={src.duration} here={here} onSeek={seek} />}
+        {s.mode === 'ranges' && <SplitRangesBody s={s} duration={src.duration} here={here} />}
+        {s.mode !== 'ranges' && <SplitWithinFields s={s} duration={src.duration} within={within} />}
 
         <h3>Method</h3>
         <div className="segmented" role="radiogroup" aria-label="Method">
