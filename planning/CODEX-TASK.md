@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by claude)
 Last commit: (see git log) BC-chat-alerts-b cp1 chat IPC
-Done: cp1 (6 chat channels + push `live:chat-event` + preload + test/live-chat-ipc.test.ts 3/3, typecheck OK)
-Next action: cp2 overlay panel in src/renderer/src/components/live/ (read BroadcastPanel.tsx for pattern), then cp3 help/inventory, cp4 full test+build+report.
+Done: cp1 (chat IPC, 3/3), cp2 (ChatPanel + curtain hide + live-chat-overlay.test.tsx 3/3; harness shot NOT taken), cp3 (README link, offline help regenerated, inventory unchanged)
+Next action: cp4 full npm test + build, then report (planning/reports/BC-chat-alerts-b.md, CODEX-REPORT.md, CODEX-LOG line, Status done).
 Failing: none
 Files in progress (uncommitted): none after cp1 commit
 

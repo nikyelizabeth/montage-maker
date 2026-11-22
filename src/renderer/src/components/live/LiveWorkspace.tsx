@@ -50,6 +50,7 @@ import {
 } from '../../../../shared/live/templates'
 import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
+import { ChatPanel } from './ChatPanel'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -472,6 +473,7 @@ export function LiveWorkspace(): React.JSX.Element {
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
         <BroadcastPanel getCanvas={() => canvasRef.current} />
+        <ChatPanel curtainActive={curtain.active} />
         {obsImportOpen && set ? (
           <ObsImportPanel
             current={set}
