@@ -4,7 +4,26 @@ Status: **register only.** Limits come from measured code, cited standards, or d
 
 Evidence tags: **[repo]** verified in code + test; **[doc]** external/help citation; **[untested]** built or planned, no measurement in this audit; **[gap]** missing for later IMM tasks.
 
-Refresh date: 2026-11-21 (IMM-foundation-audit).
+Refresh date: 2026-11-21 (IMM-foundation-audit); honesty pass 2026-11-22 (IMM-contract).
+
+## 0. Honesty (1.8.8 first slice — IMM-contract)
+
+| Topic | Status at activation | Owner task / deferral |
+|---|---|---|
+| Layout registry + surround panner (≤7.1.4) + monitor L/R/Sub | **shipped** | reuse — never rebuild |
+| Immersive object authoring / ObjectRenderer / 3D object panner | **missing** | IMM-objects |
+| Binaural monitor DSP (owned HRTF decision exists) | **partial** (decision only) | IMM-binaural |
+| ADM BWF axml+chna import/export | **missing** | IMM-ADM |
+| N-channel speaker calibration UI | **missing** (L/R/Sub only) | IMM-calibration |
+| Room measurement | **deferred** | 1.8.8b / 90-DEFERRED |
+| Dolby Atmos / DAMF / Atmos ADM / Dolby names in UI | **deferred** | DEFERRED-FEATURES; legal file required |
+| IAMF product encode/export | **deferred** (eval: defer) | [iamf-evaluation.md](iamf-evaluation.md); 1.8.8b |
+| 9.1.6 / 11.1.x panner angles | **unverified** — do not invent | 90-DEFERRED G1 |
+| W64 writer | **missing** (RF64 covers >4 GB) | 90-DEFERRED |
+| Stereo / mono master spatial load | **zero** (`planSpatialProcessing`) | invariant — keep |
+| Hardware calibration claims | **untested** unless OWNER-PRESENT dated evidence | never change drivers/gain |
+
+Activation ledger: `planning/reports/IMM-contract.md`. Written designs: [immersive-objects.md](immersive-objects.md), [immersive-binaural.md](immersive-binaural.md), [adm-bwf.md](adm-bwf.md), [immersive-calibration.md](immersive-calibration.md), [binaural-hrtf.md](binaural-hrtf.md).
 
 ## 1. Device
 
@@ -98,4 +117,4 @@ Same rule as 9.1.6: no invented angles.
 
 ## Related
 
-[Limits register (SA3)](2026-11-05-limits-register.md) · [ADDENDUM-IMMERSIVE-AUDIO](../roadmap/ADDENDUM-IMMERSIVE-AUDIO-2026-11-04.txt) · [IMM-1.8.8 common](../../planning/replan/IMM-1.8.8-COMMON.md)
+[Limits register (SA3)](2026-11-05-limits-register.md) · [ADDENDUM-IMMERSIVE-AUDIO](../roadmap/ADDENDUM-IMMERSIVE-AUDIO-2026-11-04.txt) · [IMM-1.8.8 common](../../planning/replan/IMM-1.8.8-COMMON.md) · [IAMF eval](iamf-evaluation.md) · [IMM-contract report](../../planning/reports/IMM-contract.md)
