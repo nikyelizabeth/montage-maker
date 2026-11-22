@@ -23,6 +23,7 @@ import { cleanLiveSources, validateLiveSceneSet, type LiveSceneSet } from '../sh
 import { setBrowserSourceUrl, removeSource } from '../shared/live/sceneEdit'
 import { cleanBroadcastProfile, validateBroadcastProfile, validateStreamKey, type BroadcastProfile } from '../shared/live/broadcastProfile'
 import type { LiveCredentialStore } from './liveCredentials'
+import type { LiveChatBroker } from './liveChat'
 import type { SinkStatus } from './liveNetworkSink'
 
 /** BC-stream-core: what the IPC layer needs from the network sink (the real one is `LiveNetworkSink`). */
@@ -46,6 +47,8 @@ export interface LiveIpcDeps {
   browser?: LiveBrowserBroker
   /** LIVE-privacy: OS notification quiet-mode adapter (null-device / warn path OK). */
   notifications?: NotificationSuppressAdapter
+  /** BC-chat-alerts: user-started chat broker. Omit and the chat channels report no providers / refuse. */
+  chat?: LiveChatBroker
   /** Clock for curtain latency (tests inject). */
   nowMs?: () => number
 }
@@ -70,7 +73,13 @@ export const LIVE_CHANNELS = [
   'live:go-live',
   'live:go-live-frame',
   'live:go-live-stop',
-  'live:go-live-status'
+  'live:go-live-status',
+  'live:chat-providers',
+  'live:chat-connect',
+  'live:chat-disconnect',
+  'live:chat-revoke',
+  'live:chat-moderation-set',
+  'live:chat-history'
 ] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
@@ -120,7 +129,47 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
   let curtain: LivePrivacyCurtainState = idlePrivacyCurtain()
   let liveProfile: BroadcastProfile | null = null
   const now = (): number => (d.nowMs ? d.nowMs() : Date.now())
+  const chatId = (v: unknown): string => (typeof v === 'string' && /^[a-z0-9-]{1,32}$/.test(v) ? v : '')
+  const strList = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 100).slice(0, 500) : []
   return {
+    // Chat: replies carry provider id/label/connected and sanitized ChatEvent values only, never a token.
+    'live:chat-providers': async () => {
+      gate()
+      return { providers: d.chat ? d.chat.providers() : [] }
+    },
+    'live:chat-connect': async (_e, provider: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      if (!d.chat) return { ok: false as const, error: 'No chat service connected.' }
+      const id = chatId(provider)
+      if (!id) return { ok: false as const, error: 'Unknown chat provider.' }
+      const err = await d.chat.connect(id)
+      return err ? { ok: false as const, error: err } : { ok: true as const }
+    },
+    'live:chat-disconnect': async (_e, provider: unknown) => {
+      gate()
+      const id = chatId(provider)
+      if (d.chat && id) await d.chat.disconnect(id)
+      return { ok: true as const }
+    },
+    'live:chat-revoke': async (_e, provider: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      const id = chatId(provider)
+      if (d.chat && id) await d.chat.revoke(id)
+      return { ok: true as const }
+    },
+    'live:chat-moderation-set': async (_e, raw: unknown) => {
+      gate()
+      const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+      d.chat?.setModeration({ blockedNames: strList(o['blockedNames']), blockedWords: strList(o['blockedWords']) })
+      return { ok: true as const }
+    },
+    'live:chat-history': async () => {
+      gate()
+      return { events: d.chat ? [...d.chat.history()] : [] }
+    },
     'live:broadcast-key-has': async (_e, id: unknown) => {
       gate()
       return { has: await broadcast().credentials.has(profileId(id)) }

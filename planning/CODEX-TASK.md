@@ -1,55 +1,35 @@
 ﻿## STATE (updated 2026-11-21 by claude)
-Last commit: see git log (BC-chat-alerts checkpoint 1+2 partial)
-Done: cp1 audit; cp2 sanitizer + buffer + broker + live-chat.test.ts 10/10; help chat.md written (not yet indexed)
-Next action: queue/1200z3-BC-chat-alerts-b.md wires IPC, overlay UI, help index, final full test + build.
+Last commit: (see git log) BC-chat-alerts-b cp1 chat IPC
+Done: cp1 (6 chat channels + push `live:chat-event` + preload + test/live-chat-ipc.test.ts 3/3, typecheck OK)
+Next action: cp2 overlay panel in src/renderer/src/components/live/ (read BroadcastPanel.tsx for pattern), then cp3 help/inventory, cp4 full test+build+report.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after cp1 commit
 
 # Task
 
-Status: done
-Id: BC-chat-alerts
+Status: ready
+Id: BC-chat-alerts-b
 Release: 1.7.1
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
-Owner-present: yes
 Overlap-ok: yes
-Depends: BC-stream-core
-Owns: main chat/alert broker (user-started OAuth only); sanitized shared chat events; overlay/alerts UI glue; docs/help/live/chat.md; adversarial fixtures/tests; RH-2 sandbox notes in report
-Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; shipping Mirage app-client secrets; paid API tiers; docs/automation/exposed-commands.json; OWNER-PRESENT; QUIET
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-chat*.test.ts (create or map at checkpoint 1); full npm test + build before final; adversarial markup/URL/spam fixtures required
-Patent: Aâ€“E user-initiated only
+Depends: BC-chat-alerts
+Owns: src/main/index.ts (chat IPC wiring only); src/main/liveHandlers*; src/shared/ipc live channel list; src/renderer/src/components/live/ (chat overlay panel); docs/help/live/README.md + chat.md; generated offline help; test/live-chat*.test.ts
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; shipped app-client secrets; paid API tiers; docs/automation/exposed-commands.json; OWNER-PRESENT; QUIET
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-chat*.test.ts; full npm test + build before final
+Patent: A-E user-initiated only
 
 # Goal
-Ship stream chat overlay and alerts (SF-20) using **only** the userâ€™s own account via OAuth the user starts; tokens in secure OS storage only; sanitize text/URLs/events; bound payload/rate/history; moderation + disconnect/revoke. Provider outages must not block the stream.
-
-# Acceptance
-- Adversarial markup/URL/large payload/spam/cross-profile/revoke fixtures cannot execute code or leak data (RH-2).
-- No arbitrary HTML/scripts, file access, credentials, or protected-capture capability passed to overlay.
-- Platforms needing app registration, shipped client secrets, or paid tiers: dark interface + row in 90-DEFERRED â€” never register/buy in-session.
-- Tokens never in projects/logs; chat disconnect does not stop RTMP.
-- Help + harness shots; dark behind `liveStudio`.
-
-# Done when
-Adversarial tests pass with quoted output; deferred platforms listed; typecheck + targeted + final full test/build green; real OAuth evidence only with OWNER-PRESENT dated today (else untested).
+Finish BC-chat-alerts: reach the already-built broker (`src/main/liveChat.ts`) from the app, dark behind `liveStudio`, and show sanitized events in an overlay.
 
 # Checkpoints
-1. Audit OAuth/secure-storage seams; list platforms that qualify vs 90-DEFERRED. Done when Owns/tests named.
-2. Implement broker + sanitize + overlay for licence-clean user-OAuth path(s); fixtures. Done when acceptance tests quote real output.
-3. Help/shots + typecheck + targeted + final full test/build; Owner-present optional.
-
-# Manager rules (1.7.1 broadcasting)
-- Network traffic ONLY after explicit user Go Live, to a destination the user typed; no default endpoints; no telemetry.
-- Stream keys/tokens only in secure OS storage (main); never logged, never in project files, argv, or diagnostics plaintext.
-- No OBS/libobs embedding. OBS import = parse user-exported scene-collection JSON only (no OBS binaries/plugins).
-- RTMP/RTMPS via existing FFmpeg path or licence-clean (MIT/BSD/Apache; LGPL dynamic only) library; no GPL/AGPL; no purchases; no paid services; no AWS/hosting/CDN.
-- Platform chat/alerts only via userâ€™s own account + OAuth they start; platforms needing app registration/secrets/paid tier â†’ 90-DEFERRED (keep interface).
-- Stay dark behind `liveStudio`; always-visible recording/live indicator + one-click Stop + distinct LIVE/on-air indicator; privacy curtain applies to broadcast output.
-- CI: null-device / local loopback RTMP test server only. Real platform streaming evidence only when `planning/OWNER-PRESENT` exists dated today. Agents never create OWNER-PRESENT or QUIET.
-- Nothing added to docs/automation/exposed-commands.json.
+1. IPC channels (providers, connect, disconnect, revoke, moderation, history, event push) registered in the live handler set with the flag check; renderer receives only `ChatEvent`. Done when a handler test shows flag-off refusal and no token field in any reply.
+2. Overlay/alerts panel in the Live workspace using shared components; privacy curtain hides it; chat disconnect leaves the broadcast sink untouched. Done when a harness shot is taken and a unit test proves the overlay renders event text as text.
+3. Register help `chat.md` in the live help index, regenerate offline help, add the row to the UI feature inventory (`npm run ui:inventory`). Done when help tests pass.
+4. Final full `npm test` + `npm run build`; report.
 
 # Manager decisions
-- Prefer one qualifying adapter in-slice; additional platforms that need secrets stay deferred with preserved UI stubs.
-- Chat network use is user-initiated connect â€” never auto-connect at Go Live without prior user enablement.
+- No adapter is registered: every candidate platform needs app registration/secret/paid tier (see 90-DEFERRED). The panel shows "No chat service connected" with the interface kept.
+- Chat never auto-connects at Go Live.

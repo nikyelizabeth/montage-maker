@@ -1205,7 +1205,14 @@ const api = {
     goLive: (profile: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:go-live', profile, userInitiated),
     goLiveFrame: (rgba: Uint8Array): Promise<unknown> => ipcRenderer.invoke('live:go-live-frame', rgba),
     goLiveStop: (): Promise<unknown> => ipcRenderer.invoke('live:go-live-stop'),
-    goLiveStatus: (): Promise<unknown> => ipcRenderer.invoke('live:go-live-status')
+    goLiveStatus: (): Promise<unknown> => ipcRenderer.invoke('live:go-live-status'),
+    chatProviders: (): Promise<unknown> => ipcRenderer.invoke('live:chat-providers'),
+    chatConnect: (provider: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:chat-connect', provider, userInitiated),
+    chatDisconnect: (provider: string): Promise<unknown> => ipcRenderer.invoke('live:chat-disconnect', provider),
+    chatRevoke: (provider: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:chat-revoke', provider, userInitiated),
+    chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }): Promise<unknown> => ipcRenderer.invoke('live:chat-moderation-set', m),
+    chatHistory: (): Promise<unknown> => ipcRenderer.invoke('live:chat-history'),
+    onChatEvent: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:chat-event', cb)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {
