@@ -166,3 +166,4 @@
 2026-11-22 | IX-AAF-licence | Agent: Claude | (this commit) | done | AAF deferred (licences unverified); spec/DEPENDENCIES/DEFERRED updated; capability-off test 1/1, typecheck green
 2026-11-22 | AI-A-project-operations | Agent: Claude | none | waiting | Depends AI-P-provider-registry still queued (5203, Status: queued); second waiting, no code changed
 2026-11-22 | FIX-TL-sequence-tabs-review | Agent: Claude | see git log | partial | Light/HC/single-seq shots Read, omit decision documented, harness 10 PASS; decoy/protected assert not done
+2026-11-22 | REVIEW-1.8.0 | Agent: Claude | see git log | done | no critical/high; 2 low notes (boomerang requires stamp, load clamp); typecheck green, 46 targeted tests pass
