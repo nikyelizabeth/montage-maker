@@ -69,7 +69,8 @@ export function registerIngestIpc(handle: Handle): void {
         destinations: (req.destinations ?? []).map(String),
         organise: MODES.includes(req.organise as OrganiseMode) ? (req.organise as OrganiseMode) : 'none',
         camera: typeof req.camera === 'string' && req.camera.trim() ? req.camera.trim().slice(0, 60) : null,
-        protectedActive: Boolean(protectedBy) || Boolean(activeAudioProtectionDomain()),
+        // MM_TEST_INGEST_PROTECTED=1 (test hooks only): lets the harness show the real refusal without protecting a project.
+        protectedActive: Boolean(protectedBy) || Boolean(activeAudioProtectionDomain()) || (hooks() && process.env['MM_TEST_INGEST_PROTECTED'] === '1'),
         signal: ac.signal,
         onProgress: (p) => {
           if (!sender.isDestroyed()) sender.send('ingest:progress', p)

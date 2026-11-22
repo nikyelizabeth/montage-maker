@@ -2180,7 +2180,7 @@ export default function App(): React.JSX.Element {
     'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
-    'file.ingestOffload': { run: () => setShowIngestOffload(true) },
+    'file.ingestOffload': { run: () => { if (!security?.decoy) setShowIngestOffload(true) } },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
@@ -3370,7 +3370,7 @@ export default function App(): React.JSX.Element {
         {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
-        {showIngestOffload && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
+        {showIngestOffload && !readySecurity?.decoy && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}

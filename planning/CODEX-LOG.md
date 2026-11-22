@@ -172,3 +172,4 @@
 2026-11-22 | QA-1.8.0 | Agent: Claude | see git log | partial | suite 7006 pass/0 fail, build/audit/journeys green, real-FFmpeg ramp parity test added; health:check FAILS (4 complexity regressions) -> FIX-QA-1.8.0-health queued
 2026-11-22 | TL-compound-b | Agent: Claude | see git log | partial | compound group/ungroup/open/parent commands + context menu + Parent crumb; harness tl-compound-ui 9 PASS; full suite 1 fail (raw button) fixed; nested export parity -> TL-compound-c
 2026-11-22 | PREP-1.8.0 | Agent: Claude | see git log | done | version 1.8.0 in package.json + lock, static checks (no dep changes since 1.7.3), report
+2026-11-22 | FIX-IN-offload-review | Agent: Claude | see git log | done | decoy gated from offload dialog (+test), setup/progress/protected shots, in-offload harness 19 PASS

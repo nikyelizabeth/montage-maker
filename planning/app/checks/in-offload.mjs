@@ -16,7 +16,7 @@ const card = path.join(scratch, 'card')
 const dirs = ['A', 'B', 'C', 'D'].map((n) => path.join(scratch, n))
 for (const d of [card, ...dirs]) mkdirSync(d, { recursive: true })
 mkdirSync(path.join(card, 'DCIM', '100CAM'), { recursive: true })
-writeFileSync(path.join(card, 'DCIM', '100CAM', 'C0001.MP4'), Buffer.alloc(2 * 1024 * 1024 + 5, 9))
+writeFileSync(path.join(card, 'DCIM', '100CAM', 'C0001.MP4'), Buffer.alloc(300 * 1024 * 1024 + 5, 9))
 writeFileSync(path.join(card, 'DCIM', '100CAM', 'C0002.MP4'), Buffer.from('clip two'))
 const cardState = () => {
   const out = []
@@ -80,6 +80,8 @@ try {
   await wait(1500)
   const opened = await openDialog()
   check('open dialog from File > Import', opened === true, opened)
+  check('setup state: Copy and verify disabled before choosing anything', (await app.ev(`return document.querySelector('[data-testid="ingest-start"]')?.disabled === true`)) === true)
+  await shoot('setup')
   await click('ingest-pick-source')
   check('source shows 2 clips', /2 clips/.test((await text('ingest-source')) ?? ''))
   await click('ingest-add-dest')
@@ -99,6 +101,9 @@ try {
   await click('ingest-add-dest')
   await click('ingest-add-dest')
   await click('ingest-start')
+  const midCopy = await has('ingest-progress')
+  check('progress state shown mid-copy with Cancel', midCopy && (await has('ingest-cancel')))
+  if (midCopy) await shoot('progress')
   check('dual copy verified', await waitFor('ingest-verified'), await text('ingest-verified'))
   check('Eject offered after verify', await has('ingest-eject'))
   const copied = dirs.slice(2).map((d) => {
@@ -115,6 +120,44 @@ try {
   check('card still untouched after eject', cardState() === before)
 } finally {
   await app.close?.()
+}
+
+// C) protected-project refusal: second launch with the test-hook MM_TEST_INGEST_PROTECTED=1 (main reports protectedActive, same refusal string a protected project gets).
+const app2 = await startFresh({
+  port: 9548,
+  env: { MM_TEST_WINDOW_SIZE: size, MM_TEST_INGEST_SOURCE: card, MM_TEST_INGEST_DEST: dirs.slice(2).join(';'), MM_TEST_INGEST_PROTECTED: '1' }
+})
+try {
+  const made2 = await app2.makeProject({
+    name: 'OffloadProtected',
+    resolution: '1920x1080',
+    fps: 30,
+    sceneLength: 4,
+    panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { width: 640, height: 360, naturalDuration: 6 } }]
+  })
+  await app2.open(made2)
+  await wait(1500)
+  const opened2 = await app2.ev(`
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const file = [...document.querySelectorAll('.menubar-btn')].find((x) => x.textContent.trim() === 'File'); file.click(); await wait(600);
+[...document.querySelectorAll('button[role="menuitem"][aria-haspopup="menu"]')].find((b) => b.querySelector('.menu-label')?.textContent.trim() === 'Import').click(); await wait(400);
+[...document.querySelectorAll('button[role="menuitem"]')].find((b) => b.querySelector('.menu-label')?.textContent.trim().startsWith('Ingest')).click(); await wait(600);
+return !!document.querySelector('[data-testid="ingest-dialog"]')`)
+  check('protected: open dialog', opened2 === true, opened2)
+  const click2 = (tid) => app2.ev(`const b = document.querySelector('[data-testid="${tid}"]'); if (!b || b.disabled) return false; b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  await click2('ingest-pick-source')
+  await click2('ingest-add-dest')
+  await click2('ingest-start')
+  const refused2 = await app2.ev(`for (let i = 0; i < 40 && !document.querySelector('[data-testid="ingest-refused"]'); i++) await new Promise((r) => setTimeout(r, 250)); return document.querySelector('[data-testid="ingest-refused"]')?.textContent ?? null`)
+  check('protected: refusal text shown in dialog', /encrypt|protected/i.test(refused2 ?? ''), refused2)
+  check('protected: Eject not offered', !(await app2.ev(`return !!document.querySelector('[data-testid="ingest-eject"]')`)))
+  check('protected: card untouched', cardState() === before)
+  for (const t of [{ id: 'mirage', theme: 'dark' }, { id: 'light', theme: 'light' }]) {
+    await app2.ev(`document.documentElement.dataset.theme = ${JSON.stringify(t.theme)}; await new Promise((x) => setTimeout(x, 400)); return true`)
+    await app2.shot(path.join(shotsDir, `in-offload-protected-${t.id}-${size}.png`))
+  }
+} finally {
+  await app2.close?.()
 }
 const failed = results.filter((r) => !r.pass)
 console.log(failed.length ? `FAILED ${failed.length}/${results.length}` : `ALL ${results.length} PASS`)
