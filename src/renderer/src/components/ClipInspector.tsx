@@ -23,7 +23,8 @@ import {
 import { keyActive } from '../../../shared/montage/keyOps'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
-import { Select, TextField } from '../ui/Fields'
+import { Select, Slider, TextField } from '../ui/Fields'
+import { Checkbox } from '../ui/Toggle'
 import { LumaKeyFields } from '../ui/LumaKeyFields'
 import { MaskFields } from '../ui/MaskFields'
 import { alternateCount } from '../../../shared/montage/alternates'
@@ -1570,24 +1571,19 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
         <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
         <span>Reverse</span>
       </label>
-      <label className="field check" title="Plays the video forward then back, over and over, for the clip's whole length. Silent. The original video and in point are untouched; turn off to restore.">
-        <input
-          type="checkbox"
-          data-testid="boomerang-toggle"
-          checked={boom === 'true'}
-          disabled={frozen}
-          onChange={(e) => {
-            const r = applyBoomerang(scope, e.target.checked ? boomLeg : null, 'Boomerang')
-            setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a photo, a freeze frame, a reversed or ramped clip, or a leg longer than the video).` : null)
-          }}
-        />
-        <span>Boomerang (forward and back)</span>
-      </label>
-      <label className="field">
-        <span>Boomerang leg</span>
-        <input type="number" min={0.1} max={MAX_REVERSE_SOURCE} step={0.5} value={boomLeg} onChange={(e) => setBoomLeg(Math.min(MAX_REVERSE_SOURCE, Math.max(0.1, Number(e.target.value) || 1)))} />
-        <span className="value">s</span>
-      </label>
+      <Checkbox
+        label="Boomerang (forward and back)"
+        title="Plays the video forward then back, over and over, for the clip's whole length. Silent. The original video and in point are untouched; turn off to restore."
+        testId="boomerang-toggle"
+        checked={boom === 'true'}
+        disabled={frozen}
+        onChange={(on) => {
+          const r = applyBoomerang(scope, on ? boomLeg : null, 'Boomerang')
+          setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a photo, a freeze frame, a reversed or ramped clip, or a leg longer than the video).` : null)
+        }}
+      />
+      <Slider label="Boomerang leg" min={0.5} max={MAX_REVERSE_SOURCE} step={0.5} reset={1} value={boomLeg} format={(v) => `${v} s`} onChange={setBoomLeg} />
+
       <label className="field check" title="Leaves this clip's own sound out of the montage">
         <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />
         <span>Mute this clip's sound</span>
