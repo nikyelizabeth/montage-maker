@@ -1,34 +1,43 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (1500b22a FIX IMG-retouch-review)
-Done: checkpoints 1-4
-Next action: none; 1500b22b-UIREVIEW-IMG-retouch is queued
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: 1500b22a-FIX-IMG-retouch-review
+Id: REVIEW-1.7.3
 Release: 1.7.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
-Depends: UIREVIEW-IMG-retouch
-Owns: src/renderer/src/components/image/imageRetouchUi.tsx, the Image Studio tab-row component/CSS that lays out Crop/Adjust/Filter/Local/Retouch, planning/app/checks/image-retouch-ui.mjs, planning/reports/1500b22a-FIX-IMG-retouch-review.md
-Must-not-touch: stable checkout/data, src/shared/imageRetouch.ts engine, IPC/preload, exposed-commands.json
-Tests: npm run typecheck; relevant image test; image-retouch-ui harness via planning/hw.ps1 check
-Patent: none
+Size: large
+Overlap-ok: yes
+Depends: IMG-creators-contract, IMG-masks, IMG-brushes, IMG-retouch, IMG-filters, IMG-merges, IMG-thumbnail, IMG-social-templates, UIREVIEW-IMG-masks, UIREVIEW-IMG-brushes, UIREVIEW-IMG-retouch, UIREVIEW-IMG-filters, UIREVIEW-IMG-merges, UIREVIEW-IMG-thumbnail, UIREVIEW-IMG-social-templates, FIX-INTEG-imageworkspace, FIX-INTEG-imageworkspace-2, FIX-UIREVIEW-IMG-creators
+Owns: planning/reports/REVIEW-1.7.3.md; FIX-REVIEW-1.7.3-ml follow-up file only if needed (manager places)
+Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/protected-media gates; GPL/Lensfun introduction; trademarked platform artwork
+Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
+Patent: confirm no DRM bypass; no network AI without opt-in; no plaintext protected leaks; merge deps licence-clean
 
 # Goal
-Fix the medium findings from planning/reports/UIREVIEW-IMG-retouch.md.
+Independent review of Image for creators first slice: non-destructive masks/brushes/retouch/filters; licence-clean merges; thumbnail/social templates without brand logos or network; no second pipeline; decoy deny; large-image budgets honest.
 
-# Checkpoints
-1. Tab row fits the 300 px panel at 1366x768 and 1440x900 with five tabs (no clipping, no page horizontal scrollbar). Done when: re-shot, Read the image, "Retouch" fully visible.
-2. Brush cursor: on hover show a ring sized from Size (and visibly softer for low Hardness) on the picture; the clone/heal source ring and in-progress stroke stay circular on non-square pictures (correct for aspect ratio, e.g. pixel-space SVG or radius scaled by width/height). Done when: harness shot with a non-square picture shows round ring; check asserts ring element exists.
-3. Move the two permanent hint lines behind the existing "?" / tooltip pattern (hint only until first stroke is acceptable). Done when: no permanent paragraph in the tab.
-4. Shots in Mirage, Light, High contrast at 1366x768; Read each.
+# Acceptance
+- Critical/high findings fixed or FIX tasks filed before QA; medium capped per review-loop rule.
+- Confirm originals never rewritten; protected encryption intact; nothing in exposed-commands.json.
+- Confirm merge licence table + no Lensfun/GPL; templates bundled-only.
+- Report lists deferred AI/warps/PSD/Lensfun still dark (90-DEFERRED).
 
-# Manager decisions
-- One fix round only; a new review `1500b22b-UIREVIEW-IMG-retouch` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md, Depends this task) must follow. Remaining differences go to queue-hold.
-- Ctrl+Z for strokes is out of scope (Image Studio has no stack history).
+# Done when
+REVIEW report committed; critical/high cleared or FIX Ids filed; Status readyâ†’done for this gate when acceptance met.
+
+# Manager rules (1.7.3 Image for creators)
+- Non-destructive: originals never modified; edit stacks/masks/brush strokes stored as additive data; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
+- Merges (HDR/panorama/focus stack): licence-clean only (MIT/BSD/Apache; LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision.
+- Social templates / thumbnail maker: bundled licence-clean fonts/assets only; no brand logos or trademarked platform artwork; platform sizes as dated in-repo tables; no network calls (no template/asset downloads), no posting to platforms.
+- AI-assisted retouch/selection only via local models on explicit user opt-in (downloads only on opt-in); no cloud inference.
+- Large-image budget respected (memory/time budgets with tests; no main-thread freezes).
+- UI follows the approved mockups' design intent; test windows on desktops 2/3/4 only.
+- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels; protected media never written as plaintext.
+- Extend the 1.7.2 Image Studio â€” never fork a second image pipeline.
+
+# Manager checks (HIGH if failing)
+- Photo merge: destination path can never equal any source path (resolved + case-insensitive on Windows); protected stills refused or sealed; originals never modified.
+- Masks/brushes/retouch/filters stored as additive edit-stack data; protected projects never write plaintext; decoy reaches no new image channel.
+- Thumbnail/social: no platform logos/trademarked artwork, no upload/post buttons, no network.
+- Thumbnail/social/merge/export: main accepts a renderer-supplied dest path ONLY if it was returned by the matching save dialog this session (token/allow-set), never equal to a source, never inside app data/profile/key folders.
