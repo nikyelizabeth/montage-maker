@@ -1,33 +1,41 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: 29b5f3825 STAB-health-complexity-c: renderBatch stage-time and direct-probe helpers (checkpoint 1); checkpoints 2-3 in the following commit
-Done: 1, 2, 3 (partial: renderBatch still >40, see planning/reports/STAB-health-complexity-c.md)
-Next action: none; remaining renderBatch reduction needs a state-context design, left to the manager.
-Failing: none (typecheck clean, health:check OK, npm test 6940 pass / 0 fail)
+Last commit: see git log (REVIEW-1.7.4 report commit)
+Done: REVIEW-1.7.4 (0 critical/high/medium, 1 low; report planning/reports/REVIEW-1.7.4.md)
+Next action: QA-1.7.4 (full npm test, build, health:check, qa:ui, journeys).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
-Id: STAB-health-complexity-c
-Model: sonnet
-Agents: claude
+Status: done
+Id: REVIEW-1.7.4
 Release: 1.7.4
 Lane: A
-Size: medium
+Model: sonnet
+Agents: claude
+Size: large
 Overlap-ok: yes
-Depends: none
-Owns: src/main/render.ts (renderBatch direct-branch extraction only); SplitView.tsx remaining aside/strip blocks; planning/reports/STAB-health-complexity-c.md
-Must-not-touch: behaviour changes; docs/automation/exposed-commands.json; stable checkout/data; weakening health gate; baseline edits that delete measurements
-Tests: npm run typecheck; npm run health:check; export parity tests + test/render*.test.ts; full npm test before last commit
-Patent: none
+Depends: STAB-image-residue, STAB-live-residue, STAB-documents-residue, STAB-capture-residue, STAB-music-daw-polish, STAB-qa-ui-determinism, STAB-flaky-native-journeys, STAB-health-complexity, STAB-crosscut-recovery-help, STAB-runner-integ-retry, UIREVIEW-STAB-image, UIREVIEW-STAB-live, UIREVIEW-STAB-documents, UIREVIEW-STAB-music-daw, STAB-health-complexity-c
+Owns: planning/reports/REVIEW-1.7.4.md; FIX-REVIEW-1.7.4-ml follow-up file only if needed (manager places)
+Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/protected-media/health/qa:ui gates; applying runner patch without manager
+Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
+Patent: confirm no new network surfaces; no plaintext protected leaks; no baseline weakenings; runner proposal does not auto-publish
 
 # Goal
-Finish what STAB-health-complexity-b deferred: `src/main/render.ts::renderBatch` (75) and what is left of `SplitView` (still >= 40).
+Independent review of **1.7.4 Stabilization**: no new features snuck in; residue/polish/flaky/health/qa:ui/recovery/help/runner-proposal only; gates intact.
 
-# Checkpoints
-1. renderBatch: nested closures are counted separately by scripts/health/metrics.mjs, so moving closures out does nothing. Extract only renderBatch's OWN direct branches (the `if (stats)` timing blocks, direct-vs-prepare choice, overlay/direct re-prepare, tail after compose) into small helpers like the existing renderBatchWindow / renderBatchStartGate. Done when typecheck + render/export parity tests green; commit.
-2. SplitView: extract the side-panel mode bodies for markers/ranges/within and the strip into components. Done when typecheck green and health:check shows SplitView lower; commit.
-3. health:check + full npm test; report with before/after.
+# Acceptance
+- Critical/high findings fixed or FIX tasks filed before QA; medium capped per review-loop rule.
+- Confirm SW-4/SW-6 and other 90-DEFERRED items were not implemented as features.
+- Confirm no quarantine of protected/security/recovery tests; no unexplained baseline mass-refresh.
+- Runner proposal is proposal-only unless a separate manager-approved apply landed.
 
-# Manager decisions
-- No behaviour change, no baseline weakening. Run the export parity tests for renderBatch.
+# Done when
+REVIEW report committed; critical/high cleared or FIX Ids filed; Status done when acceptance met.
+
+# Manager rules (1.7.4 Stabilization)
+- No new features, no new dependencies, no data-format changes (unless additive fix), no network calls.
+- Real hardware checks only when planning/OWNER-PRESENT exists dated today; agents never create OWNER-PRESENT or QUIET.
+- Test windows on desktops 2/3/4 only; nothing added to docs/automation/exposed-commands.json; decoy must not reach new channels.
+- Do not weaken gates/baselines (health, qa:ui, decoy cap, no-plaintext tests).
+- PREP task MUST bump package.json/package-lock.json to 1.7.4.

@@ -140,3 +140,4 @@
 2026-11-22 | STAB-capture-residue | Agent: Claude | see git log | done | M1/M2/theme evidence already landed (13a058018, cap-schedule-fire shots); capture tests 23/0 fail, typecheck clean; report only
 2026-11-22 | STAB-music-daw-polish | Agent: Claude | see git log | done | 3589i1c N2 + L-f fixed (insertEditor 19/0 fail, full npm test 6951 pass, harness N2 verified); L-a reverted (needs wider cell); rest left in queue-hold with reasons
 2026-11-22 | STAB-health-complexity-c | Agent: Claude | see git log | partial | renderBatch helpers + SplitView markers/ranges/within/strip components; typecheck clean, 21 render tests, full npm test 6940 pass/0 fail, health OK; renderBatch still >40 (needs state-context refactor)
+2026-11-22 | REVIEW-1.7.4 | Agent: Claude | see git log | done | 0 critical/high/medium, 1 low; no FIX needed; typecheck clean, 29/29 + 20/20 targeted tests; full gates left to QA-1.7.4
