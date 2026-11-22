@@ -8,7 +8,8 @@ Result: partial
 | 3589i1c N2: Note value looks active while sync is off | 3589i1c-POLISH-builtin-fx-editors-dynamics-time.md | FIXED: `InsertEditor.tsx` marks Note value `data-inactive` + tooltip "Used only while Tempo/Rate sync is on" when sync is off (delay/chorus/flanger); still a Tab stop, never aria-disabled |
 | 3589i1c N1: sync switch far from Rate | same | already adjacent to Note value in the table order (sync, note are consecutive in `syncParams`); position vs Rate in chorus/flanger needs a render reorder + shot review. LEFT in hold |
 | 3589i1c L-f inactive knob in High contrast | same | FIXED (CSS only): `insertStrip.css` `:root[data-contrast='high'] .fx-param[data-inactive] { opacity: 0.7 }`; not re-shot in HC (no harness evidence of the look) |
-| 3589i1c L-a..L-e, L-g (CSS/label polish) | same | LEFT in hold: need harness re-shoot (7 themes) |
+| 3589i1c L-a (switch labels one line) | same | APPLIED (CSS only): `insertStrip.css` `.fx-param:has(.ui-switch) .ui-field { white-space: nowrap }`; `fx-editors-dyn-time.mjs` ran via hw.ps1 at 1366x768 with `clipped: 0` in all 9 editors; shots NOT visually reviewed, so one-line look not confirmed |
+| 3589i1c L-b..L-e, L-g | same | LEFT in hold: need shot review in 7 themes |
 | 3554n1b1c mixer review (L1-L3, L5, L6, help, HC focus) | 3554n1b1c-POLISH-mixer-review.md | LEFT in hold: Opus task, CSS + harness shots + full npm test needed |
 | 3712c1bc R12b VCA spill @1366 | 3712c1bc (not found in queue-hold glob) | LEFT: no hold file found under planning/queue-hold/*POLISH* |
 | 3511c1c Export Normal+Advanced | 3511c1c-POLISH-export-normal-and-advanced.md | LEFT in hold: layout items need harness |

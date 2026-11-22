@@ -118,7 +118,7 @@
 /* Utility: switches on their own row under the knobs, each label on one line */
 .fx-switch-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .fx-switch-row .fx-param { flex: none; }
-.fx-switch-row .ui-field { white-space: nowrap; }
+.fx-switch-row .ui-field, .fx-param:has(.ui-switch) .ui-field { white-space: nowrap; }
 /* dynamics: a segmented choice (Detector, Key input, Stereo mode) centres on the knob row it shares (L2) */
 .fx-editor:is([data-insert-type="compressor"], [data-insert-type="gate"], [data-insert-type="limiter"]) .fx-params > .fx-param[data-wide] { align-self: center; }
 /* Multiband: the drawing takes the row, the GR meter + look-ahead sit in a fixed side column so the drawing never changes
