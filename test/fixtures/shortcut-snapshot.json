@@ -479,6 +479,15 @@
       "File > Export"
     ]
   },
+  "file.ingestOffload": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
   "project.unlock": {
     "shortcut": null,
     "also": [],

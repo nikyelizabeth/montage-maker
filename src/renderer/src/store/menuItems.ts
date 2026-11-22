@@ -78,7 +78,7 @@ export interface AppCommand {
 
 /** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
 export const APP_COMMAND_IDS: readonly string[] = [
-  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.downloads', 'browser.captures', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.saveToLibrary', 'browser.sendToProject', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.importTimeline', 'file.exportTimeline', 'file.sendTimeline', 'file.burnDataDisc',
+  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.downloads', 'browser.captures', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.saveToLibrary', 'browser.sendToProject', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.importTimeline', 'file.exportTimeline', 'file.sendTimeline', 'file.burnDataDisc', 'file.ingestOffload',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor',
   // REVIEW-1.6.17 M1: Media › Generators / Ctrl K (handlers live in App.tsx).
