@@ -8,6 +8,27 @@ interface Props {
   onClose: () => void
 }
 
+const KIND_TEXT: Record<'search' | 'assistant' | 'captions', { title: string; removeTitle: string; removeWord: string; notInVersion: string }> = {
+  captions: {
+    title: 'Captions engine',
+    removeTitle: 'Deletes the captions engine from this PC (all profiles). Automatic captions stop until it is downloaded again.',
+    removeWord: 'engine',
+    notInVersion: 'Captions are not part of this version yet.'
+  },
+  assistant: {
+    title: 'AI model',
+    removeTitle: 'Deletes AI from this PC (all profiles). It stops working until it is downloaded again.',
+    removeWord: 'AI',
+    notInVersion: 'AI isn’t part of this version yet.'
+  },
+  search: {
+    title: 'Search model',
+    removeTitle: 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.',
+    removeWord: 'model',
+    notInVersion: 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'
+  }
+}
+
 /** Runtime ids are `llama-<tag>-vulkan|cpu`; the CPU build is for PCs without a suitable graphics card. */
 const isCpuRuntime = (m: ModelInfo): boolean => m.role === 'llm-runtime' && m.id.endsWith('-cpu')
 
@@ -79,12 +100,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
   }
 
   const pct = progress && progress.total > 0 ? Math.min(100, Math.floor((progress.done / progress.total) * 100)) : null
-  const title = captions ? 'Captions engine' : assistant ? 'AI model' : 'Search model'
-  const removeTitle = captions
-    ? 'Deletes the captions engine from this PC (all profiles). Automatic captions stop until it is downloaded again.'
-    : assistant
-      ? 'Deletes AI from this PC (all profiles). It stops working until it is downloaded again.'
-      : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'
+  const { title, removeTitle, removeWord, notInVersion } = KIND_TEXT[kind]
 
   return (
     <Dialog
@@ -105,7 +121,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
           )}
           {all && status?.canManage && installed && !busy && (
             <Button onClick={() => void remove()} title={removeTitle}>
-              Remove {captions ? 'engine' : assistant ? 'AI' : 'model'}
+              Remove {removeWord}
             </Button>
           )}
           <Button onClick={onClose} disabled={busy} autoFocus>
@@ -120,13 +136,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
         ) : !status.available ? (
           <p className="muted">Models aren’t available right now.</p>
         ) : !all ? (
-          <p className="muted">
-            {captions
-              ? 'Captions are not part of this version yet.'
-              : assistant
-                ? 'AI isn’t part of this version yet.'
-                : 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'}
-          </p>
+          <p className="muted">{notInVersion}</p>
         ) : (
           <>
             <p>

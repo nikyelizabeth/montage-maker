@@ -1,3 +1,4 @@
+2026-11-22 | FIX-QA-1.8.0-health | Agent: Claude | see git log | done | 4 health regressions cleared by helper extraction (no behaviour change); health:check OK, typecheck clean, npm test 7020 tests/0 fail; report planning/reports/FIX-QA-1.8.0-health.md
 2026-11-22 | FIX-TL-freeze-reverse-review | Agent: Claude | see git log | done | Freeze/Boomerang/Rev chips drawn after thumbnails (H1), Freeze row moved above Reverse/Boomerang (M1), freeze harness shot; full npm test 7020 pass/0 fail; report planning/reports/FIX-TL-freeze-reverse-review.md
 2026-11-22 | TL-compound | Agent: Claude | see git log | partial | flattenCompounds nested preview/export resolution wired (render.ts, engine, monitorPainter), compound.test 7/7, typecheck clean; UI half queued as TL-compound-b
 2026-11-22 | AI-A-project-operations | Agent: Claude | none | waiting | Depends AI-P-provider-registry not done (still queued as planning/queue/5203-AI-P-provider-registry.md, no report); no code changed

@@ -358,6 +358,41 @@ function useSmartMembers(smartId: string | null, ...deps: unknown[]): Set<string
   return ids
 }
 
+/** Breadcrumbs for the current place (extracted from Browser for complexity). */
+function placeBreadcrumbs(lib: LibrarySnapshot, place: LibraryPlace): ReturnType<typeof breadcrumbs> {
+  return breadcrumbs(lib.folders, place, {
+    collection: place.type === 'collection' ? lib.collections.find((c) => c.id === place.id)?.name : undefined,
+    smart: place.type === 'smart' ? lib.smartCollections.find((c) => c.id === place.id)?.name : undefined
+  })
+}
+
+/** The folder the place points at, with its display name (null when the place is not a folder). */
+function placeFolder(lib: LibrarySnapshot, place: LibraryPlace): { folderId: string | null; folderName: string | null } {
+  const folderId = place.type === 'folder' ? place.id : null
+  const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
+  return { folderId, folderName }
+}
+
+/** Debounced "search by meaning" ids for the free words (extracted from Browser for complexity). */
+function useMeaningMatches(words: string, areas: unknown): { words: string; ids: string[] } {
+  const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
+  useEffect(() => {
+    if (words.length < 2) return
+    let stale = false
+    const t = setTimeout(() => {
+      window.api.library
+        .similar(words)
+        .then((ids) => !stale && setMeaning({ words, ids: Array.isArray(ids) ? ids : [] }))
+        .catch(() => !stale && setMeaning({ words, ids: [] }))
+    }, 350)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [words, areas])
+  return meaning
+}
+
 function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToPanel, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
   const imageStudioOn = useImageStudioFlag()
@@ -461,22 +496,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   }
 
   // Search by meaning (AI plan S1): free NL words only (attribute tokens stripped); shown after word matches.
-  const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
   const words = sf4Query.words.trim()
-  useEffect(() => {
-    if (words.length < 2) return
-    let stale = false
-    const t = setTimeout(() => {
-      window.api.library
-        .similar(words)
-        .then((ids) => !stale && setMeaning({ words, ids: Array.isArray(ids) ? ids : [] }))
-        .catch(() => !stale && setMeaning({ words, ids: [] }))
-    }, 350)
-    return () => {
-      stale = true
-      clearTimeout(t)
-    }
-  }, [words, lib.protection.areas])
+  const meaning = useMeaningMatches(words, lib.protection.areas)
   const similar = useMemo(() => {
     if (meaning.words !== words || !meaning.ids.length) return []
     return rankSimilarAssets({
@@ -575,10 +596,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const allFav = selection.count > 0 && sel().every((a) => a.favorite)
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
-  const crumbs = breadcrumbs(lib.folders, place, {
-    collection: place.type === 'collection' ? lib.collections.find((c) => c.id === place.id)?.name : undefined,
-    smart: place.type === 'smart' ? lib.smartCollections.find((c) => c.id === place.id)?.name : undefined
-  })
+  const crumbs = placeBreadcrumbs(lib, place)
   const selectLinks = (
     <>
       <button
@@ -601,8 +619,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     projectName: sideExtra?.type === 'project' ? lib.references.find((r) => r.path === sideExtra.path)?.name : undefined,
     placeTitle: placeTitle(lib, place)
   })
-  const folderId = place.type === 'folder' ? place.id : null
-  const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
+  const { folderId, folderName } = placeFolder(lib, place)
   const sharedId = lib.protection.areas.find((a) => a.kind === 'shared')?.id ?? null
   /** The area a folder's items are stored in (null = unencrypted). */
   const areaOf = (id: string | null): string | null =>

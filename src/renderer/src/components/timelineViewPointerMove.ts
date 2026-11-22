@@ -94,6 +94,54 @@ function dragMoveMarquee(ctx: TimelinePointerMoveCtx, d: Extract<TimelineDrag, {
   ctx.setSelection(next, ctx.getSelection().anchor)
 }
 
+type DragEl = HTMLDivElement
+
+function dragMoveText(ctx: TimelinePointerMoveCtx, el: DragEl, d: Extract<TimelineDrag, { kind: 'text' }>, x: number, alt: boolean): void {
+  if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+  d.moved = true
+  const p = d.press
+  const box = p.item ?? p.span
+  const ref = box ? (p.edge === 'end' ? box.f1 : box.f0) / ctx.fps : 0
+  const s = ctx.snapTime(ref + (x - d.x) / ctx.pps, alt)
+  d.snapAt = s.at
+  const edit = ctx.textEdit(p, s.t - ref)
+  if (edit) ctx.editTextFields(p.text.id, edit, ctx.textEditLabel(p), `text-drag:${d.id}`)
+  el.style.cursor = p.edge ? 'ew-resize' : 'grabbing'
+}
+
+function dragMoveLayer(ctx: TimelinePointerMoveCtx, el: DragEl, d: Extract<TimelineDrag, { kind: 'layer' }>, x: number, alt: boolean): void {
+  if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+  d.moved = true
+  const ref = (d.edge === 'end' ? d.row.span!.f1 : d.row.span!.f0) / ctx.fps
+  const s = ctx.snapTime(ref + (x - d.x) / ctx.pps, alt)
+  d.snapAt = s.at
+  const patch = ctx.ovEdit(d.layer, d.row, d.edge, s.t - ref)
+  if (patch) ctx.setLayer(d.layer.id, patch, d.edge ? 'Trim overlay' : 'Move overlay', `layer-drag:${d.id}`)
+  el.style.cursor = d.edge ? 'ew-resize' : 'grabbing'
+}
+
+function dragMoveBgShift(ctx: TimelinePointerMoveCtx, el: DragEl, d: Extract<TimelineDrag, { kind: 'bgshift' }>, x: number, alt: boolean): void {
+  if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+  d.moved = true
+  const s = ctx.snapTime(ctx.timeAt(x), alt)
+  d.snapAt = s.at
+  const next = ctx.moveBoundary(d.original, d.unit, d.at, s.t * ctx.fps, ctx.fps)
+  if (next) ctx.setBackground(d.target, 'Move background change', { mode: 'override', value: next }, { coalesce: `bg-shift:${d.id}` })
+  el.style.cursor = 'ew-resize'
+}
+
+function dragMoveStretch(ctx: TimelinePointerMoveCtx, el: DragEl, d: Extract<TimelineDrag, { kind: 'stretch' }>, x: number, alt: boolean): void {
+  if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+  d.moved = true
+  const s0 = d.start.snapshot.scenes.find((s) => s.id === d.scene)
+  if (s0) {
+    const s = ctx.stretchSnap(d.start.snapshot, d.scene, ctx.timeAt(x))
+    d.snapAt = s.at
+    ctx.stretchDrag(d.start, d.scene, s.t - s0.start, ctx.roll !== alt)
+  }
+  el.style.cursor = 'ew-resize'
+}
+
 /** Active drag moves for the timeline scroller (extracted for complexity). */
 export function applyTimelinePointerDrag(
   ctx: TimelinePointerMoveCtx,
@@ -125,45 +173,11 @@ export function applyTimelinePointerDrag(
     d.moved = true
     ctx.jlDrag(d.id, d.block.ref!, d.original, d.side, (x - d.x) / ctx.pps)
     el.style.cursor = 'ew-resize'
-  } else if (d.kind === 'text') {
-    if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-    d.moved = true
-    const p = d.press
-    const box = p.item ?? p.span
-    const ref = box ? (p.edge === 'end' ? box.f1 : box.f0) / ctx.fps : 0
-    const s = ctx.snapTime(ref + (x - d.x) / ctx.pps, e.altKey)
-    d.snapAt = s.at
-    const edit = ctx.textEdit(p, s.t - ref)
-    if (edit) ctx.editTextFields(p.text.id, edit, ctx.textEditLabel(p), `text-drag:${d.id}`)
-    el.style.cursor = p.edge ? 'ew-resize' : 'grabbing'
-  } else if (d.kind === 'layer') {
-    if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-    d.moved = true
-    const ref = (d.edge === 'end' ? d.row.span!.f1 : d.row.span!.f0) / ctx.fps
-    const s = ctx.snapTime(ref + (x - d.x) / ctx.pps, e.altKey)
-    d.snapAt = s.at
-    const patch = ctx.ovEdit(d.layer, d.row, d.edge, s.t - ref)
-    if (patch) ctx.setLayer(d.layer.id, patch, d.edge ? 'Trim overlay' : 'Move overlay', `layer-drag:${d.id}`)
-    el.style.cursor = d.edge ? 'ew-resize' : 'grabbing'
-  } else if (d.kind === 'bgshift') {
-    if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-    d.moved = true
-    const s = ctx.snapTime(ctx.timeAt(x), e.altKey)
-    d.snapAt = s.at
-    const next = ctx.moveBoundary(d.original, d.unit, d.at, s.t * ctx.fps, ctx.fps)
-    if (next) ctx.setBackground(d.target, 'Move background change', { mode: 'override', value: next }, { coalesce: `bg-shift:${d.id}` })
-    el.style.cursor = 'ew-resize'
-  } else if (d.kind === 'stretch') {
-    if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-    d.moved = true
-    const s0 = d.start.snapshot.scenes.find((s) => s.id === d.scene)
-    if (s0) {
-      const s = ctx.stretchSnap(d.start.snapshot, d.scene, ctx.timeAt(x))
-      d.snapAt = s.at
-      ctx.stretchDrag(d.start, d.scene, s.t - s0.start, ctx.roll !== e.altKey)
-    }
-    el.style.cursor = 'ew-resize'
-  } else if (d.kind === 'mtrim') {
+  } else if (d.kind === 'text') dragMoveText(ctx, el, d, x, e.altKey)
+  else if (d.kind === 'layer') dragMoveLayer(ctx, el, d, x, e.altKey)
+  else if (d.kind === 'bgshift') dragMoveBgShift(ctx, el, d, x, e.altKey)
+  else if (d.kind === 'stretch') dragMoveStretch(ctx, el, d, x, e.altKey)
+  else if (d.kind === 'mtrim') {
     const t = ctx.snapTime(ctx.timeAt(x), e.altKey).t
     ctx.trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
   } else if (d.kind === 'marquee') dragMoveMarquee(ctx, d, x, y)
