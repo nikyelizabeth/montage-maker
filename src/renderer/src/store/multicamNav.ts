@@ -3,7 +3,8 @@
  * group) belongs to to an angle at the playhead, step to the next / previous angle, and choose the audio mode.
  * Every change is a `multicam.cut|setAudioMode` op through `applyProjectOps`: one undo step, refusals come back as text.
  */
-import type { MulticamGroup } from '../../../shared/montage/model'
+import type { MulticamAngle, MulticamGroup } from '../../../shared/montage/model'
+import { angleState, type AngleState } from '../../../shared/oplayer/multicam'
 import type { Project } from '../../../shared/types'
 import { projectFps } from '../../../shared/oplayer/multicamExpand'
 import { secondsToFrames, type Fps } from '../../../shared/music/timebase'
@@ -31,6 +32,23 @@ export function targetGroup(project: Project, refs: { scene: string; panel: stri
     if (hit) return hit
   }
   return groups.length === 1 ? groups[0] : null
+}
+
+/** State of an angle's source in this project: no library item = 'absent', file not found on the last check = 'offline'. Pure. */
+export function projectAngleState(project: Project, angle: Pick<MulticamAngle, 'sourceId'>): AngleState {
+  const ids = new Set(project.media.map((m) => m.id))
+  const online = new Set(project.media.filter((m) => !m.missing).map((m) => m.id))
+  return angleState(angle, ids, online)
+}
+
+/** Why a cut to this angle is refused (a gap would play black/silence), or null when it is ready. Pure. */
+export function angleGapReason(project: Project, angle: MulticamAngle, index: number): string | null {
+  const st = projectAngleState(project, angle)
+  if (st === 'ready') return null
+  const name = angle.label ?? `angle ${index + 1}`
+  return st === 'offline'
+    ? `${name} is offline: its file can't be found. Reconnect it in the Library, then cut to it.`
+    : `${name} has no source in this project (it was removed). Cutting to it would leave a gap.`
 }
 
 /** Index of the angle showing at group time `t` (0-based), or -1 before the first cut. Pure. */
@@ -65,6 +83,8 @@ export function cutToAngleNumber(n: number): string | null {
   if (typeof h === 'string') return h
   const angle = h.group.angles[n - 1]
   if (!angle) return `This group has no angle ${n}.`
+  const gap = angleGapReason(getState().project, angle, n - 1)
+  if (gap) return gap
   return run('Cut to angle', 'multicam.cut', { group: h.group.id, angle: angle.id, at: h.t })
 }
 
@@ -77,6 +97,8 @@ export function stepAngle(dir: 1 | -1): string | null {
   const fps = projectFps(getState().project.render)
   const cur = currentAngleIndex(h.group, h.t, fps)
   const next = cur < 0 ? (dir === 1 ? 0 : n - 1) : (cur + dir + n) % n
+  const gap = angleGapReason(getState().project, h.group.angles[next], next)
+  if (gap) return gap
   return run('Cut to angle', 'multicam.cut', { group: h.group.id, angle: h.group.angles[next].id, at: h.t })
 }
 

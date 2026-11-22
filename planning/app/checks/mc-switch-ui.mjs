@@ -53,7 +53,7 @@ const m1 = p.media.find((m) => m.kind === 'video');
 m1.hasAudio = true; m1.naturalDuration = 10;
 const m2 = { ...JSON.parse(JSON.stringify(m1)), id: m1.id + '-cam2', path: ${JSON.stringify(clip2)}, name: 'clip02.mp4' };
 p.media.push(m2);
-a.multicam = [{ id: 'mc1', name: 'Show', angles: [{ id: 'a1', sourceId: m1.id, label: 'Wide', offset: 0 }, { id: 'a2', sourceId: m2.id, label: 'Close', offset: 0.5 }], referenceAudioAngleId: 'a1', switches: [] }];
+a.multicam = [{ id: 'mc1', name: 'Show', angles: [{ id: 'a1', sourceId: m1.id, label: 'Wide', offset: 0 }, { id: 'a2', sourceId: m2.id, label: 'Close', offset: 0.5 }, { id: 'a3', sourceId: 'gone-src', label: 'Spare', offset: 0 }], referenceAudioAngleId: 'a1', switches: [] }];
 const c = pa.clips[0];
 pa.clips = [{ ...c, sourceId: m1.id, start: 0, in: 0, duration: 6, multicamRef: 'mc1' }];
 pa.itemCount = 1;
@@ -67,7 +67,9 @@ return { media: p.media.length, clip: pa.clips[0].id };`)
   const tl = await openTimeline()
   console.log('timeline', JSON.stringify(tl))
   const vis = await app.ev(`${HELPERS} return { bar: !!bar(), buttons: angleBtns().map((b) => b.textContent.trim()), pressed: angleBtns().map((b) => b.getAttribute('aria-pressed') ?? b.className.includes('selected')), name: document.querySelector('.tl-mc-name')?.textContent, audio: document.querySelector('.tl-mc-audio')?.textContent };`)
-  check('switch bar visible with one button per angle', vis?.bar && vis.buttons.length === 2 && vis.buttons[0] === 'Wide' && vis.buttons[1] === 'Close', vis)
+  check('switch bar visible with one button per angle', vis?.bar && vis.buttons.length === 3 && vis.buttons[0] === 'Wide' && vis.buttons[1] === 'Close', vis)
+  const gapState = await app.ev(`${HELPERS} const b = angleBtns(); return { ready: b[1]?.getAttribute('data-angle-state'), gap: b[2]?.getAttribute('data-angle-state'), gapText: b[2]?.textContent, gapTitle: b[2]?.title, gapClass: b[2]?.className, readyClass: b[1]?.className };`)
+  check('an angle with no source looks different from a ready one (state, label, tooltip reason)', gapState?.ready === 'ready' && gapState?.gap === 'absent' && /missing/.test(gapState?.gapText ?? '') && /no source/.test(gapState?.gapTitle ?? '') && gapState?.gapClass !== gapState?.readyClass, gapState)
   const s1 = path.join(SHOTS, `mc-switch-bar-${size}.png`)
   await app.shot(s1)
   check('shot bar', existsSync(s1), s1)
