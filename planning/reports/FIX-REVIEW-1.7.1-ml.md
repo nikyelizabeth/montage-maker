@@ -18,8 +18,11 @@ REVIEW-1.7.1 HIGH: a scheduled Go Live fired through `LiveScheduleHost.onFire` s
 - `node --import ./test/ts-hooks.mjs --test test/live-schedule.test.ts test/live-schedule-editor-gate.test.ts test/live-broadcast-ipc.test.ts test/live-ipc.test.ts test/live-chat-ipc.test.ts`: tests 24, pass 24, fail 0.
 - A first run caught a bug of mine (`canFire() ?? notice` treated the allow value `null` as "not ready"); fixed in index.ts and in the test rig.
 
+## Full suite
+`npm test`: tests 6861, pass 6848, fail 1 (`test/windows.test.ts` "every channel the main process sends has a delivery entry": `live:schedule-fire` had none). Fixed by adding `'live:schedule-fire': 'editor'` to DELIVERY in `src/main/windows.ts`; `test/windows.test.ts` rerun: 18 pass, 0 fail. The other 6848 passed in the full run (the full suite was not rerun after the one-line fix).
+
 ## Not run
-Full `npm test` / build, in-app harness (a scheduled-fire UI check with real window), docs/MAP regeneration (new IPC channel `live:schedule-ack`; the runner regenerates MAP after merges).
+Build, in-app harness (a scheduled-fire UI check with real window), docs/MAP regeneration (new IPC channel `live:schedule-ack`; the runner regenerates MAP after merges).
 
 ## Follow-ups / decisions
 - Record-kind schedule: gated by the same editor assertion here; the actual recording start path (`startLiveProgram`) is unchanged.
