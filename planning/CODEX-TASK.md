@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by claude)
-Last commit: 1ef99f32f log: TL-retime-render (Claude)
-Done: checkpoint 1 (audit + design, senior-engineer reviewed; plan in planning/reports/TL-sequence-tabs.md)
-Next action: implement design A' (editView + patch-path rewrite in store/project.ts edit(), renderer-only activeSequence, per-sequence view map, SequenceTabs.tsx, export sequenceId param), starting with a pure tested editView/rewritePatchPaths module.
+Last commit: (this commit) TL-sequence-tabs: pure editView/rewritePatchPaths module + test (Claude)
+Done: checkpoint 1 (audit + design, senior-engineer reviewed; plan in planning/reports/TL-sequence-tabs.md); checkpoint 2a: src/renderer/src/store/sequenceView.ts + test/sequenceView.test.ts (3 pass, typecheck green)
+Next action: wire it into store/project.ts: keep state.project canonical (save/delta/view-windows unchanged), add renderer-only activeSequence + per-sequence selection/playhead map; edit() runs the recipe on editView(state.project, active), rewrites patches with rewritePatchPaths before recording/emit; undo of a step switches active sequence; settlePicks on the view; sequence.remove guard. Caveat: components read getState().project.arrangement directly (~390 sites), so expose the view via useProjectState/getState for the editor only (decide: published state.project = view with canonical kept in a separate field, savers use canonical). Then SequenceTabs.tsx, sequence nav commands, export sequenceId, harness.
 Failing: none
 Files in progress (uncommitted): none from this task (test/fixtures/ui-feature-inventory.json was already dirty on entry; not mine)
 
