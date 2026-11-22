@@ -404,6 +404,9 @@ export interface Asset {
   /** The user said these exact duplicates are meant to be kept; they're no longer listed as duplicates. */
   keepDuplicate?: boolean
   codec?: string
+  /** Camera reel name and start timecode from the file's metadata (IN-proxies-c). Additive; absent when not stated. */
+  reel?: string
+  tcStart?: string
   /** Video colour description and the detection version that wrote it (missing: read again by the meta step). */
   color?: ColorInfo
   colorV?: number

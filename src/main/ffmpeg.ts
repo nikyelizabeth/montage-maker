@@ -15,6 +15,7 @@ import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
 import { isVfr } from '../shared/player'
 import { chooseTool } from '../shared/toolResolve'
+import { parseReelTc } from '../shared/ingest/proxyBinding'
 
 /** Prefer self-built GPL FFmpeg (3495f2); fall back to npm static packages. */
 export function resolveTool(kind: 'ffmpeg' | 'ffprobe'): string {
@@ -250,6 +251,9 @@ export interface ProbeInfo {
   vfr?: boolean
   /** The video's colour description (null: no video stream). */
   color: ColorInfo | null
+  /** Camera reel name (`reel_name` tag) and start timecode (`timecode` tag), when the file states them. */
+  reel?: string
+  tcStart?: string
 }
 
 /** Protected items are decrypted once; the stream read, the first-frame read and the duration fallback share that copy. */
@@ -313,7 +317,9 @@ async function probeLocal(file: string, signal?: AbortSignal): Promise<ProbeInfo
     }
     color = colorOf(stream, frame)
   }
+  const reelTc = parseReelTc([data.format?.tags, video?.tags as Record<string, unknown> | undefined, ...streams.filter((s) => s !== video).map((s) => s.tags as Record<string, unknown> | undefined)])
   return {
+    ...reelTc,
     color,
     duration,
     frames,

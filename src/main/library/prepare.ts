@@ -469,6 +469,10 @@ async function readDetails(file: string, a: Asset, signal: AbortSignal): Promise
       a.hasAudio = p.hasAudio
       const codec = p.videoCodec ?? p.audioCodec
       if (codec) a.codec = codec
+      if (p.reel) a.reel = p.reel
+      else delete a.reel
+      if (p.tcStart) a.tcStart = p.tcStart
+      else delete a.tcStart
       if (a.kind !== 'audio') {
         if (p.color) a.color = p.color
         else delete a.color

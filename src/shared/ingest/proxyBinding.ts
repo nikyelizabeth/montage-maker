@@ -91,6 +91,27 @@ export function bindingMetaFor(
 
 export type BindingCheck ='ok' | 'missing-original' | 'hash-mismatch'
 
+/**
+ * Reel name and start timecode from probe tag maps (format tags first, then stream tags). Keys are matched
+ * case-insensitively; only camera metadata is used, never guessed. A malformed timecode is dropped, not repaired.
+ */
+export function parseReelTc(tagMaps: ReadonlyArray<Record<string, unknown> | null | undefined>): { reel?: string; tcStart?: string } {
+  const pick = (name: string): string | undefined => {
+    for (const m of tagMaps) {
+      if (!m) continue
+      for (const k of Object.keys(m)) {
+        if (k.toLowerCase() !== name) continue
+        const v = m[k]
+        if (typeof v === 'string' && v.trim()) return v.trim()
+      }
+    }
+    return undefined
+  }
+  const reel = pick('reel_name')
+  const tc = pick('timecode')
+  return { reel: reel?.slice(0, 64), tcStart: tc && TC.test(tc) ? tc : undefined }
+}
+
 /** Compares a binding with the original found on disk (null = not there). */
 export function checkOriginal(b: ProxyBinding, original: { size: number; sha256: string } | null): BindingCheck {
   if (!original) return 'missing-original'

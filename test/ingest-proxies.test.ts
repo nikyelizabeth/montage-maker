@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bindingMetaFor, checkOriginal, emptyBindingIndex, findProxy, makeBinding, parseBindingIndex, withBinding } from '../src/shared/ingest/proxyBinding'
+import { bindingMetaFor, checkOriginal, emptyBindingIndex, findProxy, makeBinding, parseBindingIndex, parseReelTc, withBinding } from '../src/shared/ingest/proxyBinding'
 
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
@@ -52,4 +52,13 @@ test('bindingMetaFor: hash from the asset, reel/TC kept, stale or missing hash g
   assert.equal(bindingMetaFor({ sha256: H1, hashSource: '9|9' }, key), null) // file changed since hashing
   assert.equal(bindingMetaFor({ sha256: 'nope' }, key), null)
   assert.equal(bindingMetaFor({ sha256: H1, tcStart: 'bad' }, key)?.tcStart, undefined)
+})
+
+test('parseReelTc: present, absent and malformed tags', () => {
+  assert.deepEqual(parseReelTc([{ TIMECODE: '01:02:03:04', reel_name: ' A001 ' }]), { reel: 'A001', tcStart: '01:02:03:04' })
+  assert.deepEqual(parseReelTc([undefined, { timecode: '01:02:03;04' }, { reel_name: 'B7' }]), { reel: 'B7', tcStart: '01:02:03;04' })
+  assert.deepEqual(parseReelTc([{ creation_time: 'x' }, null]), { reel: undefined, tcStart: undefined })
+  assert.equal(parseReelTc([{ timecode: '1:2:3:4' }]).tcStart, undefined)
+  assert.equal(parseReelTc([{ reel_name: '   ' }]).reel, undefined)
+  assert.equal(parseReelTc([{ timecode: '00:00:00:00' }, { timecode: '01:00:00:00' }]).tcStart, '00:00:00:00') // first source wins
 })
