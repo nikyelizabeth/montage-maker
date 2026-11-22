@@ -36,6 +36,7 @@ export type TimelinePointerMoveCtx = {
   setSelection: (keys: Set<string> | Iterable<string>, anchor?: string | null) => void
   trimDrag: (id: string, ref: ClipRef, original: ClipInstance, edge: 'start' | 'end', delta: number) => void
   slipDrag: (id: string, ref: ClipRef, original: ClipInstance, delta: number) => void
+  jlDrag: (id: string, ref: ClipRef, original: ClipInstance, side: 'in' | 'out', delta: number) => void
   textEdit: (press: TextPress, delta: number) => TrackEdit | null
   textEditLabel: (press: TextPress) => string
   editTextFields: (id: string, edit: TrackEdit, label: string, coalesce?: string) => void
@@ -118,6 +119,11 @@ export function applyTimelinePointerDrag(
     if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
     d.moved = true
     ctx.slipDrag(d.id, d.block.ref!, d.original, (x - d.x) / ctx.pps)
+    el.style.cursor = 'ew-resize'
+  } else if (d.kind === 'jl') {
+    if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
+    d.moved = true
+    ctx.jlDrag(d.id, d.block.ref!, d.original, d.side, (x - d.x) / ctx.pps)
     el.style.cursor = 'ew-resize'
   } else if (d.kind === 'text') {
     if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return

@@ -4,6 +4,7 @@ import type { MusicClip, Scene, Arrangement } from '../../../shared/montage/mode
 import type { Project } from '../../../shared/types'
 import type { AudioMix } from '../../../shared/types'
 import { locate } from '../../../shared/montage/edit'
+import { hasJL, jlOf, jlRefusal } from '../../../shared/montage/jl'
 import { stretchLocked } from '../../../shared/montage/stretch'
 import { spanAt } from '../../../shared/sceneCollapse'
 import type { CollapsedSpan } from '../../../shared/sceneCollapse'
@@ -18,6 +19,7 @@ import {
   groupHeaderAction,
   isAdditiveSelect,
   isSlipModifier,
+  jlEdgeAt,
   musicMixBtnEdit,
   nextSceneSelection,
   panelLabelBtnIndex,
@@ -59,6 +61,8 @@ export type TimelinePointerDownCtx = {
   inPanelsSummary: (y: number) => boolean
   rulerH: number
   rowAt: (y: number) => number
+  /** True when `y` is in the bottom strip of a panel row, where the J/L sound-edge handles live. */
+  inJlBand: (y: number) => boolean
   timeAt: (x: number) => number
   xOf: (t: number) => number
   joinNear: (x: number, y: number, r: number) => JoinMark | null
@@ -326,6 +330,16 @@ function pointerDownLabelColumn(
   return true
 }
 
+/** J/L sound-edge handle under the pointer for a selected clip or one that already has a cut (null: none). */
+function jlHandleAt(ctx: TimelinePointerDownCtx, b: TimelineBlock, x: number, y: number): 'in' | 'out' | null {
+  const c = b.clip
+  const sound = !!b.item && b.item.kind === 'video' && b.item.hasAudio !== false
+  if (jlRefusal(c, sound)) return null
+  if (!ctx.getSelection().keys.has(b.key) && !hasJL(c)) return null
+  const o = jlOf(c)
+  return jlEdgeAt({ x, xIn: ctx.xOf(b.x0 - o.audioIn), xOut: ctx.xOf(b.x1 + o.audioOut), edgePx: EDGE_PX, inBand: ctx.inJlBand(y) })
+}
+
 function pointerDownPanelRow(
   ctx: TimelinePointerDownCtx,
   el: HTMLDivElement,
@@ -358,6 +372,12 @@ function pointerDownPanelRow(
   }
   el.setPointerCapture(e.pointerId)
   if (b && ctx.editable && b.ref) {
+    const jl = jlHandleAt(ctx, b, x, y)
+    if (jl) {
+      if (!ctx.getSelection().keys.has(b.key)) ctx.setSelection([b.key], b.key)
+      ctx.drag.current = { kind: 'jl', id: ctx.nextDragId(), block: b, side: jl, original: { ...b.clip }, x, moved: false }
+      return
+    }
     const edge = clipTrimEdge({
       x,
       x0: ctx.xOf(b.x0),

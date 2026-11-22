@@ -1,5 +1,6 @@
-import { locate, type ClipRef } from '../../../shared/montage/edit'
-import { jlLimits, jlOf, jlRefusal } from '../../../shared/montage/jl'
+import { locate, settleEdits, type ClipRef } from '../../../shared/montage/edit'
+import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
+import { jlLimits, jlOf, jlRefusal, setClipJL } from '../../../shared/montage/jl'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { applyProjectOps } from './ops'
 import { scopeRefs } from './clipEdits'
@@ -31,6 +32,29 @@ export function setJL(refs: ClipRef[], change: { audioIn?: number; audioOut?: nu
     'user'
   )
   return r.ok ? null : r.error || 'Could not change the sound offset.'
+}
+
+/**
+ * Live J/L edge drag: every call replaces the previous one (same coalesce key), so the whole drag is one undo
+ * step. `delta` is seconds the dragged sound edge moved in time; the offset is re-clamped to the handles.
+ */
+export function jlDrag(drag: string, ref: ClipRef, original: ClipInstance, side: JLSide, delta: number): void {
+  const p = store.getState().project
+  const l = locate(p.arrangement, ref)
+  if (!l) return
+  const item = p.media.find((m) => m.id === l.clip.sourceId)
+  const natural = item?.naturalDuration ?? null
+  const base = jlOf(original)
+  store.edit(
+    'Move sound edge',
+    (d) => {
+      const at = locate(d.arrangement as Arrangement, ref)
+      if (!at) return
+      setClipJL(at.clip, side === 'in' ? { audioIn: base.audioIn - delta } : { audioOut: base.audioOut + delta }, natural)
+      settleEdits(d.arrangement as Arrangement, d.render.fps)
+    },
+    { coalesce: `jl:${drag}`, sticky: true }
+  )
 }
 
 /** Removes the cut from the refs (one undo step). */

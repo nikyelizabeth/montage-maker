@@ -161,6 +161,18 @@ export function clipTrimEdge(opts: {
   return null
 }
 
+/**
+ * J/L sound-edge handle under the pointer: `xIn` / `xOut` are the screen x of the sound's start and end edges
+ * (the clip edges when there is no offset). Only in the clip's bottom band; the nearer edge wins.
+ */
+export function jlEdgeAt(opts: { x: number; xIn: number; xOut: number; edgePx: number; inBand: boolean }): 'in' | 'out' | null {
+  if (!opts.inBand) return null
+  const dIn = Math.abs(opts.xIn - opts.x)
+  const dOut = Math.abs(opts.xOut - opts.x)
+  if (dIn > opts.edgePx && dOut > opts.edgePx) return null
+  return dOut <= dIn ? 'out' : 'in'
+}
+
 /** Alt-only (no ctrl/meta/shift) slip gesture on a clip. */
 export function isSlipModifier(altKey: boolean, ctrlKey: boolean, metaKey: boolean, shiftKey: boolean): boolean {
   return altKey && !ctrlKey && !metaKey && !shiftKey

@@ -6,7 +6,8 @@ import { allRefs, locate } from '../src/shared/montage/edit'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { audioEvents } from '../src/shared/montage/audio'
 import { deriveRequires, withRequires } from '../src/shared/montage/migrate'
-import { clearClipJL, effectiveJL, hasJL, jlLimits, jlRefusal, JL_FEATURE, setClipJL } from '../src/shared/montage/jl'
+import { clearClipJL, effectiveJL, hasJL, jlLimits, jlOf, jlRefusal, JL_FEATURE, setClipJL } from '../src/shared/montage/jl'
+import { jlEdgeAt } from '../src/renderer/src/components/timelineViewPointerDownHelpers'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUDIO_MIX, DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 
@@ -155,4 +156,35 @@ test('ops jl.set / jl.clear: planned, applied on a copy (undo = previous state),
   assert.equal(planBatch(p, batch(['jl.set', { ref }]), 'user', ctx).ok, false, 'needs a value')
   const off = produce(on, (d) => applyProjectBatch(d, batch(['jl.clear', { refs: [ref] }]), ctx))
   assert.equal(hasJL(locate(off.arrangement, ref)!.clip), false)
+})
+
+test('edge drag: replaying from the original is idempotent, clamps, and never changes the picture length', () => {
+  const { a } = twoClips()
+  const c = a!.clip
+  c.in = 2
+  const original = { ...c }
+  const dur = c.duration
+  const drag = (side: 'in' | 'out', delta: number): void => {
+    setClipJL(c, side === 'in' ? { audioIn: jlOf(original).audioIn - delta } : { audioOut: jlOf(original).audioOut + delta }, 30)
+  }
+  drag('in', -1.5)
+  assert.equal(c.audioIn, 1.5)
+  drag('in', -1.5)
+  assert.equal(c.audioIn, 1.5)
+  drag('in', -10)
+  assert.equal(c.audioIn, 2, 'J clamps to the 2 s before the clip')
+  drag('in', 3)
+  assert.equal(c.audioIn, undefined, 'dragging back past the clip edge removes J')
+  drag('out', 0.75)
+  assert.equal(c.audioOut, 0.75)
+  assert.equal(c.duration, dur)
+})
+
+test('jlEdgeAt: only in the band, nearer edge wins, outside the reach is null', () => {
+  const o = { xIn: 100, xOut: 300, edgePx: 6, inBand: true }
+  assert.equal(jlEdgeAt({ ...o, x: 103 }), 'in')
+  assert.equal(jlEdgeAt({ ...o, x: 297 }), 'out')
+  assert.equal(jlEdgeAt({ ...o, x: 200 }), null)
+  assert.equal(jlEdgeAt({ ...o, x: 103, inBand: false }), null)
+  assert.equal(jlEdgeAt({ ...o, xIn: 100, xOut: 102, x: 101 }), 'out')
 })
