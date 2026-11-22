@@ -17,6 +17,14 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.7.3: Image Studio for creators
+- **Masks and local adjustments**: shape, brush, eraser, lasso and gradient masks with local edits; all stored as additive data, originals untouched.
+- **Brushes and retouch**: a brush engine (opacity, flow, spacing, smoothing, pen pressure, presets) and eight retouch tools (clone, heal, spot heal, dodge, burn, blur, sharpen, smudge).
+- **Filters**: ten still filters as editable, removable entries in the edit stack.
+- **Photo merges**: panorama, HDR and focus stack, run through the Jobs list.
+- **Thumbnail maker and social templates**: platform sizes from dated tables in the app, A/B export. No posting to platforms and no network calls.
+- **Safer exports**: Image Studio only writes to locations you chose in a save dialog; app data and protected folders are refused.
+
 ## Release 1.7.2: Image Studio first slice
 - **Non-destructive edits**: your original pictures are never modified; edits are saved alongside and exported as new files.
 - **Culling in the Library**: star ratings, flags, colour labels and 2-up / 4-up compare.
