@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { TrackService, validateTrackFrame, sanitizeBox, type TrackReply, type TrackRequest, type TrackWorkerHandle } from '../src/main/index/trackService'
 import { createRendererLiveTracker, downscaleRgba } from '../src/renderer/src/store/liveTracker'
-import { DECOY_REPLIES } from '../src/main/decoy'
+import { DECOY_REPLIES, decoyAllows } from '../src/main/decoy'
 import type { ModelEntry } from '../src/shared/models'
 
 const frame = (w = 4, h = 4): { rgba: Uint8Array; w: number; h: number } => ({ rgba: new Uint8Array(w * h * 4), w, h })
@@ -141,8 +141,10 @@ test('locked/decoy refuses and kills the worker; rate limit applies', async () =
   assert.equal(svc.running, false)
 })
 
-test('decoy answers live:track with null', () => {
-  assert.equal(DECOY_REPLIES['live:track']!([]), null)
+test('a decoy session cannot reach live:track or live:track-stop (default deny)', () => {
+  assert.equal(decoyAllows('live:track'), false)
+  assert.equal(decoyAllows('live:track-stop'), false)
+  assert.equal('live:track' in DECOY_REPLIES, false)
 })
 
 test('renderer proxy never blocks, downsizes, holds briefly and skips blocked sources', async () => {
