@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 479,
+    "commands": 482,
     "menuEntries": 245,
     "withShortcut": 137,
     "localShortcuts": 151,
-    "commandSearchOnly": 242,
+    "commandSearchOnly": 245,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -5930,6 +5930,93 @@
       "nativeMenu": false,
       "handler": "App.setView(image)",
       "owner": "tools",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.rotateLeft",
+      "label": "Image: Rotate left",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(rotateLeft)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.rotateRight",
+      "label": "Image: Rotate right",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(rotateRight)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.resetEdits",
+      "label": "Image: Reset edits",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(resetEdits)",
+      "owner": "shared",
       "tiers": {},
       "availableIn": [],
       "offeredOutsideOwner": [],

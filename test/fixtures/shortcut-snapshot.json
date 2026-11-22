@@ -939,6 +939,27 @@
     "local": false,
     "menu": []
   },
+  "image.rotateLeft": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "image.rotateRight": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "image.resetEdits": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "workspace.live": {
     "shortcut": null,
     "also": [],

@@ -8,6 +8,7 @@ import { Button, Checkbox, Dialog, ErrorNotice, Notice, Popover, SegmentedContro
 import { imageStudioClient } from '../../store/imageStudioClient'
 import { t } from '../../store/i18n'
 import { takeImageHandoff, usePendingImageHandoff } from '../../store/imageHandoff'
+import { takeImageCommand, usePendingImageCommand } from '../../store/imageCommands'
 import { DEFAULT_IMAGE_EXPORT, IMAGE_STUDIO_EXPORT_FORMATS, type ImageExportFormat } from '../../../../shared/imageStudio'
 import {
   QUICK_EDIT_FILTERS,
@@ -96,6 +97,18 @@ export function ImageWorkspace(): React.JSX.Element {
     const p = takeImageHandoff()
     if (p) void load(p)
   }, [asked])
+
+  // IMG-keymaps: registry commands (rotate, reset) arrive here; they act only on a picture that is open.
+  const askedCommand = usePendingImageCommand()
+  useEffect(() => {
+    if (!askedCommand) return
+    const k = takeImageCommand()
+    if (!k || !opened) return
+    if (k === 'rotateLeft') turn(270)
+    else if (k === 'rotateRight') turn(90)
+    else { setStack(identityQuickEdit()); setAspect('free'); setShowBefore(false) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- turn/opened read the current render; the take is one-shot
+  }, [askedCommand, opened])
 
   useEffect(() => {
     if (!opened) return

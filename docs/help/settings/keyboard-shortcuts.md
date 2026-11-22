@@ -9,6 +9,7 @@ Open **Help → Keyboard shortcuts** to see every command that has a key, change
 3. Type in **Search** to filter by command name or key.
 4. Click **Set** beside a row, then press the new key combination. Conflicting keys are refused with a note.
 5. **Reset** on a row restores that command’s built-in key. **Export** copies the map as JSON; **Import** pastes a map back. Import previews conflicts first and refuses apply while any remain. **Undo import** restores the previous map; **Reset to Default** restores Default (Mirage). Oversized, wrong-version, path-bearing or polluted JSON is refused.
+   Two Image Studio presets (dev flag `imageStudio`, shown only while it is on): **Pixel editing** and **Layout and vector**. Each opens the Image page, edits the picture and resets its quick edits from keys. Rotate is **Mod+[** / **Mod+]** in Pixel editing and **Mod+Shift+Left** / **Mod+Shift+Right** in Layout and vector. Commands are also in Command Search as “Image: Rotate left”, “Image: Rotate right” and “Image: Reset edits”. Rotate and reset change only the quick-edit stack; the original file is never changed.
 6. On the video timeline, **J** / **K** / **L** shuttle the playhead (reverse / stop / forward). Press J or L again to go faster. Hold **K** and tap **J** or **L** to step one frame. Add keyframe is **Ctrl+Alt+K** (Cmd+Alt+K on Mac).
 
 Changes stay on this profile (encrypted with the profile when encryption is on). They do not travel inside a project file.

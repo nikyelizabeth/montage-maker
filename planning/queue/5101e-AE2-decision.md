@@ -34,3 +34,6 @@ Journey: none new (decision task).
 - Do not promote. Status stays queued until the runner promotes it.
 - GO is conditional: no default-on change in this task.
 - Use the design doc and the git HEAD AE-2 section as the requirement source; never invent requirements.
+
+## Manager decision (2026-11-21 14:45 UTC)
+Real hardware (Scarlett Solo, Komplete Kontrol, QUIET RT soaks, test:rt on a device) only when planning/OWNER-PRESENT exists and is dated today. Without it: never create planning/QUIET, null-device/automated checks only, record "device part untested (owner not present)" and queue the device part to planning/queue-hold/<id>-device-owner.md.
