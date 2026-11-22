@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: (see git log) IMG-core-c cp1 Player entry
 Done: cp1 (Player "Edit in Image Studio" in the Actions menu, flag-gated; Capture records video/audio only so it has no still result, no entry added)
-Next action: cp2 harness check planning/app/checks/image-studio-ui.mjs with MM_FLAG_IMAGE_STUDIO=1, help shots, image-studio.md, offline help.
-Failing: none
+Next action: continue in planning/queue/1400a10d-IMG-core-d.md (fix harness navigation in image-studio-ui.mjs, shots, help, offline help).
+Failing: planning/app/checks/image-studio-ui.mjs (home-tab / Ctrl K synthetic clicks do not navigate)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: IMG-core-c
 Release: 1.7.2
 Lane: A
