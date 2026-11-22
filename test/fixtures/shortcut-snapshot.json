@@ -3249,6 +3249,27 @@
       "Edit > Timeline"
     ]
   },
+  "timeline.newSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.nextSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.prevSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "timeline.nextMarker": {
     "shortcut": "Alt+Shift+Right",
     "also": [],

@@ -154,3 +154,4 @@
 2026-11-22 | TL-retime-ui | Agent: Claude | see git log | done | speed curve editor in Clip Inspector (presets, drag/numeric keys, consequence line, Apply = one undo); 16 targeted tests pass, typecheck/design:check clean, harness tl-retime-ui ok at 1366x768 (desktops 2/3/4 not shot); report planning/reports/TL-retime-ui.md
 2026-11-22 | TL-jl-dragb | Agent: Claude | see git log | done | real-mouse J/L edge drag check passes (audioOut +0.303 s, duration unchanged, one undo); shots Mirage+Light; help sentence updated
 2026-11-22 | TL-retime-render | Agent: Claude | 0af1a328d | done | export setpts for speed ramps matches preview remapTime, REMAP_VERSION 2 + ramp in segment key, rampRender parity test (2 pass); no real ffmpeg ramp render yet
+2026-11-22 | TL-sequence-tabs | Agent: Claude | see git log | partial | tab strip + next/prev/new commands, view-space edit/undo, harness 6 PASS, npm test 6982 pass 0 fail; reopen/export-target/per-seq playhead -> 1700a12b

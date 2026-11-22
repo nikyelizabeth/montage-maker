@@ -4,13 +4,14 @@ Done: checkpoint 1 (audit + design, senior-engineer reviewed; plan in planning/r
 2c store part DONE (commit above): ProjectState.activeSequence + setActiveSequence(id); edit() works on the view with patches/inverse rewritten to canonical space; Step.sequence so undo/redo switch back; no recipe regeneration for non-primary; load/mirror reset to main; removed/unknown sequence falls back to main; store.test.ts test; store/replica/sequenceView tests 28 pass, typecheck green.
 2d selection DONE: store/selection.ts stashes/restores selection per active sequence (test/selectionSequence.test.ts is a smoke only; real-key coverage belongs to the harness). Video playhead is not in a store (Preview component), timeline zoom/scroll lives in store/timelineView.ts (per project path): per-sequence playhead/view to be done in SequenceTabs wiring.
 2e DONE: export/interchange need no change (they read state.project = the active sequence's view, so the export target is the active sequence by construction; decision recorded). store/sequenceNav.ts (openable/step/cycle/addSequence + registerSequenceCommands), commands timeline.nextSequence/prevSequence/newSequence (+tier, command-map doc), components/SequenceTabs.tsx mounted first in TimelineView footer (renders only with >=2 sequences; arrow keys move), .tl-seq-* CSS, test/sequenceNav.test.ts. typecheck green; commands/sequenceNav/store/sequenceView/shortcuts tests pass (51+14).
-Next action: one harness in planning/app/checks/ (create 2nd sequence via Ctrl K, switch, edit, undo, save/reopen, export target; screenshots at 1280x800), per-sequence playhead/zoom if cheap, planning/reports/TL-sequence-tabs.md, then full npm test + build, HANDOFF/CHECKLIST, queue follow-ups, Status done.
+Harness DONE (tl-sequence-tabs.mjs, 6 PASS); full npm test 6994/6982 pass/0 fail; typecheck, build, docs:map green; report written; follow-up queue/1700a12b (save/reopen, export target, per-sequence playhead/zoom).
+Next action: none; task closed as partial with follow-up.
 Failing: none
 Files in progress (uncommitted): none from this task (test/fixtures/ui-feature-inventory.json was already dirty on entry; not mine)
 
 # Task
 
-Status: ready
+Status: done
 Id: TL-sequence-tabs
 Release: 1.8.1
 Lane: A

@@ -1,26 +1,34 @@
-# TL-sequence-tabs — checkpoint 1 (audit + design)
+# TL-sequence-tabs
 
 Agent: claude
-Result: partial (design only, no code changed)
+Result: partial (core shipped; save/reopen, export-target harness and per-sequence playhead/zoom moved to follow-up TL-sequence-tabs-b, queue/1700a12b)
 
-## Audit
-- Model shipped: `src/shared/oplayer/sequences.ts`, ops `sequence.*` in `oplayer/defs.ts` (~2980). No renderer tab/active-sequence symbols.
-- ~390 renderer reads of `.arrangement` (88 files) + 6 in src/main (render.ts, jobs.ts, burnInExport.ts, projectPreviews.ts, interchange/ipc.ts). All assume the edited sequence is `project.arrangement`.
-- Single edit entry: `edit()` in `src/renderer/src/store/project.ts` (~271), produceWithPatches; undo via applyPatches (~322-389). `settlePicks` (~161) writes `d.arrangement` outside recipes.
+## What and why
+Sequence tab strip + keyboard/Ctrl K navigation over the existing `sequence.*` ops. Design A' (senior-engineer reviewed, checkpoint 1 below): saved project format unchanged; the active sequence is renderer-only state and edits run on a view of that sequence, with patches rewritten to canonical space so undo/redo stay valid across switches.
 
-## Design (senior-engineer review, accepted): A'
-- Saved project unchanged (MAIN at `arrangement`); no migration, protected projects unaffected.
-- `activeSequence` is renderer-only state (optionally persisted as view state).
-- `editView(project)`: presents the active sequence's arrangement as `arrangement` (identity when MAIN active); selector for React/preview returns the same memoised view.
-- `edit()` runs on the view, then rewrites patch paths `['arrangement',…]` -> `['sequences', <lookup by id>, 'arrangement',…]` before recording/emitting, so undo/redo stay valid whichever sequence is active; undo switches active sequence to the step's.
-- `sequence.remove` must guard/clear history for the removed id; `settlePicks` needs the same view treatment.
-- Export: explicit `sequenceId` in the export request, resolved with `sequenceArrangement` at job creation, part of the cache key; main-process sites never use the editor view.
-- Per-sequence selection/playhead/view in a map keyed by sequence id, cleared on remove.
-- Rejected: (B) physical swap op (breaks MAIN identity/referrers), (C) 390-site refactor (later).
-- Open: cycle detection for nested `sequenceRef` is TL-compound's job.
+## Commits (develop)
+72372a95c STATE + report; 9a297cd60 ProjectState.canonical; bcc18440c activeSequence + view-space edit/undo; ab30b5430 per-sequence selection; da980bc44 tab strip + commands; plus this session's commit (harness, test fixtures, automation hold, MAP).
 
-## Session 2 (claude)
-Added `store/sequenceView.ts` + `test/sequenceView.test.ts` (3 pass). Store wiring deferred: `emit`, delta listeners, `mirror`, `markSaved`, `load` all treat `state.project` as the saved project, so a published view needs a separate canonical field and saver switch first (see STATE). No code changed this session. Agent: claude. Result: partial.
+## This session
+- Harness `planning/app/checks/tl-sequence-tabs.mjs` (1280x800), real output:
+  PASS single-sequence-no-strip {"n":0}; PASS strip-appears-with-two; PASS switch-selects-second; PASS edit-then-back-to-main; PASS undo-returns-to-edited-sequence; PASS arrow-key-moves; `tl-sequence-tabs ok`.
+  Screenshots: planning/app/shots/tl-sequence-tabs-1280x800.png, tl-sequence-tabs-main-1280x800.png (not visually reviewed against a board: there is none for this strip).
+- Full `npm test` first run had 4 failures, all fallout of the new commands/component; fixed:
+  - `src/shared/automation/commandMeta.ts`: HELD_ID now holds `timeline.(next|prev|new)Sequence` (not exposed to automation until a manager review; docs/automation/exposed-commands.json untouched).
+  - `test/fixtures/shortcut-snapshot.json`: three new rows (no shortcut, no menu).
+  - `test/fixtures/ui-feature-inventory.json`: regenerated with `npm run ui:inventory` (the file was already dirty on entry; the regenerated output includes that earlier drift).
+  - `scripts/qa-ui/control-allowlist.json`: SequenceTabs.tsx 2 raw controls; also SpeedRampEditor.tsx 3 (a pre-existing miss from TL-retime-ui commit a767c8f56, not this task).
+- Final: `npm test` ℹ tests 6994 / pass 6982 / fail 0; `npm run typecheck` clean; `npm run docs:map` regenerated docs/MAP.md.
+- `npm run build` ran green before the harness.
+
+## Acceptance status
+- Two sequences, switch, undo: done (harness). Keyboard alternative: arrow keys on tabs + Ctrl K next/prev/new: done.
+- Old single-sequence projects: no strip, unchanged (harness PASS, store tests).
+- NOT done: save/close/reopen harness, export-each-sequence harness, per-sequence playhead/zoom, Quick/Standard/Pro screenshots → follow-up TL-sequence-tabs-b.
+
+## Deviations / decisions
+- Commands held from automation by default (safest).
+- HANDOFF/CHECKLIST not edited: they track Phase D stages, this task is outside them.
 
 ## Not done
-Checkpoints 2-3 (implementation, harness, tests, commit). Task stays `Status: ready`; STATE has the next action.
+See follow-up above. Manager: delete none.
