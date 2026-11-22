@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 457,
+    "commands": 459,
     "menuEntries": 245,
     "withShortcut": 131,
     "localShortcuts": 131,
-    "commandSearchOnly": 220,
+    "commandSearchOnly": 222,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -4995,6 +4995,64 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "image.editIn",
+      "label": "Edit in Image Studio",
+      "shortLabel": "Edit in Image",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPage(image) after store/imageHandoff.requestEditInImageStudio",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "workspace.image",
+      "label": "Image",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setView(image)",
+      "owner": "tools",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

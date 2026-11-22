@@ -24,7 +24,9 @@ import {
   type ProtectedArea
 } from '../../../shared/library'
 import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
-import { registerCommands } from '../store/commands'
+import { getBinding, registerCommands } from '../store/commands'
+import { requestEditInImageStudio } from '../store/imageHandoff'
+import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
 import { Badge, Button, Dialog, SearchField, SegmentedControl, Switch } from '../ui'
@@ -330,6 +332,7 @@ function useSmartMembers(smartId: string | null, ...deps: unknown[]): Set<string
 
 function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToPanel, onNotice, picker, running, last, projectFiles, onUseOneFile, favorites = [] }: BrowserProps): React.JSX.Element {
   const [query, setQuery] = useState<LibraryQuery>({ ...DEFAULT_QUERY, sort: prefs.sort, desc: prefs.desc })
+  const imageStudioOn = useImageStudioFlag()
   const [dupOpen, setDupOpen] = useState<DupScope | null>(null)
   const [importAsk, setImportAsk] = useState<{ paths: string[]; recursive: boolean } | null>(null)
   const [removeAsk, setRemoveAsk] = useState<AssetView[] | null>(null)
@@ -823,6 +826,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         if (a) handlers.open(a)
       }
     },
+    ...(imageStudioOn && selection.count === 1 && sel()[0]?.kind === 'image'
+      ? [{
+          label: 'Edit in Image Studio',
+          disabled: !sel()[0]?.path,
+          title: !sel()[0]?.path ? 'This picture has no file that can be opened here (for example, an encrypted copy)' : 'Open this picture on the Image page; the original is not changed',
+          onSelect: () => {
+            const why = requestEditInImageStudio(sel()[0]?.path)
+            if (why) onNotice?.(why)
+            else getBinding('image.editIn')?.run()
+          }
+        }]
+      : []),
     {
       label: 'Show in Explorer',
       disabled: selection.count !== 1 || !sel()[0]?.path,

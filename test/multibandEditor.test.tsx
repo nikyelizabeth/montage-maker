@@ -154,6 +154,9 @@ test('multiband layout: general row, crossovers row, one "Band n" row each (shor
   act(() => root.render(h(FxVisual, { ins, grDb: null })))
   assert.deepEqual(q('[data-testid="fx-mb-tick"]').map((t) => t.textContent), ['100 Hz', '1 kHz', '10 kHz'])
   assert.deepEqual(q('[data-testid="fx-mb-crossover-label"]').map((t) => t.textContent), ['150 Hz', '1.5 kHz'])
+  // UIREVIEW: crossover lines end above the axis tick labels (150 Hz / 1.5 kHz sit right next to the 100 Hz / 1 kHz ticks)
+  const tickTop = Math.min(...q('[data-testid="fx-mb-tick"]').map((t) => Number(t.getAttribute('y')))) - 9
+  assert.ok(q('[data-testid="fx-mb-crossover"]').every((l) => Number(l.getAttribute('y2')) <= tickTop), 'crossover lines clear the tick labels')
   assert.equal(q('[data-testid="fx-mb-side"] [data-testid="fx-gr"]').length, 1, 'the meter sits in the fixed side column')
 })
 

@@ -17,6 +17,14 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.7.1: Live Studio broadcasting (off by default)
+- **Still switched off in installed apps.** Live Studio stays behind its development flag, so you will not see Go Live yet. The notes below describe what is built and tested for later.
+- **Go Live**: stream to a destination you type yourself, only after you choose Go Live. There are no default endpoints and nothing is sent before that. A visible on-air indicator and one-click Stop are always shown, and the privacy curtain also covers the broadcast.
+- **Stream keys** are kept in secure operating-system storage. They are never written to project files or logs.
+- **Chat and alerts** use your own account, and only after you start the sign-in. Moderation actions such as block and revoke are included.
+- **Scheduled Go Live** needs Live Studio switched on and an acknowledgement in the editor before it starts.
+- Real streaming to a platform has not been tested with a live service yet; tests use a local loopback server only.
+
 ## Release 1.7.0: Live Studio core (first slice, off by default)
 - **Live Studio is not switched on in this release.** It sits behind a development flag that cannot be turned on in an installed app, so you will not see a Live workspace yet. The notes below describe what is built and tested for later.
 - **Scenes and sources**: a scene model with sources, a local program record through the shared capture engine, and OBS scene-collection import that only reads the file.

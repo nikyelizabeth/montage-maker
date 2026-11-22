@@ -73,7 +73,9 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devCaptureFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { exportStill, openStill } from './imageStudio'
+import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -242,7 +244,9 @@ import {
   removeJobs,
   archiveJobs,
   archiveAllFinished,
-  clearArchive
+  clearArchive,
+  registerExternalJobs,
+  notifyJobs
 } from './jobs'
 import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
@@ -254,12 +258,17 @@ import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryp
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
-import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
+import { LIVE_CHANNELS, createLiveHandlers, type LiveScheduledStarter } from './liveIpc'
 import { createLiveBrowserBroker } from './liveBrowser'
 import { createLiveCredentialStore } from './liveCredentials'
 import { createLiveChatBroker } from './liveChat'
 import { LiveNetworkSink } from './liveNetworkSink'
 import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
+import { LiveScheduleHost } from './liveScheduleHost'
+import { loadLiveSchedule, saveLiveSchedule } from './liveScheduleStore'
+import { defaultBroadcastProfile } from '../shared/live/broadcastProfile'
+import { startLiveProgram } from './liveRecord'
+import type { LiveSceneSet } from '../shared/live/scene'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
@@ -2490,7 +2499,26 @@ function registerIpc(): void {
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
-  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, liveStudio: devLiveStudioFlag(process.env, app.isPackaged), testHooks: testHooksOn(process.env, app.isPackaged) }))
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, liveStudio: devLiveStudioFlag(process.env, app.isPackaged), imageStudio: devImageStudioFlag(process.env, app.isPackaged), testHooks: testHooksOn(process.env, app.isPackaged) }))
+  // IMG-core: Image Studio shell, dark behind the dev flag. Every channel refuses while it is off; decoy sessions are default-deny (decoy.ts lists none).
+  handle('image:studio-pick', async () => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return null
+    const res = await dialog.showOpenDialog(win!, { title: 'Open a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: IMAGE_STUDIO_OPEN_EXTS.map((x) => x.slice(1)) }] })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('image:studio-open', (_e, file: unknown, edits?: unknown) => (devImageStudioFlag(process.env, app.isPackaged) ? openStill(file, undefined, edits) : { ok: false as const, reason: 'Image Studio is not available.' }))
+  handle('image:studio-export', async (_e, src: unknown, options: unknown, edits?: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    const o = cleanImageExportOptions(options)
+    const base = typeof src === 'string' ? path.parse(src).name : 'picture'
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Export picture as a new file',
+      defaultPath: `${base}-edit${imageExportExt(o.format)}`,
+      filters: [{ name: o.format.toUpperCase(), extensions: [imageExportExt(o.format).slice(1)] }]
+    })
+    if (res.canceled || !res.filePath) return { ok: false as const, reason: 'Export cancelled.' }
+    return exportStill(src, res.filePath, o, undefined, edits)
+  })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
@@ -2558,6 +2586,82 @@ function registerIpc(): void {
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged)
     })
     liveChat.onEvent((ev) => { broadcast('live:chat-event', ev) })
+    const liveScheduleCrypto = { encrypted: isEncrypted, key: getDataKeyHandle }
+    const liveScheduleDir = () => app.getPath('userData')
+    // Shared sink so scheduled fires and manual Go Live use the same publisher (no second pipeline).
+    const liveBroadcastSink = new LiveNetworkSink({ bin: FFMPEG_BIN })
+    // Bound by createLiveHandlers below: gate (flag + acknowledged editor) and the shared go-live start path.
+    let liveStarter: LiveScheduledStarter | null = null
+    const liveScheduleHost = new LiveScheduleHost({
+      isLocked: () => isLocked() || inDecoy(),
+      hasCredential: (id) => liveCredentialStore.has(id),
+      // Never go on air / record without the flag and an acknowledged editor showing LIVE + Stop; entry stays due.
+      canFire: () => (liveStarter ? liveStarter.canFire() : 'Scheduled live skipped: Live Studio is not ready.'),
+      onDeferred: (entry, notice) => { broadcast('live:schedule-fire', { ok: false, kind: entry.kind === 'stream' ? 'stream' : 'record', notice, profile: null }) },
+      onFire: async (entry, decision) => {
+        // Consent was recorded at schedule time; still refuse when locked or key missing (decideScheduleFire).
+        if (decision.kind === 'stream') {
+          if (!liveStarter) return 'Live Studio is not ready.'
+          const profile = {
+            ...defaultBroadcastProfile(entry.profileId, entry.name || 'Scheduled'),
+            serverUrl: entry.serverUrl
+          }
+          return liveStarter.start(profile)
+        }
+        // Record: start the shared program path only with userInitiated from the schedule consent.
+        let set: LiveSceneSet = { sources: [], scenes: [] }
+        try {
+          const stored = JSON.parse(await readFile(liveFile, 'utf8')) as unknown
+          if (stored && typeof stored === 'object') set = stored as LiveSceneSet
+        } catch { /* empty set */ }
+        const r = await startLiveProgram(captureController, set, true, { enabled: () => devLiveStudioFlag(process.env, app.isPackaged) })
+        return r.error
+      },
+      onUpdate: async (doc) => {
+        await saveLiveSchedule(liveScheduleDir(), liveScheduleCrypto, doc, doc.revision - 1).catch(() => undefined)
+        notifyJobs()
+      }
+    })
+    void loadLiveSchedule(liveScheduleDir(), liveScheduleCrypto).then(async (loaded) => {
+      if (loaded.state === 'ok' || loaded.state === 'new') {
+        liveScheduleHost.load(loaded.doc)
+        await liveScheduleHost.tickNow()
+      }
+    }).catch(() => undefined)
+    registerExternalJobs({
+      list: () =>
+        liveScheduleHost.snapshot().entries
+          .filter((e) => e.status === 'scheduled' || e.status === 'armed')
+          .map((e) => ({
+            id: `live-schedule:${e.id}`,
+            type: 'live-schedule' as const,
+            title: e.name || (e.kind === 'stream' ? 'Scheduled stream' : 'Scheduled recording'),
+            status: 'queued' as const,
+            createdAt: e.atMs,
+            total: 1,
+            done: 0,
+            failed: 0,
+            skipped: 0,
+            running: 0,
+            eta: Math.max(0, Math.round((e.atMs - Date.now()) / 1000)),
+            outputs: []
+          })),
+      pause: () => false,
+      resume: () => false,
+      cancel: (id) => {
+        const sid = id.startsWith('live-schedule:') ? id.slice('live-schedule:'.length) : ''
+        if (!sid) return false
+        liveScheduleHost.cancel(sid)
+        notifyJobs()
+        return true
+      },
+      retry: () => false,
+      remove: () => 0,
+      archive: () => 0,
+      finishedIds: () => [],
+      lockDomains: () => {},
+      lockPaused: () => 0
+    })
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       chat: liveChat,
@@ -2574,7 +2678,19 @@ function registerIpc(): void {
       browser: liveBrowser,
       notifications: liveNotifications,
       // Go Live: no connection exists until the person presses Go Live (live:go-live); the key is sealed with the OS.
-      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: liveCredentialStore }
+      broadcast: { sink: liveBroadcastSink, credentials: liveCredentialStore },
+      // Setup wizard capacity: reuse hardware.ts encoder/CPU seam (never invents GPU numbers).
+      setupHardware: () => getHardware(),
+      hasPlatformMarkToken: async () => false,
+      schedule: {
+        isLocked: () => isLocked() || inDecoy(),
+        host: liveScheduleHost,
+        editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null),
+        notifyFire: (p) => { broadcast('live:schedule-fire', p) },
+        bind: (h) => { liveStarter = h },
+        load: () => loadLiveSchedule(liveScheduleDir(), liveScheduleCrypto),
+        save: (doc, base) => saveLiveSchedule(liveScheduleDir(), liveScheduleCrypto, doc, base)
+      }
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
     // Auto-framing tracker: a downscaled frame in, a subject box (or null) out. Refuses (null) when the flag is off, protected, invalid.

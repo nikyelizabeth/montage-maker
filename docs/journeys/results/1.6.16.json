@@ -1,6 +1,6 @@
 {
  "version": "1.6.16",
- "date": "2026-11-20T13:32:35.268Z",
+ "date": "2026-11-20T15:54:07.595Z",
  "host": "NIKYPC",
  "mode": "live",
  "harnesses": [
@@ -9,29 +9,29 @@
    "exit": 0,
    "checks": 45,
    "failed": 0,
-   "wallSeconds": 98.1,
+   "wallSeconds": 101.1,
    "timings": {
     "newProject": 8.9,
-    "midiRecorded": 18.3,
-    "audioRecorded": 21.1,
-    "pianoEdit": 26.3,
-    "mixed": 33.5,
+    "midiRecorded": 18.4,
+    "audioRecorded": 21.2,
+    "pianoEdit": 26.5,
+    "mixed": 33.6,
     "midiStem": {
      "before": [
-      -43.1,
-      -43.1
+      -45.1,
+      -45.1
      ],
      "after": [
-      -50.7,
-      -48
+      -52.7,
+      -49.9
      ],
-     "drop": -6.04
+     "drop": -5.98
     },
-    "midiStrip": 55.1,
-    "exportedWav": 59.4,
-    "saved": 66.1,
-    "reopen1Flac": 80.8,
-    "reopen2Mp3": 94.7
+    "midiStrip": 55.7,
+    "exportedWav": 60.6,
+    "saved": 67.2,
+    "reopen1Flac": 83,
+    "reopen2Mp3": 97.4
    }
   },
   {
@@ -39,13 +39,13 @@
    "exit": 0,
    "checks": 22,
    "failed": 0,
-   "wallSeconds": 95.7,
+   "wallSeconds": 96.1,
    "timings": {
-    "songReady": 18.2,
-    "imported": 26.5,
-    "saved": 33.1,
-    "reopen1": 63.2,
-    "reopen2": 94
+    "songReady": 18.1,
+    "imported": 26.9,
+    "saved": 33.6,
+    "reopen1": 63.6,
+    "reopen2": 94.3
    }
   }
  ],
@@ -202,19 +202,19 @@
    },
    "11": {
     "verdict": "PARTIAL",
-    "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2071}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
+    "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2074}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
    }
   },
   "perf": {
-   "startup": 5.6,
+   "startup": 5.5,
    "step1": 13.8,
    "step2": 23.5,
-   "step3": 37.3,
-   "step5": 48.1,
+   "step3": 37.2,
+   "step5": 48,
    "reopenSeconds": 8.4,
-   "step4": 66,
-   "step7": 73.6,
-   "exportSeconds": 1.5,
+   "step4": 65.8,
+   "step7": 73.4,
+   "exportSeconds": 3.5,
    "avSync": [
     {
      "flash": 1,
@@ -228,9 +228,9 @@
     }
    ],
    "songInVideoExport": "not available: video export does not mix the song; the song exports separately (Mix as)",
-   "step6": 81.7,
+   "step6": 83.4,
    "rendererHeapMB": 26,
-   "step8": 111,
+   "step8": 112.9,
    "export25Seconds": 3,
    "avSync25": [
     {
@@ -244,7 +244,7 @@
      "offsetMs": 0
     }
    ],
-   "step9": 119.8,
+   "step9": 121.6,
    "unplug": {
     "observed": false,
     "during": {
@@ -259,37 +259,37 @@
     },
     "playing0": {
      "playing": true,
-     "samplePosition": 70144,
+     "samplePosition": 69376,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
-     "n": 29
+     "n": 28
     },
     "playing1": {
      "playing": true,
-     "samplePosition": 446208,
+     "samplePosition": 442112,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
-     "n": 111
+     "n": 109
     },
     "started": "playback.transport API",
     "realDevice": null
    },
-   "step10": 134.3,
+   "step10": 136.1,
    "playback10s": {
-    "advancedSeconds": 10.011,
+    "advancedSeconds": 10.037,
     "xrunsDelta": 0,
     "engineTracks": 0,
     "clockSource": "null",
     "mem0": {
      "heapMB": 22,
-     "mainMB": 151,
+     "mainMB": 149,
      "serviceMB": 47
     },
     "mem1": {
      "heapMB": 22,
-     "mainMB": 152,
+     "mainMB": 149,
      "serviceMB": 47
     },
     "counters": {
@@ -298,33 +298,33 @@
       "lateCommands": 0,
       "missingFrames": 0,
       "xruns": 0,
-      "blocks": 3266,
-      "cpuPeak": 0.0042
+      "blocks": 3261,
+      "cpuPeak": 0.007
      },
      "stop": {
       "callbackOverruns": 0,
       "lateCommands": 0,
       "missingFrames": 0,
       "xruns": 0,
-      "blocks": 5337,
-      "cpuPeak": 0.0029
+      "blocks": 5335,
+      "cpuPeak": 0.0032
      },
      "delta": {
       "callbackOverruns": 0,
       "lateCommands": 0,
       "missingFrames": 0,
       "xruns": 0,
-      "blocks": 2071
+      "blocks": 2074
      }
     }
    },
-   "step11": 151.1,
+   "step11": 153.2,
    "audioDeadlineMisses": {
     "callbackOverruns": 0,
     "lateCommands": 0,
     "missingFrames": 0,
     "xruns": 0,
-    "blocks": 2071
+    "blocks": 2074
    }
   }
  },

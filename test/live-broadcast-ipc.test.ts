@@ -17,7 +17,10 @@ const profile = { ...defaultBroadcastProfile('p1', 'Test'), serverUrl: 'rtmps://
 function fakeSink(): LiveBroadcastSink & { frames: Uint8Array[]; starts: number } {
   let active = false
   const frames: Uint8Array[] = []
-  const st = (): SinkStatus => ({ state: active ? 'live' : 'idle', attempt: 0, backup: false, framesSent: frames.length, framesDropped: 0, lastError: null })
+  const st = (): SinkStatus => ({
+    state: active ? 'live' : 'idle', attempt: 0, backup: false, framesSent: frames.length, framesDropped: 0,
+    framesSkipped: 0, bytesSent: 0, encoderPending: 0, targetKbps: active ? 3500 : null, lastError: null
+  })
   return {
     frames, starts: 0,
     get active() { return active },

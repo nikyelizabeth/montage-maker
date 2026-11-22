@@ -270,7 +270,7 @@ export interface ExtractProgress {
 
 export interface JobSummary {
   id: string
-  type: Job['type'] | 'extract' | 'audio-render' | 'library-combine'
+  type: Job['type'] | 'extract' | 'audio-render' | 'library-combine' | 'live-schedule'
   title: string
   status: JobStatus
   createdAt: number

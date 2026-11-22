@@ -153,7 +153,7 @@ function listen<T>(channel: string, cb: (v: T) => void): () => void {
 const api = {
   /** Feature flags decided by the main process (the dev override lives there; a packaged build always reports the shipped defaults). */
   /** `testHooks` is true only in the unpackaged harness (MM_TEST_HOOKS=1 + isolated data); renderer harness globals install only then. */
-  flags: (): Promise<{ musicStudio: boolean; liveStudio?: boolean; testHooks?: boolean }> => ipcRenderer.invoke('flags:get'),
+  flags: (): Promise<{ musicStudio: boolean; liveStudio?: boolean; imageStudio?: boolean; testHooks?: boolean }> => ipcRenderer.invoke('flags:get'),
   /** Null while the settings are encrypted and the app is locked. */
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
@@ -1179,6 +1179,13 @@ const api = {
     scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-ack'),
     scheduleUnack: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-unack')
   },
+  /** Image Studio shell (IMG-core, dark behind the imageStudio dev flag). Export always writes a new file chosen in a save dialog. */
+  imageStudio: {
+    pick: (): Promise<string | null> => ipcRenderer.invoke('image:studio-pick'),
+    /** `edits` = optional quick-edit stack (IMG-quick-edit); the preview then shows it. The file is never changed. */
+    open: (file: string, edits?: unknown): Promise<{ ok: true; width: number; height: number; preview: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-open', file, edits),
+    export: (src: string, options: { format: 'png' | 'jpeg' | 'webp'; quality: number }, edits?: unknown): Promise<{ ok: true; path: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-export', src, options, edits)
+  },
   /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
   live: {
     scenesLoad: (): Promise<unknown> => ipcRenderer.invoke('live:scenes-load'),
@@ -1212,7 +1219,16 @@ const api = {
     chatRevoke: (provider: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:chat-revoke', provider, userInitiated),
     chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }): Promise<unknown> => ipcRenderer.invoke('live:chat-moderation-set', m),
     chatHistory: (): Promise<unknown> => ipcRenderer.invoke('live:chat-history'),
-    onChatEvent: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:chat-event', cb)
+    onChatEvent: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:chat-event', cb),
+    setupTest: (req: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:setup-test', req, userInitiated),
+    marker: (opts: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:marker', opts, userInitiated),
+    privateTest: (opts: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:private-test', opts, userInitiated),
+    scheduleList: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-list'),
+    scheduleUpsert: (entry: unknown, baseRevision: number, userInitiated: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('live:schedule-upsert', entry, baseRevision, userInitiated),
+    scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated),
+    scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-ack'),
+    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

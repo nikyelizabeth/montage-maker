@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Badge, Button, Checkbox, ErrorNotice, ListRow, Notice, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
+import { useFaceModel } from './useFaceModel'
 import { registerCommands } from '../../store/commands'
 import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../store/liveAudioCapture'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
@@ -51,6 +52,9 @@ import {
 import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
 import { ChatPanel } from './ChatPanel'
+import { StreamHealthPanel } from './StreamHealthPanel'
+import { LiveSetupWizard } from './LiveSetupWizard'
+import { SchedulePanel } from './SchedulePanel'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -81,6 +85,14 @@ const KINDS: { value: LiveSourceKind; label: string }[] = [
 
 const api = (): typeof liveService => liveService
 
+function CountdownSlider({ active, value, onChange }: { active: boolean; value: number; onChange: (v: number) => void }): React.JSX.Element | null {
+  return active ? <Slider label="Countdown (sec)" min={1} max={3600} step={1} value={value} onChange={onChange} /> : null
+}
+
+function TemplateNote({ text }: { text: string | null }): React.JSX.Element | null {
+  return text ? <ErrorNotice>{text}</ErrorNotice> : null
+}
+
 export function LiveWorkspace(): React.JSX.Element {
   const rec = useCaptureUiSession()
   const [set, setSet] = useState<LiveSceneSet | null>(null)
@@ -95,29 +107,13 @@ export function LiveWorkspace(): React.JSX.Element {
   const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
   const [countdownSec, setCountdownSec] = useState(300)
   const [templateNote, setTemplateNote] = useState<string | null>(null)
-  const [faceModel, setFaceModel] = useState<'unknown' | 'installed' | 'missing' | 'busy'>('unknown')
-  const refreshFaceModel = useCallback(() => {
-    void api().modelsStatus().then((s) => {
-      const parts = s.available ? s.models.filter((m) => m.id === 'yunet-2023mar' || m.id === 'ort-web-1.22.0') : []
-      setFaceModel(parts.length === 2 && parts.every((m) => m.state === 'installed') ? 'installed' : 'missing')
-    }).catch(() => setFaceModel('missing'))
-  }, [])
-  useEffect(() => refreshFaceModel(), [refreshFaceModel])
-  const downloadFaceModel = (): void => {
-    setFaceModel('busy')
-    void (async () => {
-      for (const id of ['ort-web-1.22.0', 'yunet-2023mar']) {
-        const r = await api().modelsDownload(id)
-        if (!r.ok) { setError(r.cancelled ? 'Face model download cancelled.' : r.error); break }
-      }
-      refreshFaceModel()
-    })()
-  }
+  const { faceModel, downloadFaceModel } = useFaceModel(setError)
   const [browserUrlDraft, setBrowserUrlDraft] = useState('')
   const [curtain, setCurtain] = useState<LivePrivacyCurtainState>(() => idlePrivacyCurtain())
   const [curtainNote, setCurtainNote] = useState<string | null>(null)
   const [notifyWarn, setNotifyWarn] = useState<string | null>(null)
   const [obsImportOpen, setObsImportOpen] = useState(false)
+  const [setupOpen, setSetupOpen] = useState(false)
   /** Live program record (CaptureController via live IPC). Kept local so Stop stays one-click even if the screen-capture UI session lags. */
   const [programRecording, setProgramRecording] = useState(false)
   const [, setTick] = useState(0)
@@ -429,9 +425,7 @@ export function LiveWorkspace(): React.JSX.Element {
             onChange={(v) => setTemplateId(v as LiveTemplateId)}
             options={LIVE_TEMPLATE_LIST.map((t) => ({ value: t.id, label: t.label }))}
           />
-          {templateId === 'countdown' ? (
-            <Slider label="Countdown (sec)" min={1} max={3600} step={1} value={countdownSec} onChange={setCountdownSec} />
-          ) : null}
+          <CountdownSlider active={templateId === 'countdown'} value={countdownSec} onChange={setCountdownSec} />
           <Button
             data-testid="live-apply-template"
             onClick={() => {
@@ -442,7 +436,7 @@ export function LiveWorkspace(): React.JSX.Element {
             }}
           >Apply template</Button>
           <div className="ui-hint">Adds a new scene and text sources. Existing sources stay; use Undo to reverse. Brand kit colours/fonts apply when a brand kit is available — today the built-in Live style is used.</div>
-          {templateNote ? <ErrorNotice>{templateNote}</ErrorNotice> : null}
+          <TemplateNote text={templateNote} />
         </div>
       </Section>
 
@@ -472,8 +466,14 @@ export function LiveWorkspace(): React.JSX.Element {
           >Import OBS…</Button>
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
+        <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Button data-testid="live-setup-open" title="Test connection and review suggested stream settings" onClick={() => setSetupOpen(true)}>Setup…</Button>
+        </div>
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
+        <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
+        <StreamHealthPanel />
+        {setupOpen ? <LiveSetupWizard onClose={() => setSetupOpen(false)} /> : null}
         {obsImportOpen && set ? (
           <ObsImportPanel
             current={set}

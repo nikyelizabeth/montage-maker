@@ -59,7 +59,9 @@ test('protected detection + correction are sealed: no plaintext on disk, never t
     assert.deepEqual(await readdir(t.dir), [sealedMusicName('p1')], 'one sealed file, named by a hash of the item id')
     const bytes = await allBytes(t.dir)
     assert.equal(bytes.subarray(0, 6).toString('latin1'), 'MMENC2')
-    for (const needle of [HASH, '"bpm"', '194', 'detection', 'correction', 'minor', 'p1']) {
+    // Needles must be long enough that random ciphertext cannot contain them by chance
+    // (a 2-byte 'p1' appeared in ~0.5% of runs with a random key); the id is checked quoted and as the ref.
+    for (const needle of [HASH, '"bpm"', '194', 'detection', 'correction', 'minor', '"p1"', 'mmlib:prot-item']) {
       assert.equal(bytes.includes(Buffer.from(needle)), false, `no plaintext ${needle}`)
     }
     assert.equal(t.writes.length, 0, 'the shared snapshot (profile app file) is never written for a protected item')

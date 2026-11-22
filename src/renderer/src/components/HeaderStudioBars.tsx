@@ -9,6 +9,7 @@ import type { NavFlags } from '../../../shared/navModel'
 import { commandCompactLabel } from '../../../shared/commands'
 import { pageDestinationsFor, pillDotColour, studioTabStates, type PageDestination, type PageId } from '../../../shared/pageDestinations'
 import { useLiveStudioFlag } from '../store/liveStudioFlag'
+import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { Icon } from './icons'
@@ -92,7 +93,7 @@ function pagePillItems(page: PageId | null, studio: WorkspaceMode, modes: Worksp
 }
 
 export function HeaderPagePill({ page, studio, modes }: { page: PageId | null; studio: WorkspaceMode; modes: WorkspaceMode[] }): React.JSX.Element {
-  const pages = pageDestinationsFor({ liveStudio: useLiveStudioFlag() })
+  const pages = pageDestinationsFor({ liveStudio: useLiveStudioFlag(), imageStudio: useImageStudioFlag() })
   const name = page ? (pages.find((d) => d.id === page)?.label ?? 'Page') : `${STUDIO_SHORT[studio]} studio`
   return (
     <Menu

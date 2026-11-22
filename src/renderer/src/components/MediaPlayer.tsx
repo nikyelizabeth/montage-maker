@@ -62,7 +62,9 @@ import {
   type CompareAudio,
   type CompareLayout
 } from '../../../shared/playerCompare'
-import { registerCommands } from '../store/commands'
+import { getBinding, registerCommands } from '../store/commands'
+import { requestEditInImageStudio } from '../store/imageHandoff'
+import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
 import { Thumb } from './Thumb'
@@ -174,6 +176,27 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
   if (el instanceof HTMLMediaElement) el.load()
 }
 
+function EditInImageStudioItem({ flagOn, detached, kind, path, onClosed, onRefused }: { flagOn: boolean; detached?: boolean; kind: string; path: string; onClosed: () => void; onRefused: (text: string) => void }): React.JSX.Element | null {
+  if (!flagOn || detached || kind !== 'image') return null
+  const protectedPath = isProtectedPath(path)
+  return (
+    <button
+      role="menuitem"
+      data-action="editInImageStudio"
+      disabled={protectedPath}
+      title={protectedPath ? 'Protected pictures are not opened in Image Studio' : 'Open this picture on the Image page; the original is not changed'}
+      onClick={() => {
+        onClosed()
+        const why = requestEditInImageStudio(path)
+        if (why) onRefused(why)
+        else getBinding('image.editIn')?.run()
+      }}
+    >
+      Edit in Image Studio
+    </button>
+  )
+}
+
 /**
  * The source-media player (MP-1): video, audio, GIF, animated WebP and pictures, from any file the app can show. One
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
@@ -186,6 +209,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
   const img = useRef<HTMLImageElement | null>(null)
+  const imageStudioOn = useImageStudioFlag()
   const [playing, setPlaying] = useState(false)
   const [stopped, setStopped] = useState(false)
   const [time, setTime] = useState(0)
@@ -974,6 +998,14 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               </button>
             )
           })}
+          <EditInImageStudioItem
+            flagOn={imageStudioOn}
+            detached={detached}
+            kind={item.kind}
+            path={item.path}
+            onClosed={() => setMenuOpen(false)}
+            onRefused={(text) => setNote({ ok: false, text })}
+          />
           {detached && (
             <button
               role="menuitem"

@@ -7,7 +7,7 @@
  */
 import { commandById } from './commands'
 
-export type PageId = 'home' | 'library' | 'player' | 'browser' | 'split' | 'convert' | 'jobs' | 'documents' | 'live'
+export type PageId = 'home' | 'library' | 'player' | 'browser' | 'split' | 'convert' | 'jobs' | 'documents' | 'live' | 'image'
 
 export interface PageDestination {
   id: PageId
@@ -36,14 +36,18 @@ export const PAGE_DESTINATIONS: readonly PageDestination[] = [
 /** Pages that exist only while their dev flag is on; never part of PAGE_DESTINATIONS (so a dark build draws nothing extra). */
 export const LIVE_PAGE: PageDestination = page('live', 'workspace.live', 'Scenes and sources for live recording (dev flag)')
 
+/** IMG-core: the Image page, in the same one list while `imageStudio` is on (never a second selector). */
+export const IMAGE_PAGE: PageDestination = page('image', 'workspace.image', 'Open a picture and export it as a new file (dev flag)')
+
 /** The shared page list plus the flagged ones that are on. The ONE list both the pill and Home's tab row draw. */
-export function pageDestinationsFor(flags: { liveStudio?: boolean }): readonly PageDestination[] {
-  return flags.liveStudio === true ? [...PAGE_DESTINATIONS, LIVE_PAGE] : PAGE_DESTINATIONS
+export function pageDestinationsFor(flags: { liveStudio?: boolean; imageStudio?: boolean }): readonly PageDestination[] {
+  if (flags.liveStudio !== true && flags.imageStudio !== true) return PAGE_DESTINATIONS
+  return [...PAGE_DESTINATIONS, ...(flags.imageStudio === true ? [IMAGE_PAGE] : []), ...(flags.liveStudio === true ? [LIVE_PAGE] : [])]
 }
 
 /** The page shown, or null when a studio (the montage view) is shown. The Player is a page (OP-2). */
 export function currentPage(view: string): PageId | null {
-  return PAGE_DESTINATIONS.some((d) => d.id === view) || view === LIVE_PAGE.id ? (view as PageId) : null
+  return PAGE_DESTINATIONS.some((d) => d.id === view) || view === LIVE_PAGE.id || view === IMAGE_PAGE.id ? (view as PageId) : null
 }
 
 export interface StudioTabState<S extends string> {
