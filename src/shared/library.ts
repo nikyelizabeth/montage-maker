@@ -863,14 +863,9 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     }
     case 'moveFolder': {
       const entries = folderEntries(op.id)
-      if (!entries.length) return res({ error: 'That folder is locked or no longer exists.' })
       const parent = op.parent ?? null
-      const all = indexes.flatMap((ix) => ix.folders)
-      for (let p = parent; p; p = all.find((f) => f.id === p)?.parent ?? null) {
-        if (p === op.id) return res({ error: 'A folder cannot go inside itself.' })
-      }
-      const home = entries.find(({ ix, f }) => f.protection === 'inherit' || f.domain !== ix.domain) ?? entries[0]
-      if (contentDomain(parent, indexes, root) !== home.ix.domain) return res({ error: CROSS_DOMAIN })
+      const err = moveFolderError(indexes, entries, op.id, parent, root)
+      if (err) return res({ error: err })
       for (const { ix, f } of entries) {
         f.parent = parent
         changed.add(ix.domain)
@@ -879,11 +874,8 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     }
     case 'deleteFolder': {
       const entries = folderEntries(op.id)
-      if (!entries.length) return res({ error: 'That folder is locked or no longer exists.' })
-      if (entries.some(({ f }) => f.domain && f.protection !== 'inherit' && f.protection !== 'none'))
-        return res({ error: 'Remove protection from this folder first (or keep it): protected folders are removed with their protection settings.' })
-      const busy = indexes.some((ix) => ix.assets.some((a) => a.folderId === op.id) || ix.folders.some((f) => f.parent === op.id))
-      if (busy) return res({ error: 'The folder is not empty. Move or remove what is inside it first.' })
+      const err = deleteFolderError(indexes, entries, op.id)
+      if (err) return res({ error: err })
       for (const { ix } of entries) {
         ix.folders = ix.folders.filter((f) => f.id !== op.id)
         changed.add(ix.domain)
@@ -954,21 +946,8 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     case 'renameCollection':
     case 'deleteCollection':
     case 'addToCollection':
-    case 'removeFromCollection': {
-      for (const ix of indexes) {
-        const c = ix.collections.find((x) => x.id === op.id)
-        if (!c) continue
-        if (op.op === 'renameCollection') {
-          const name = cleanName(op.name)
-          if (!name) return res({ error: 'Give the collection a name.' })
-          c.name = name
-        } else if (op.op === 'deleteCollection') ix.collections = ix.collections.filter((x) => x.id !== op.id)
-        else if (op.op === 'addToCollection') c.assetIds = [...new Set([...c.assetIds, ...op.assetIds])]
-        else c.assetIds = c.assetIds.filter((id) => !op.assetIds.includes(id))
-        changed.add(ix.domain)
-      }
-      return changed.size ? res() : res({ error: 'That collection is locked or no longer exists.' })
-    }
+    case 'removeFromCollection':
+      return applyCollectionEdit(indexes, op, changed, res)
     case 'remove':
       removeAssets(indexes, op.ids, changed, removed)
       return res()
@@ -988,23 +967,77 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
     case 'consolidate': {
       const [kept] = assetsById([op.keep])
       const others = assetsById(op.remove.filter((id) => id !== op.keep))
-      if (!kept || others.length !== new Set(op.remove.filter((id) => id !== op.keep)).size) return res({ error: 'Some of these items are locked or no longer exist.' })
-      if (others.some(({ ix }) => ix !== kept.ix)) return res({ error: 'Items in different protection areas are never merged. Move them into the same area first.' })
-      if (others.some(({ a }) => !a.sha256 || a.sha256 !== kept.a.sha256 || a.size !== kept.a.size)) return res({ error: 'Only exact duplicates can be merged.' })
-      const k = kept.a
-      const gone = new Set(others.map(({ a }) => a.id))
-      for (const { a } of others) {
-        k.favorite ||= a.favorite
-        mergeCullFields(k, a)
-        k.tags = [...new Set([...k.tags, ...a.tags])]
-        if (!k.title && a.title) k.title = a.title
-      }
-      delete k.keepDuplicate
-      for (const c of kept.ix.collections) if (c.assetIds.some((id) => gone.has(id))) c.assetIds = [...new Set(c.assetIds.map((id) => (gone.has(id) ? k.id : id)))]
+      const err = consolidateError(kept, others, op.remove.filter((id) => id !== op.keep))
+      if (err) return res({ error: err })
+      const gone = mergeDuplicatesInto(kept, others)
       changed.add(kept.ix.domain)
       return applyOpInto(indexes, { op: 'remove', ids: [...gone] }, newId, now, changed, removed, root)
     }
   }
+}
+
+type AssetEntry = { ix: DomainIndex; a: Asset }
+type FolderEntry = { ix: DomainIndex; f: Folder }
+
+/** Why a folder move is refused, or null when it may go ahead. */
+function moveFolderError(indexes: DomainIndex[], entries: FolderEntry[], id: string, parent: string | null, root: string | null): string | null {
+  if (!entries.length) return 'That folder is locked or no longer exists.'
+  const all = indexes.flatMap((ix) => ix.folders)
+  for (let p = parent; p; p = all.find((f) => f.id === p)?.parent ?? null) {
+    if (p === id) return 'A folder cannot go inside itself.'
+  }
+  const home = entries.find(({ ix, f }) => f.protection === 'inherit' || f.domain !== ix.domain) ?? entries[0]
+  return contentDomain(parent, indexes, root) !== home.ix.domain ? CROSS_DOMAIN : null
+}
+
+/** Why a folder delete is refused, or null when it may go ahead. */
+function deleteFolderError(indexes: DomainIndex[], entries: FolderEntry[], id: string): string | null {
+  if (!entries.length) return 'That folder is locked or no longer exists.'
+  if (entries.some(({ f }) => f.domain && f.protection !== 'inherit' && f.protection !== 'none'))
+    return 'Remove protection from this folder first (or keep it): protected folders are removed with their protection settings.'
+  const busy = indexes.some((ix) => ix.assets.some((a) => a.folderId === id) || ix.folders.some((f) => f.parent === id))
+  return busy ? 'The folder is not empty. Move or remove what is inside it first.' : null
+}
+
+/** Why a duplicate merge is refused, or null when it may go ahead. */
+function consolidateError(kept: AssetEntry | undefined, others: AssetEntry[], removeIds: string[]): string | null {
+  if (!kept || others.length !== new Set(removeIds).size) return 'Some of these items are locked or no longer exist.'
+  if (others.some(({ ix }) => ix !== kept.ix)) return 'Items in different protection areas are never merged. Move them into the same area first.'
+  if (others.some(({ a }) => !a.sha256 || a.sha256 !== kept.a.sha256 || a.size !== kept.a.size)) return 'Only exact duplicates can be merged.'
+  return null
+}
+
+/** Folds the duplicates' favourites, cull fields, tags and title into `kept` and repoints collections; returns the ids to remove. */
+function mergeDuplicatesInto(kept: AssetEntry, others: AssetEntry[]): Set<string> {
+  const k = kept.a
+  const gone = new Set(others.map(({ a }) => a.id))
+  for (const { a } of others) {
+    k.favorite ||= a.favorite
+    mergeCullFields(k, a)
+    k.tags = [...new Set([...k.tags, ...a.tags])]
+    if (!k.title && a.title) k.title = a.title
+  }
+  delete k.keepDuplicate
+  for (const c of kept.ix.collections) if (c.assetIds.some((id) => gone.has(id))) c.assetIds = [...new Set(c.assetIds.map((id) => (gone.has(id) ? k.id : id)))]
+  return gone
+}
+
+type CollectionEditOp = Extract<LibraryOp, { op: 'renameCollection' | 'deleteCollection' | 'addToCollection' | 'removeFromCollection' }>
+
+function applyCollectionEdit(indexes: DomainIndex[], op: CollectionEditOp, changed: Set<string | null>, res: (extra?: Partial<OpResult>) => OpResult): OpResult {
+  for (const ix of indexes) {
+    const c = ix.collections.find((x) => x.id === op.id)
+    if (!c) continue
+    if (op.op === 'renameCollection') {
+      const name = cleanName(op.name)
+      if (!name) return res({ error: 'Give the collection a name.' })
+      c.name = name
+    } else if (op.op === 'deleteCollection') ix.collections = ix.collections.filter((x) => x.id !== op.id)
+    else if (op.op === 'addToCollection') c.assetIds = [...new Set([...c.assetIds, ...op.assetIds])]
+    else c.assetIds = c.assetIds.filter((id) => !op.assetIds.includes(id))
+    changed.add(ix.domain)
+  }
+  return changed.size ? res() : res({ error: 'That collection is locked or no longer exists.' })
 }
 
 function applyOpInto(indexes: DomainIndex[], op: LibraryOp, newId: () => string, now: string, changed: Set<string | null>, removed: Asset[], root: string | null): OpResult {

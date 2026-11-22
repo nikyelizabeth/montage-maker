@@ -1,14 +1,14 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (STAB-music-daw-polish L-a)
-Done: checkpoint 1 (checklist in planning/reports/STAB-music-daw-polish.md), 3589i1c N2 (harness-verified on fresh build), L-f; L-a REVERTED (nowrap overlapped Note value in Delay)
-Next action: none, task closed (Status done); remaining POLISH stays in queue-hold (L-a wider switch cell, N1, L-b..L-g, mixer, export, curve editor). ALWAYS npm run build before hw.ps1 checks.
+Last commit: 9e015ddc2 STAB-health-complexity: split audioProtocol.requiredVersion (applyOp split committed right after)
+Done: requiredVersion split, applyOp split (2 of ≤5)
+Next action: run queue file 1500z2bb for SplitView / JobRow / renderBatch.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (other dirty paths pre-existed)
 
 # Task
 
-Status: done
-Id: STAB-music-daw-polish
+Status: partial
+Id: STAB-health-complexity
 Release: 1.7.4
 Lane: A
 Model: sonnet
@@ -16,34 +16,27 @@ Agents: claude
 Size: medium
 Overlap-ok: yes
 Depends: none
-Owns: Music/DAW UI paths for the **bounded polish subset** named below (exact symbols at activation); planning/reports/STAB-music-daw-polish.md; help shots only if already owned by those surfaces
-Must-not-touch: new DAW features; plugin host redesign; docs/automation/exposed-commands.json; stable checkout/data; queues (manager moves hold files); weakening baselines; real-plugin scans without MM_REAL_PLUGIN_TESTS + owner
-Tests: npm run typecheck; targeted music/mixer tests; relevant harness checks via hw.ps1
+Owns: bounded extract/split of **top** high-complexity functions from docs/benchmarks/health-baseline.json (activation picks â‰¤5 ids, starting with SplitView / JobRow / library.applyOp / renderBatch / audioProtocol.requiredVersion if still over threshold); planning/reports/STAB-health-complexity.md; health baseline update only if ratchet allows after real health:check
+Must-not-touch: broad refactors outside the â‰¤5 chosen symbols; behaviour changes unrelated to extract; docs/automation/exposed-commands.json; stable checkout/data; weakening health gate
+Tests: npm run typecheck; npm run health:check; targeted unit tests for touched modules; full npm test before last commit of this task
 Patent: none
 
 # Goal
-Land a **bounded highest-impact Music/DAW polish batch** from `planning/queue-hold/*POLISH*` â€” not the whole hold pile. Target subset (adjust only if already fixed at activation):
-- Mixer review / fader alignment leftovers (`3554n1b1c-POLISH-mixer-review`)
-- Builtin FX dynamics/time editor polish (`3589i1c`)
-- R12b VCA spill @1366 (`3712c1bc`)
-- Export Normal+Advanced polish (`3511c1c`)
-- Shared curve editor polish (`3554eb1c`)
-- In-app help panel bottom leftovers (`3554c1c` / notification-centre help)
-
-**No new Music features.** Remaining POLISH stays in queue-hold (see 90-DEFERRED).
+Cut **health complexity debt** with **bounded** function splits (threshold 40; baseline reports **56** high-complexity functions). Target the worst offenders without changing product behaviour. Do not ratchet the baseline down by deleting measurements â€” only after genuine complexity reduction and green health:check.
 
 # Acceptance
-- Each pulled item either fixed with harness evidence or explicitly left in hold with reason.
-- No new commands in exposed-commands.json; decoy unchanged.
-- Typecheck + targeted tests/harness pass (quote output).
+- â‰¤5 functions split/extracted; behaviour preserved (tests prove).
+- `npm run health:check` passes with no NEW serious regressions; report quotes before/after complexity for touched ids.
+- Full npm test green before last commit (quote counts).
+- No feature work folded into the refactor.
 
 # Done when
-Report lists pulled vs left-in-hold; UIREVIEW-STAB-music-daw unblocked; Status done.
+Report quotes health:check + npm test; Status done.
 
 # Checkpoints
-1. Confirm which subset items still open; write checklist. Done when in report.
-2. Fix open items in Owns. Done when typecheck + tests pass.
-3. Harness for touched surfaces; write report.
+1. Re-read health-baseline.json; pick â‰¤5 ids still â‰¥40. Done when listed in report.
+2. Extract/split with tests. Done when typecheck + targeted tests pass.
+3. health:check + full npm test; write report.
 
 # Manager rules (1.7.4 Stabilization)
 - No new features, no new dependencies, no data-format changes (unless additive fix), no network calls.
@@ -53,4 +46,4 @@ Report lists pulled vs left-in-hold; UIREVIEW-STAB-music-daw unblocked; Status d
 - PREP task MUST bump package.json/package-lock.json to 1.7.4.
 
 # Manager decisions
-- Cap at the six named hold items; do not expand into the full ~37 POLISH pile in this task.
+- Cap â‰¤5 functions this release; remainder stays for Stabilization 2 / later debt tasks.
