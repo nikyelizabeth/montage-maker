@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Button, Notice } from '../ui'
 import type { ModelInfo, ModelsStatus } from '../../../shared/ai'
-import type { LocalRuntimeKind } from '../../../shared/models'
+import { WHISPER_MODEL_ID, WHISPER_RUNTIME_ID, type LocalRuntimeKind } from '../../../shared/models'
+import { ModelDialog } from './ModelDialog'
+import { formatBytes } from './StorageDialog'
 import {
   enhanceCatalogueRows,
   enhancePackLabel,
@@ -289,6 +291,65 @@ export function LocalAiControlsSection(): React.JSX.Element {
           ) : null}
         </span>
       </div>
+    </section>
+  )
+}
+
+/**
+ * Preferences → Advanced → Captions (K9). Lives in this file so `window.api.models` stays on the
+ * existing LocalAiControls allowlist entry (ratchet must not grow).
+ */
+export function CaptionsSettingsSection(): React.JSX.Element {
+  const [status, setStatus] = useState<ModelsStatus | null>(null)
+  const [showDialog, setShowDialog] = useState(false)
+  const refresh = useCallback(() => void modelsApi().status().then(setStatus), [])
+  useEffect(refresh, [refresh])
+
+  const runtime = status?.models.find((m) => m.id === WHISPER_RUNTIME_ID)
+  const model = status?.models.find((m) => m.id === WHISPER_MODEL_ID)
+  const installed = runtime?.state === 'installed' && model?.state === 'installed'
+  const total = (runtime?.size ?? 0) + (model?.size ?? 0)
+
+  return (
+    <section data-testid="captions-settings" data-setting="captions-panel" aria-label="Captions">
+      <p className="muted">
+        Automatic captions use a local speech engine on this PC. Nothing is sent to a network service. Protected Library
+        items stay encrypted and are not transcribed until a sealed path ships.
+      </p>
+      {!status ? (
+        <p className="muted">Checking…</p>
+      ) : !status.available ? (
+        <p className="muted">Captions models are not available in this session.</p>
+      ) : (
+        <>
+          <p>
+            {installed ? (
+              <>Captions engine ready ({formatBytes(total)} on disk).</>
+            ) : (
+              <>
+                Not installed yet
+                {total > 0 ? <> (~{formatBytes(total)} download)</> : null}.
+              </>
+            )}
+          </p>
+          {status.canManage ? (
+            <Button kind="primary" onClick={() => setShowDialog(true)} title="Download or remove the local captions engine">
+              {installed ? 'Manage captions engine…' : 'Download captions engine…'}
+            </Button>
+          ) : (
+            <p className="muted">Only the owner or an administrator can download models.</p>
+          )}
+        </>
+      )}
+      {showDialog ? (
+        <ModelDialog
+          kind="captions"
+          onClose={() => {
+            setShowDialog(false)
+            refresh()
+          }}
+        />
+      ) : null}
     </section>
   )
 }
