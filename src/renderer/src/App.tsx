@@ -2887,10 +2887,31 @@ export default function App(): React.JSX.Element {
           />
     )
   }
+  function pickSplitSource(title: string): void {
+    setPicker({
+      title,
+      multiple: false,
+      accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
+      onPick: ([a]) => {
+        setPicker(null)
+        if (a?.src) void openSplitFile(a.src)
+      },
+      onCancel: () => setPicker(null)
+    })
+  }
   function appShellPages(): React.JSX.Element {
     return (
       <>
         {view === 'home' && homeView()}
+        {mediaToolPages()}
+        {view === 'library' && !libraryOpen && <SectionLock name="library" />}
+        {appShellPagesRest()}
+      </>
+    )
+  }
+  function mediaToolPages(): React.JSX.Element {
+    return (
+      <>
         {(view === 'convert' || view === 'split') && FLAGS.mediaTools && (
           <MediaToolsView
             entry={view === 'convert' ? 'convert' : 'split'}
@@ -2906,18 +2927,7 @@ export default function App(): React.JSX.Element {
             onOpenJobs={() => openPage('jobs')}
             defaultSplitDir={readySettings.folders?.split ?? null}
             onBatchConvert={(items, convert) => window.api.jobs.addConvert(items, convert, null, null)}
-            onFromLibrary={() =>
-              setPicker({
-                title: 'Open in Media tools',
-                multiple: false,
-                accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
-                onPick: ([a]) => {
-                  setPicker(null)
-                  if (a?.src) void openSplitFile(a.src)
-                },
-                onCancel: () => setPicker(null)
-              })
-            }
+            onFromLibrary={() => pickSplitSource('Open in Media tools')}
           />
         )}
         {view === 'convert' && !FLAGS.mediaTools && (
@@ -2942,21 +2952,15 @@ export default function App(): React.JSX.Element {
               setNotice(msg)
               openPage('jobs')
             }}
-            onFromLibrary={() =>
-              setPicker({
-                title: 'Open in Split / Trim',
-                multiple: false,
-                accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
-                onPick: ([a]) => {
-                  setPicker(null)
-                  if (a?.src) void openSplitFile(a.src)
-                },
-                onCancel: () => setPicker(null)
-              })
-            }
+            onFromLibrary={() => pickSplitSource('Open in Split / Trim')}
           />
         )}
-        {view === 'library' && !libraryOpen && <SectionLock name="library" />}
+      </>
+    )
+  }
+  function appShellPagesRest(): React.JSX.Element {
+    return (
+      <>
         {view === 'library' && libraryOpen && (
           <LibraryView
             prefs={readySettings.ui.library ?? DEFAULT_LIBRARY_PREFS}

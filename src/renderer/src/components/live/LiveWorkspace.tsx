@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Badge, Button, Checkbox, ErrorNotice, ListRow, Notice, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
+import { useFaceModel } from './useFaceModel'
 import { registerCommands } from '../../store/commands'
 import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../store/liveAudioCapture'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
@@ -84,6 +85,14 @@ const KINDS: { value: LiveSourceKind; label: string }[] = [
 
 const api = (): typeof liveService => liveService
 
+function CountdownSlider({ active, value, onChange }: { active: boolean; value: number; onChange: (v: number) => void }): React.JSX.Element | null {
+  return active ? <Slider label="Countdown (sec)" min={1} max={3600} step={1} value={value} onChange={onChange} /> : null
+}
+
+function TemplateNote({ text }: { text: string | null }): React.JSX.Element | null {
+  return text ? <ErrorNotice>{text}</ErrorNotice> : null
+}
+
 export function LiveWorkspace(): React.JSX.Element {
   const rec = useCaptureUiSession()
   const [set, setSet] = useState<LiveSceneSet | null>(null)
@@ -98,24 +107,7 @@ export function LiveWorkspace(): React.JSX.Element {
   const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
   const [countdownSec, setCountdownSec] = useState(300)
   const [templateNote, setTemplateNote] = useState<string | null>(null)
-  const [faceModel, setFaceModel] = useState<'unknown' | 'installed' | 'missing' | 'busy'>('unknown')
-  const refreshFaceModel = useCallback(() => {
-    void api().modelsStatus().then((s) => {
-      const parts = s.available ? s.models.filter((m) => m.id === 'yunet-2023mar' || m.id === 'ort-web-1.22.0') : []
-      setFaceModel(parts.length === 2 && parts.every((m) => m.state === 'installed') ? 'installed' : 'missing')
-    }).catch(() => setFaceModel('missing'))
-  }, [])
-  useEffect(() => refreshFaceModel(), [refreshFaceModel])
-  const downloadFaceModel = (): void => {
-    setFaceModel('busy')
-    void (async () => {
-      for (const id of ['ort-web-1.22.0', 'yunet-2023mar']) {
-        const r = await api().modelsDownload(id)
-        if (!r.ok) { setError(r.cancelled ? 'Face model download cancelled.' : r.error); break }
-      }
-      refreshFaceModel()
-    })()
-  }
+  const { faceModel, downloadFaceModel } = useFaceModel(setError)
   const [browserUrlDraft, setBrowserUrlDraft] = useState('')
   const [curtain, setCurtain] = useState<LivePrivacyCurtainState>(() => idlePrivacyCurtain())
   const [curtainNote, setCurtainNote] = useState<string | null>(null)
@@ -433,9 +425,7 @@ export function LiveWorkspace(): React.JSX.Element {
             onChange={(v) => setTemplateId(v as LiveTemplateId)}
             options={LIVE_TEMPLATE_LIST.map((t) => ({ value: t.id, label: t.label }))}
           />
-          {templateId === 'countdown' ? (
-            <Slider label="Countdown (sec)" min={1} max={3600} step={1} value={countdownSec} onChange={setCountdownSec} />
-          ) : null}
+          <CountdownSlider active={templateId === 'countdown'} value={countdownSec} onChange={setCountdownSec} />
           <Button
             data-testid="live-apply-template"
             onClick={() => {
@@ -446,7 +436,7 @@ export function LiveWorkspace(): React.JSX.Element {
             }}
           >Apply template</Button>
           <div className="ui-hint">Adds a new scene and text sources. Existing sources stay; use Undo to reverse. Brand kit colours/fonts apply when a brand kit is available — today the built-in Live style is used.</div>
-          {templateNote ? <ErrorNotice>{templateNote}</ErrorNotice> : null}
+          <TemplateNote text={templateNote} />
         </div>
       </Section>
 

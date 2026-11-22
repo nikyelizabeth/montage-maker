@@ -176,6 +176,27 @@ function release(el: HTMLMediaElement | HTMLImageElement | null): void {
   if (el instanceof HTMLMediaElement) el.load()
 }
 
+function EditInImageStudioItem({ flagOn, detached, kind, path, onClosed, onRefused }: { flagOn: boolean; detached?: boolean; kind: string; path: string; onClosed: () => void; onRefused: (text: string) => void }): React.JSX.Element | null {
+  if (!flagOn || detached || kind !== 'image') return null
+  const protectedPath = isProtectedPath(path)
+  return (
+    <button
+      role="menuitem"
+      data-action="editInImageStudio"
+      disabled={protectedPath}
+      title={protectedPath ? 'Protected pictures are not opened in Image Studio' : 'Open this picture on the Image page; the original is not changed'}
+      onClick={() => {
+        onClosed()
+        const why = requestEditInImageStudio(path)
+        if (why) onRefused(why)
+        else getBinding('image.editIn')?.run()
+      }}
+    >
+      Edit in Image Studio
+    </button>
+  )
+}
+
 /**
  * The source-media player (MP-1): video, audio, GIF, animated WebP and pictures, from any file the app can show. One
  * component serves the docked player and the detached window. It plays originals through the `media://` protocol (which
@@ -977,22 +998,14 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               </button>
             )
           })}
-          {imageStudioOn && !detached && item.kind === 'image' && (
-            <button
-              role="menuitem"
-              data-action="editInImageStudio"
-              disabled={isProtectedPath(item.path)}
-              title={isProtectedPath(item.path) ? 'Protected pictures are not opened in Image Studio' : 'Open this picture on the Image page; the original is not changed'}
-              onClick={() => {
-                setMenuOpen(false)
-                const why = requestEditInImageStudio(item.path)
-                if (why) setNote({ ok: false, text: why })
-                else getBinding('image.editIn')?.run()
-              }}
-            >
-              Edit in Image Studio
-            </button>
-          )}
+          <EditInImageStudioItem
+            flagOn={imageStudioOn}
+            detached={detached}
+            kind={item.kind}
+            path={item.path}
+            onClosed={() => setMenuOpen(false)}
+            onRefused={(text) => setNote({ ok: false, text })}
+          />
           {detached && (
             <button
               role="menuitem"
