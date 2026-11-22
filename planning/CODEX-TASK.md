@@ -1,36 +1,22 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (FIX-health-ImageWorkspace)
-Done: 1, 2
-Next action: none; task complete
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: FIX-health-ImageWorkspace
+Id: QA-1.7.3b
 Release: 1.7.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: large
 Overlap-ok: yes
-Depends: none
-Owns: src/renderer/src/components/image/ImageWorkspace.tsx and new sibling files under src/renderer/src/components/image/; planning/reports/FIX-health-ImageWorkspace.md
-Must-not-touch: stable checkout/data; publishing; changing the health baseline to hide the regression
-Tests: npm run typecheck; npm run health:check; image UI tests
-Patent: none
+Depends: FIX-REVIEW-1.7.3-dest, FIX-health-ImageWorkspace
+Owns: planning/reports/QA-1.7.3b.md; docs/FLAKY.md entries only for fail-then-pass (never quarantine protected/encryption)
+Must-not-touch: stable checkout/data; publishing; weakening gates; live install/uninstall; GPL/Lensfun; purchases
+Tests: npm run typecheck; full npm test; npm run build; npm run health:check; npm run audit:release; npm run bench:budgets; npm run journeys; npm run docs:map:check; image suites; qa:ui pr matrix if time allows
+Patent: no network AI
 
 # Goal
-`npm run health:check` (QA-1.7.3) fails: new high-complexity function `ImageWorkspace#1` = 58 (threshold 40), duplication 0.93% vs baseline 0.77%. Reduce the complexity by extracting hooks/sub-components with no behaviour change. Do not run `--update` on the baseline.
-
-# Acceptance
-- `npm run health:check` passes with no new serious regression.
-- Image UI tests and the image harness check still pass; no visual change.
-
-# Done when
-health:check prints pass; typecheck clean.
+Re-run the 1.7.3 QA gate after the two fixes. Same acceptance as QA-1.7.3 (see planning/reports/QA-1.7.3.md for the baseline: typecheck, npm test 6947/0 fail, build, audit, bench, journeys were green; health and docs:map were the failures). Result: done only with no critical/high open.
 
 # Checkpoints
-1. Extract the branchy state/handlers out of ImageWorkspace.
-2. health:check + image tests; report; Status done.
+1. Run the full list; record verbatim.
+2. Report; Status done only when clean.
