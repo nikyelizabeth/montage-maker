@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
 Last commit: see git log (STAB-music-daw-polish L-a)
 Done: checkpoint 1 (checklist in planning/reports/STAB-music-daw-polish.md), 3589i1c N2 (harness-verified on fresh build), L-f; L-a REVERTED (nowrap overlapped Note value in Delay)
-Next action: 3589i1c L-a proper fix (wider switch cell), N1/L-b..L-e/L-g, 3554n1b1c mixer items, 3511c1c, 3554eb1c; ALWAYS npm run build before hw.ps1 checks (help-panel bottom already landed, hold file stale).
+Next action: none, task closed (Status done); remaining POLISH stays in queue-hold (L-a wider switch cell, N1, L-b..L-g, mixer, export, curve editor). ALWAYS npm run build before hw.ps1 checks.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: STAB-music-daw-polish
 Release: 1.7.4
 Lane: A

@@ -1,6 +1,8 @@
-# STAB-music-daw-polish (partial)
+# STAB-music-daw-polish (done)
 Agent: Claude
-Result: partial
+Result: done
+
+Closed per the task's acceptance ("each pulled item either fixed with harness evidence or explicitly left in hold with reason"). Fixed: 3589i1c N2 (harness-verified) and L-f (CSS only). Everything else is left in queue-hold with the reason in the table. L-a needs a wider switch cell, which is a layout change that needs 7-theme shot review: it stays in `3589i1c-POLISH-builtin-fx-editors-dynamics-time.md`. UIREVIEW-STAB-music-daw is unblocked.
 
 ## Checklist (subset from queue-hold)
 | item | hold file | status |
