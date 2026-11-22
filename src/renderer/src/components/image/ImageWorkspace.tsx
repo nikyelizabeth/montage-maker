@@ -24,6 +24,10 @@ import {
   presentSyncGroups,
   type SyncSettingId
 } from '../../../../shared/imageSyncEdits'
+import {
+  IMAGE_MERGE_MODE_INFO,
+  type ImageMergeMode
+} from '../../../../shared/imageMerges'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
 import { editedOutputSize } from './editedOutputSize'
 import { MaskOverlay, MasksPanel, useImageMasks } from './imageMasksUi'
@@ -105,6 +109,10 @@ export function ImageWorkspace(): React.JSX.Element {
   const [syncGroups, setSyncGroups] = useState<SyncSettingId[]>([])
   const [syncNote, setSyncNote] = useState<string | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const [mergeMode, setMergeMode] = useState<ImageMergeMode>('hdr')
+  const [mergeError, setMergeError] = useState<string | null>(null)
+  const [mergeNote, setMergeNote] = useState<string | null>(null)
   const asked = usePendingImageHandoff()
   const seq = useRef(0)
 
@@ -132,6 +140,7 @@ export function ImageWorkspace(): React.JSX.Element {
     if (!k || !opened) return
     if (k === 'rotateLeft') turn(270)
     else if (k === 'rotateRight') turn(90)
+    else if (k === 'openMerges') { setMergeError(null); setMergeOpen(true) }
     else { setStack(identityQuickEdit()); setAspect('free'); setShowBefore(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- turn/opened read the current render; the take is one-shot
   }, [askedCommand, opened])
@@ -178,6 +187,42 @@ export function ImageWorkspace(): React.JSX.Element {
     setSyncGroups(present)
     setSyncError(null)
     setSyncOpen(true)
+  }
+
+  const openMerge = (): void => {
+    setMergeError(null)
+    setMergeOpen(true)
+  }
+
+  const runMerge = async (): Promise<void> => {
+    const info = IMAGE_MERGE_MODE_INFO.find((m) => m.id === mergeMode)
+    if (!info?.available) {
+      setMergeError(info?.unavailableReason ?? 'This merge is unavailable (licence).')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setMergeError(null)
+    setMergeNote(null)
+    const sources = await imageStudioClient.mergePick()
+    if (sources.length < info.minSources) {
+      setBusy(false)
+      setMergeError(`${info.label} needs at least ${info.minSources} pictures.`)
+      return
+    }
+    const dest = await imageStudioClient.mergeSave(mergeMode, format)
+    if (!dest) {
+      setBusy(false)
+      return
+    }
+    const r = await imageStudioClient.merge({ mode: mergeMode, sources, dest, format })
+    setBusy(false)
+    setMergeOpen(false)
+    if (!r.ok) {
+      setError(r.reason)
+      return
+    }
+    setMergeNote(`${info.label} queued in Jobs. The new file will be ${r.dest}. Sources stay untouched; cancel in Jobs if needed.`)
   }
 
   const runSync = async (): Promise<void> => {
@@ -268,10 +313,14 @@ export function ImageWorkspace(): React.JSX.Element {
         >
           Sync edits…
         </Button>
+        <Button onClick={openMerge} disabled={busy} data-testid="image-merges">
+          Merge photos…
+        </Button>
       </div>
       {error ? <ErrorNotice title="Image">{error}</ErrorNotice> : null}
       {saved ? <Notice tone="accent" testId="image-saved">Saved a new file: {saved}. The original was not changed.</Notice> : null}
       {syncNote ? <Notice tone="accent" testId="image-sync-note">{syncNote}</Notice> : null}
+      {mergeNote ? <Notice tone="accent" testId="image-merge-note">{mergeNote}</Notice> : null}
       {opened ? (
         <div
           className="image-edit"
@@ -425,6 +474,55 @@ export function ImageWorkspace(): React.JSX.Element {
                   />
                 ))
               )}
+            </div>
+          </>
+        </Dialog>
+      ) : null}
+      {mergeOpen ? (
+        <Dialog
+          title="Merge photos"
+          onClose={() => { setMergeOpen(false); setMergeError(null) }}
+          actions={
+            <>
+              <Button onClick={() => { setMergeOpen(false); setMergeError(null) }}>Cancel</Button>
+              <Button
+                kind="primary"
+                disabled={busy || !IMAGE_MERGE_MODE_INFO.find((m) => m.id === mergeMode)?.available}
+                onClick={() => void runMerge()}
+                data-testid="image-merge-run"
+                title="Choose pictures, then a new file name. Progress and cancel are in Jobs."
+              >
+                Choose pictures…
+              </Button>
+            </>
+          }
+        >
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span className="ui-hint">Mode</span>
+              <Popover label="About photo merges" trigger="?">
+                <p className="ui-hint">
+                  Panorama stitches left-to-right overlaps. HDR blends exposure brackets. Focus stack keeps the sharpest regions.
+                  Every merge writes a new file; sources are never changed. Progress and cancel live in Jobs.
+                </p>
+              </Popover>
+            </div>
+            {mergeError ? <ErrorNotice title="Merge">{mergeError}</ErrorNotice> : null}
+            <div style={{ display: 'grid', gap: 8 }} data-testid="image-merge-modes">
+              <SegmentedControl<ImageMergeMode>
+                label="Merge mode"
+                value={mergeMode}
+                onChange={setMergeMode}
+                items={IMAGE_MERGE_MODE_INFO.map((m) => ({
+                  id: m.id,
+                  label: m.available ? m.label : `${m.label} (unavailable)`,
+                  disabled: !m.available,
+                  testId: `image-merge-${m.id}`
+                }))}
+              />
+              <p className="ui-hint" data-testid="image-merge-hint">
+                {IMAGE_MERGE_MODE_INFO.find((m) => m.id === mergeMode)?.hint}
+              </p>
             </div>
           </>
         </Dialog>

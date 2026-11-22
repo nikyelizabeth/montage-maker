@@ -1200,7 +1200,20 @@ const api = {
     ): Promise<
       | { ok: true; id: string; count: number; results: { path: string; stack: unknown; unchanged: boolean }[] }
       | { ok: false; reason: string }
-    > => ipcRenderer.invoke('image:studio-sync', source, groups, targets)
+    > => ipcRenderer.invoke('image:studio-sync', source, groups, targets),
+    /** Multi-select sources for panorama / HDR / focus merge (IMG-merges). */
+    mergePick: (): Promise<string[]> => ipcRenderer.invoke('image:studio-merge-pick'),
+    /** Save dialog for the NEW merged file (never overwrites a source). */
+    mergeSave: (mode: string, format: 'png' | 'jpeg' | 'webp'): Promise<string | null> =>
+      ipcRenderer.invoke('image:studio-merge-save', mode, format),
+    /** Queue a photo-merge job on the existing Jobs list; originals untouched. */
+    merge: (req: {
+      mode: 'panorama' | 'hdr' | 'focus'
+      sources: string[]
+      dest: string
+      format: 'png' | 'jpeg' | 'webp'
+    }): Promise<{ ok: true; id: string; dest: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-merge', req)
   },
   /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
   live: {

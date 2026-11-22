@@ -19,7 +19,10 @@ export const IMAGE_STUDIO_CHANNELS = [
   'image:studio-pick-many',
   'image:studio-open',
   'image:studio-export',
-  'image:studio-sync'
+  'image:studio-sync',
+  'image:studio-merge',
+  'image:studio-merge-pick',
+  'image:studio-merge-save'
 ] as const
 
 /** The biggest side of the preview; the original is never resized by opening it. */

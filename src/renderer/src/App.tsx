@@ -2479,6 +2479,7 @@ export default function App(): React.JSX.Element {
     'image.rotateLeft': { run: () => { openPage('image'); requestImageCommand('rotateLeft') } },
     'image.rotateRight': { run: () => { openPage('image'); requestImageCommand('rotateRight') } },
     'image.resetEdits': { run: () => { openPage('image'); requestImageCommand('resetEdits') } },
+    'image.merges': { run: () => { openPage('image'); requestImageCommand('openMerges') } },
     'documents.newTxt': {
       run: () => {
         openPage('documents')

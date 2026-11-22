@@ -960,6 +960,13 @@
     "local": false,
     "menu": []
   },
+  "image.merges": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "workspace.live": {
     "shortcut": null,
     "also": [],

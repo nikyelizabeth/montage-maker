@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
  * to do one quick-edit action. Like imageHandoff, the request waits here until the page is mounted and takes it once.
  * Only quick-edit stack changes; the original file is never touched.
  */
-export type ImageCommandKind = 'rotateLeft' | 'rotateRight' | 'resetEdits'
+export type ImageCommandKind = 'rotateLeft' | 'rotateRight' | 'resetEdits' | 'openMerges'
 
 let pending: ImageCommandKind | null = null
 const subs = new Set<() => void>()

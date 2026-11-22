@@ -14,5 +14,14 @@ export const imageStudioClient = {
     source: unknown,
     groups: string[],
     targets: { path: string; stack?: unknown }[]
-  ): ReturnType<typeof window.api.imageStudio.sync> => window.api.imageStudio.sync(source, groups, targets)
+  ): ReturnType<typeof window.api.imageStudio.sync> => window.api.imageStudio.sync(source, groups, targets),
+  mergePick: (): Promise<string[]> => window.api.imageStudio.mergePick(),
+  mergeSave: (mode: string, format: 'png' | 'jpeg' | 'webp'): Promise<string | null> =>
+    window.api.imageStudio.mergeSave(mode, format),
+  merge: (req: {
+    mode: 'panorama' | 'hdr' | 'focus'
+    sources: string[]
+    dest: string
+    format: 'png' | 'jpeg' | 'webp'
+  }): ReturnType<typeof window.api.imageStudio.merge> => window.api.imageStudio.merge(req)
 }

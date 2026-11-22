@@ -3,6 +3,7 @@
 - [Image Studio](image-studio.md) — Image page (dev flag), open/export, quick-edit, Edit in Image Studio.
 - [Local adjustments and masks](masks.md) — Local tab: rectangle/ellipse/linear/radial/brush/lasso masks, feather, invert (dev flag).
 - [Sync edits](sync-edits.md) — Copy settings and sync a per-setting checklist to many pictures via Jobs.
+- [Photo merges](merges.md) — Panorama, HDR merge and focus stack via Jobs (new file only).
 - [Ratings, flags and compare](culling-ratings.md) — Library culling (stars, pick/reject, colour labels, 2-up/4-up). Works with Image Studio off.
 
 No feature is documented as complete merely because this folder exists. See ../COVERAGE.md for missing pages.
