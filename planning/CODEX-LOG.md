@@ -1,3 +1,4 @@
+2026-11-22 | FIX-TL-retime-ui-review | Agent: claude | eab06a33a | partial | M1 unit row + M2 sticky Apply footer in SpeedRampEditor; typecheck/speedRampMath/harness pass; key row not seen in shots; report planning/reports/FIX-TL-retime-ui-review.md
 2026-11-22 | 4924-CA-K9-runtime-followup | Agent: cursor | 388f9e597,51b00c7dc | done | whisper.cpp b5907+ggml-base pins, WhisperHost Transcriber, fixtures 7/7, npm test 6947/0 + build; CUDA/protected STT deferred; report planning/reports/4924-CA-K9-runtime.md
 2026-11-22 | UIREVIEW-STAB-music-daw | Agent: cursor | 8c67d56ee | done | PASS 0 high/medium; N2 Note inactive + L-f CSS; hold remainder honest; no new DAW features; report planning/reports/UIREVIEW-STAB-music-daw.md
 2026-11-22 | UIREVIEW-STAB-live | Agent: cursor | 028079808 | done | PASS 0 high/medium; notify-warn warn Notice; templates ?; browser Authorized · placeholder; Chat help link; report planning/reports/UIREVIEW-STAB-live.md
