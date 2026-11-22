@@ -39,6 +39,15 @@ Quick, Standard and Pro all see the same templates when Live is on; nothing is h
 
 Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key). Only live-safe steps are offered. Preview and program use the same compositor path so filters match on both. If a LUT is not loaded, or the picture backend is missing, that step is skipped and the picture is left unchanged — nothing is faked.
 
+## Auto-framing
+
+Auto-framing gently crops and zooms to keep a face in view. It is off until you turn it on for a source, and it needs the small **face model**: choose **Download face model** in the source settings (it is only downloaded when you ask, and checked against a pinned fingerprint before it is used). Without it Live says so and leaves the picture unchanged.
+
+- Everything runs on this computer, in a separate helper process. Pictures are never sent anywhere.
+- Live sends a small (320 pixel wide) copy of the picture a few times a second. If the helper is slow the last position is kept for a moment and then the crop eases back; the program picture never waits for it.
+- Library image sources are never analysed. The helper stops when you lock the app, stop Live, raise the privacy curtain, or remove the model.
+- Tracking accuracy on real cameras is **hardware unverified**: it has been tested with test pictures only.
+
 ## Browser sources
 
 Browser sources show a web overlay (for example an alert widget) inside the Live program. They are sandboxed: no Node, no app preload, no arbitrary file access, and each source uses its own in-memory session so cookies and cache are never shared with the Browser workspace or another profile.

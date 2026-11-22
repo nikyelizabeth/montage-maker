@@ -15,6 +15,7 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'updates:reportUnsaved': () => undefined,
   // updates:installPrevious is intentionally absent: default deny (safer than a growing allowlist).
   // Models (AI plan 2.5): a decoy session sees no models and cannot start anything.
+  'live:track': () => null,
   'models:status': () => ({ available: false, canManage: false, models: [], freeBytes: null }),
   'models:download': () => ({ ok: false, error: 'Models are not available.' }),
   'models:cancel': () => ({ ok: false, error: 'Models are not available.' }),

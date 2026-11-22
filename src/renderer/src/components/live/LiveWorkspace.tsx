@@ -8,6 +8,7 @@ import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
 import type { LivePictureFrame } from '../../../../shared/live/compositor'
 import { LIVE_FILTER_CATALOGUE, cloneSceneSet, popLiveUndo, pushLiveUndo, type LiveFilterOpId } from '../../../../shared/live/filters'
+import { createRendererLiveTracker } from '../../store/liveTracker'
 import { LiveEffectsHost, setSourceBackground, setSourceFraming } from '../../../../shared/live/effects'
 import { cleanLiveBackground } from '../../../../shared/live/background'
 import { cleanLiveFraming } from '../../../../shared/live/framing'
@@ -118,8 +119,25 @@ export function LiveWorkspace(): React.JSX.Element {
   const [, setTick] = useState(0)
   const [frames, setFrames] = useState<LivePictureFrame[]>([])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  // No local segmentation/tracking model pack is installed yet: enabling an effect shows an honest notice.
-  const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: null }), [])
+  // Segmentation stays deferred. The face tracker exists only when the verified face model is installed; otherwise enabling
+  // Auto-framing shows an honest notice. Frames go to the local tracker worker only.
+  const liveTracker = useMemo(
+    () => (faceModel === 'installed' ? createRendererLiveTracker({ track: (f) => api().track(f) }) : null),
+    [faceModel]
+  )
+  const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: liveTracker }), [liveTracker])
+  const sourceKindsRef = useRef<Map<string, string>>(new Map())
+  // A Library image source is never sent to the tracker (protected media never leaves the protected paths).
+  const effectsForCompose = useMemo(
+    () => ({
+      apply: (id: string, rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): void => {
+        liveTracker?.setBlocked(sourceKindsRef.current.get(id) === 'image')
+        effectsHost.apply(id, rgba, w, h)
+      }
+    }),
+    [effectsHost, liveTracker]
+  )
+  useEffect(() => () => { liveTracker?.reset(); void api().trackStop().catch(() => {}) }, [liveTracker])
   const outputQueue = useMemo(() => new LiveOutputFrameQueue(), [])
   const setRef = useRef<LiveSceneSet | null>(null)
   const sceneIdRef = useRef<string | null>(null)
@@ -216,6 +234,8 @@ export function LiveWorkspace(): React.JSX.Element {
       return
     }
     effectsHost.sync(set)
+    sourceKindsRef.current = new Map(set.sources.map((s) => [s.id, s.kind]))
+    if (curtain.active) liveTracker?.reset()
     const composed = composeAuthorizedLiveProgram(
       curtain,
       scene,
@@ -225,7 +245,7 @@ export function LiveWorkspace(): React.JSX.Element {
       PREVIEW_H,
       {
         backend: 'preview-canvas',
-        effects: effectsHost,
+        effects: effectsForCompose,
         nowMs: Date.now(),
         queue: outputQueue
       }
@@ -248,7 +268,7 @@ export function LiveWorkspace(): React.JSX.Element {
       curtain: composed.auth.curtain,
       safeSlate: isPrivacySafeSlate(composed.rgba)
     }
-  }, [set, scene, frames, effectsHost, curtain, outputQueue])
+  }, [set, scene, frames, effectsHost, effectsForCompose, liveTracker, curtain, outputQueue])
 
   const togglePrivacyCurtain = useCallback(async (reason: 'hotkey' | 'command' = 'command'): Promise<boolean> => {
     const cur = setRef.current

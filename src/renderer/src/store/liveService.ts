@@ -6,6 +6,8 @@ type LiveApi = {
   scenesSave: (set: unknown, userInitiated: boolean) => Promise<unknown>
   programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean) => Promise<unknown>
   programStop: () => Promise<unknown>
+  track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }) => Promise<{ cx: number; cy: number } | null>
+  trackStop: () => Promise<void>
   browserAuthorize: (
     set: unknown,
     sourceId: string,
@@ -55,6 +57,10 @@ export const liveService = {
   ): Promise<unknown> => api().privacySet(active, userInitiated, meta),
   notificationsSuppress: (userInitiated: boolean): Promise<unknown> => api().notificationsSuppress(userInitiated),
   notificationsRestore: (userInitiated: boolean): Promise<unknown> => api().notificationsRestore(userInitiated),
+  /** Auto-framing tracker (local worker): one downscaled frame -> subject box or null. */
+  track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
+    api().track(frame),
+  trackStop: (): Promise<void> => api().trackStop(),
   /** Face-model pack status for Live auto-framing (YuNet + ORT); keep IPC out of the view. */
   modelsStatus: (): Promise<ModelsStatus> => modelsApi().status(),
   modelsDownload: (id: string): Promise<ModelsResult> => modelsApi().download(id)

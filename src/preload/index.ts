@@ -1185,6 +1185,10 @@ const api = {
     scenesSave: (set: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:scenes-save', set, userInitiated),
     programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:program-start', set, sceneId, userInitiated),
     programStop: (): Promise<unknown> => ipcRenderer.invoke('live:program-stop'),
+    /** Auto-framing: one downscaled RGBA frame (<=320 px wide) -> subject box or null. Local only. */
+    track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
+      ipcRenderer.invoke('live:track', frame),
+    trackStop: (): Promise<void> => ipcRenderer.invoke('live:track-stop'),
     browserAuthorize: (set: unknown, sourceId: string, url: string, userInitiated: boolean, limits?: { width?: number; height?: number; fps?: number }): Promise<unknown> =>
       ipcRenderer.invoke('live:browser-authorize', set, sourceId, url, userInitiated, limits),
     browserRevoke: (set: unknown, sourceId: string, userInitiated: boolean): Promise<unknown> =>
