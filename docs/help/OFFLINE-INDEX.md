@@ -34,5 +34,34 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | lut-export | Export grade as LUT | [video/lut-export.md](video/lut-export.md) | export .cube, 17, 33, 65, bake grade | COLOUR-SF12 |
 | lens-correction | Lens correction | [video/lens-correction.md](video/lens-correction.md) | lens, distortion, CA, vignette, profile JSON | COLOUR-lens — SF-11 |
 | raw-stills | Camera RAW stills | [video/raw-stills.md](video/raw-stills.md) | RAW, CR2, NEF, ARW, DNG, unsupported | COLOUR-RAW — deferred; honest unsupported |
+| live-index | Live Studio index | [live/README.md](live/README.md) | live, stream, privacy curtain, templates, browser source | In development (dev flag); hub for shipped Live pages |
+| live-chat | Chat and alerts | [live/chat.md](live/chat.md) | chat, alerts, block, revoke, connect, Live | Shipped panel; no chat service registered in this build |
+| live-go-live | Go Live | [live/go-live.md](live/go-live.md) | go live, RTMP, ingest, stream | User-typed server only; never starts alone |
+| live-setup | Live setup | [live/setup.md](live/setup.md) | setup, bitrate, recommend, ingest test | Apply never starts a public stream |
+| live-health | Stream health | [live/health.md](live/health.md) | health, dropped frames, bitrate, encoder | While live only |
+| live-markers | Stream markers | [live/markers.md](live/markers.md) | marker, cue, recording mark | Local program recording |
+| live-schedule | Schedule | [live/schedule.md](live/schedule.md) | schedule, future start, consent | Locked profiles never unlock themselves |
+| live-obs | Import OBS scenes | [live/obs-import.md](live/obs-import.md) | OBS, import, scene collection | Local JSON only; no plugins/remote URLs |
+| live-abr | Adaptive bitrate | [live/adaptive-bitrate.md](live/adaptive-bitrate.md) | adaptive bitrate, ABR, quality steps | Not shipped yet — honest limits page |
+| capture-index | Capture help index | [capture/README.md](capture/README.md) | capture, screen, record, schedule | Truthful pages from tested behaviour |
+| capture-profiles | Capture profiles | [capture/profiles.md](capture/profiles.md) | profile, Tutorial, Gameplay, Stream, Meeting | CAP-profiles |
+| capture-recording-ui | Record your screen | [capture/recording-ui.md](capture/recording-ui.md) | record, screen, stop, indicator | Dev flag |
+| capture-scheduled | Scheduled recording | [capture/scheduled.md](capture/scheduled.md) | schedule, delay, interval | Never silent; needs editor |
+| capture-parity | Platform parity | [capture/parity.md](capture/parity.md) | ScreenCaptureKit, PipeWire, Windows | Deferred platforms labelled |
+| documents-index | Documents help index | [documents/README.md](documents/README.md) | documents, markdown, PDF, script | Hub for Documents Studio pages |
+| documents-workspace | Documents workspace | [documents/workspace.md](documents/workspace.md) | draft, recover, outline, lyric, wiki | DOC-workspace |
+| documents-pdf | PDF annotate and visual stamps | [documents/pdf-annotate.md](documents/pdf-annotate.md) | PDF, annotate, stamp, form fill | Visual stamp is not a legal signature |
+| documents-script | Script, mind maps and math | [documents/script-mind-math.md](documents/script-mind-math.md) | screenplay, mind map, LaTeX, KaTeX | DOC-script-math-maps |
+| documents-chords | Document sections and chord links | [documents/chord-sections.md](documents/chord-sections.md) | chord, section, arrangement marker | DOC-chord |
+| image-index | Image help index | [image/README.md](image/README.md) | image, photo, studio, export | Hub for Image Studio + Library culling |
+| image-studio | Image Studio | [image/image-studio.md](image/image-studio.md) | open, export, quick edit | Dev flag |
+| image-masks | Local adjustments and masks | [image/masks.md](image/masks.md) | mask, brush, lasso, feather | Local tab |
+| image-filters | Image effects | [image/filters.md](image/filters.md) | blur, sharpen, noise, distort | Filter tab |
+| image-retouch | Retouch | [image/retouch.md](image/retouch.md) | clone, heal, dodge, burn | Retouch tab |
+| image-sync | Sync edits | [image/sync-edits.md](image/sync-edits.md) | sync, copy settings, Jobs | Many pictures |
+| image-merges | Photo merges | [image/merges.md](image/merges.md) | panorama, HDR, focus stack | New file only |
+| image-thumbnails | Thumbnail maker | [image/thumbnails.md](image/thumbnails.md) | thumbnail, template, A/B | New file only |
+| image-social | Social templates | [image/social-templates.md](image/social-templates.md) | cover, banner, story, post | Gallery starters |
+| image-culling | Ratings, flags and compare | [image/culling-ratings.md](image/culling-ratings.md) | stars, pick, reject, colour, compare | Library culling |
 
-Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.
+Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, `live/`, `capture/`, `documents/`, `image/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

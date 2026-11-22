@@ -18,13 +18,16 @@ import { insertedLabel } from '../../../shared/montage/scenes'
 import { formatTime } from '../../../shared/timeline'
 import type { Project, TextPreset } from '../../../shared/types'
 import { activePreview } from '../preview/active'
+import { Button } from '../ui'
 import { selectLayer, useLayerSelection } from '../store/layers'
 import {
   addTitle,
   arrangeText,
   duplicateTextById,
+  exportSubtitles,
   fmtSec,
   importFonts,
+  isCaptionStale,
   onForgetText,
   removeText,
   replaceFont,
@@ -318,6 +321,56 @@ function FontPicker({ value, onChange, disabled }: { value: string; onChange: (f
   )
 }
 
+/** The "Shows on" choices for the scenes of a project (extracted from TextInspector for complexity). */
+function buildScopeOptions(scenes: Project['arrangement']['scenes']): { value: string; label: string }[] {
+  const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole montage' }]
+  // A panel in every scene that has it (by panel number): needs a repeat rule, hidden where the panel is missing.
+  ;[...new Set(scenes.flatMap((s) => s.panels.map((x) => x.index)))]
+    .sort((a, b) => a - b)
+    .forEach((n) => scopeOptions.push({ value: `every|${n}`, label: `Panel ${n + 1} in every scene (repeating)` }))
+  const several = scenes.filter((s) => !s.card).length > 1
+  let sceneNo = 0
+  scenes.forEach((s) => {
+    if (s.card) {
+      const name = `${insertedLabel(s)} at ${formatTime(s.start)}`
+      scopeOptions.push({ value: `scene|${s.id}`, label: s.panels.length ? `${name} (whole frame)` : name })
+      for (const sp of [...s.panels].sort((x, y) => x.index - y.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${name}, panel ${sp.index + 1}` })
+      return
+    }
+    const n = ++sceneNo
+    if (several) scopeOptions.push({ value: `scene|${s.id}`, label: `Scene ${n} (whole frame)` })
+    ;[...s.panels]
+      .sort((a, b) => a.index - b.index)
+      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: several ? `Scene ${n}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
+  })
+  return scopeOptions
+}
+
+/** The current "Shows on" select value for a text. */
+function scopeValueOf(t: TextScript): string {
+  if (t.target === 'panel') return t.scene === undefined ? `every|${t.panel}` : `${t.scene}|${t.panel}`
+  return t.scene ? `scene|${t.scene}` : 'frame'
+}
+
+/** A text fitted to the whole montage (not tied to a scene and not scheduled). */
+function isFittedText(t: TextScript, scheduled: boolean): boolean {
+  return !!t.fit && t.scene === undefined && !scheduled
+}
+
+/** The captions source of a script text (none for other kinds). */
+function captionRefs(t: TextScript): { asset: string | undefined; source: string | undefined } {
+  return { asset: t.kind === 'script' ? t.captions?.asset : undefined, source: t.kind === 'script' ? t.captions?.source : undefined }
+}
+
+/** The text patch and undo label for a "Shows on" choice. */
+function scopePatch(v: string, t: TextScript): [Partial<TextScript>, string] {
+  if (v === 'frame') return [{ target: 'frame', scene: undefined, panel: undefined }, 'Text over the whole montage']
+  if (v.startsWith('scene|')) return [{ target: 'frame', scene: v.slice(6), panel: undefined }, 'Text on one scene']
+  if (v.startsWith('every|')) return [{ target: 'panel', scene: undefined, panel: Number(v.slice(6)), schedule: t.schedule ?? { mode: 'whole' } }, 'Text in a panel of every scene']
+  const [sceneId, panel] = v.split('|')
+  return [{ target: 'panel', scene: sceneId, panel: Number(panel) }, 'Text in one panel']
+}
+
 function TextInspector({
   project: p,
   text: t,
@@ -343,6 +396,17 @@ function TextInspector({
     if (focusBlock >= shown && !find.trim()) setShown(focusBlock + 50)
     requestAnimationFrame(() => document.querySelector('.block-list li.focus')?.scrollIntoView({ block: 'nearest' }))
   }, [focusBlock])
+  const [subError, setSubError] = useState('')
+  const [captionStale, setCaptionStale] = useState(false)
+  const { asset: captionAsset, source: captionSource } = captionRefs(t)
+  useEffect(() => {
+    if (!captionAsset || !captionSource) return setCaptionStale(false)
+    let live = true
+    void isCaptionStale(t.id, captionAsset, captionSource).then((s) => live && setCaptionStale(s))
+    return () => {
+      live = false
+    }
+  }, [captionAsset, captionSource, t.id])
   const locked = !!t.locked
   const set = (patch: Partial<TextScript>, label: string, coalesce?: string): void => setText(t.id, patch, label, coalesce ? `${coalesce}:${t.id}` : undefined)
   /** Help text, or why the control is unavailable while the text is locked. */
@@ -355,7 +419,7 @@ function TextInspector({
   const over = overflowingBlocks(p, t)
   const problem = textProblem(p, t)
   const scheduled = isScheduled(t)
-  const fitted = !!t.fit && t.scene === undefined && !scheduled
+  const fitted = isFittedText(t, scheduled)
   const [find, setFind] = useState('')
   const q = find.trim().toLowerCase()
   const matches = t.blocks.map((b, i) => ({ b, i })).filter(({ b }) => !q || b.text.toLowerCase().includes(q))
@@ -391,27 +455,8 @@ function TextInspector({
     </label>
   )
 
-  const scopeValue = t.target === 'panel' ? (t.scene === undefined ? `every|${t.panel}` : `${t.scene}|${t.panel}`) : t.scene ? `scene|${t.scene}` : 'frame'
-  const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole montage' }]
-  // A panel in every scene that has it (by panel number): needs a repeat rule, hidden where the panel is missing.
-  ;[...new Set(scenes.flatMap((s) => s.panels.map((x) => x.index)))]
-    .sort((a, b) => a - b)
-    .forEach((n) => scopeOptions.push({ value: `every|${n}`, label: `Panel ${n + 1} in every scene (repeating)` }))
-  const several = scenes.filter((s) => !s.card).length > 1
-  let sceneNo = 0
-  scenes.forEach((s) => {
-    if (s.card) {
-      const name = `${insertedLabel(s)} at ${formatTime(s.start)}`
-      scopeOptions.push({ value: `scene|${s.id}`, label: s.panels.length ? `${name} (whole frame)` : name })
-      for (const sp of [...s.panels].sort((x, y) => x.index - y.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${name}, panel ${sp.index + 1}` })
-      return
-    }
-    const n = ++sceneNo
-    if (several) scopeOptions.push({ value: `scene|${s.id}`, label: `Scene ${n} (whole frame)` })
-    ;[...s.panels]
-      .sort((a, b) => a.index - b.index)
-      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: several ? `Scene ${n}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
-  })
+  const scopeValue = scopeValueOf(t)
+  const scopeOptions = buildScopeOptions(scenes)
 
   return (
     <div className="layer-inspector">
@@ -420,6 +465,22 @@ function TextInspector({
         <span>Name</span>
         <input type="text" value={t.name} disabled={locked} title={tip('Name shown in the text list (not drawn on the video)')} onChange={(e) => set({ name: e.target.value }, 'Rename text', 'name')} />
       </label>
+      {t.kind === 'script' && t.blocks.some((b) => b.at !== undefined) && (
+        <div className="row wrap" data-testid="text-export-subtitles">
+          <Button title="Save these subtitles as a .srt file (times as shown on the montage)" onClick={() => void exportSubtitles(t.id, 'srt').then((r) => r && 'error' in r && setSubError(r.error))}>
+            Export .srt…
+          </Button>
+          <Button title="Save these subtitles as a .vtt (WebVTT) file" onClick={() => void exportSubtitles(t.id, 'vtt').then((r) => r && 'error' in r && setSubError(r.error))}>
+            Export .vtt…
+          </Button>
+          {captionStale && (
+            <span className="warn-text small" data-testid="captions-stale" title="The transcript of the source changed after these captions were made. They are kept as they are (they may be hand-corrected).">
+              Transcript changed
+            </span>
+          )}
+          {subError && <span className="warn-text small">{subError}</span>}
+        </div>
+      )}
       {!quick && (
         <label className="field">
           <span>Shows on</span>
@@ -428,14 +489,8 @@ function TextInspector({
             disabled={locked}
             title={tip('Where the text is drawn: over the whole montage, during one scene or title card, or cut to one panel of a scene')}
             onChange={(e) => {
-              const v = e.target.value
-              if (v === 'frame') set({ target: 'frame', scene: undefined, panel: undefined }, 'Text over the whole montage')
-              else if (v.startsWith('scene|')) set({ target: 'frame', scene: v.slice(6), panel: undefined }, 'Text on one scene')
-              else if (v.startsWith('every|')) set({ target: 'panel', scene: undefined, panel: Number(v.slice(6)), schedule: t.schedule ?? { mode: 'whole' } }, 'Text in a panel of every scene')
-              else {
-                const [sceneId, panel] = v.split('|')
-                set({ target: 'panel', scene: sceneId, panel: Number(panel) }, 'Text in one panel')
-              }
+              const [patch, label] = scopePatch(e.target.value, t)
+              set(patch, label)
             }}
           >
             {scopeOptions.map((o) => (

@@ -5,7 +5,7 @@ import { cleanEq } from './eq'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
 import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
-import { clampConformSpeed, clampSpeed, clipSpeed, CONFORM_SPEED_MIN, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
+import { activeRamp, clampConformSpeed, clampSpeed, cleanRamp, clipSpeed, CONFORM_SPEED_MIN, MAX_REVERSE_SOURCE, rampOutputAt, rampSourceAt, remapTime, SPEED_MAX, SPEED_MIN, type SpeedKey } from './speed'
 import { clearClipLoudness, cleanClipGate, type ClipGate } from './clipLoudness'
 import { frameLen, onGrid, toFrame } from './frameGrid'
 import { setKey } from './keyOps'
@@ -446,6 +446,7 @@ export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem |
       return `Speed must be between ${SPEED_MIN}× and ${SPEED_MAX}×.`
     }
   }
+  if (c.boomerang && ch.reverse) return 'A boomerang already plays forward and back; remove it before reversing.'
   const reverse = ch.reverse ?? c.reverse
   const speed =
     ch.speed !== undefined
@@ -464,7 +465,11 @@ export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem |
  */
 export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, fps: number): void {
   if (ch.speed !== undefined) {
-    const before = clipSpeed(c)
+    // A constant speed replaces a ramp (never both): the ramp's average speed is what the length is scaled from.
+    const ramp = activeRamp(c)
+    const play0 = c.duration - c.hold
+    const before = ramp && play0 > 0 ? rampSourceAt(ramp, play0) / play0 : clipSpeed(c)
+    if (c.ramp) delete c.ramp
     const next = ch.conform ? clampConformSpeed(ch.speed) : clampSpeed(ch.speed)
     if (next === 1) {
       delete c.speed
@@ -494,6 +499,64 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
     if (ch.muteAudio) c.muteAudio = true
     else delete c.muteAudio
   }
+}
+
+/** Why a boomerang can't be set (null: it can). `leg` null clears. `leg` is source seconds per forward (or back) leg. */
+export function boomerangRefusal(c: ClipInstance, leg: number | null, item: MediaItem | undefined): string | null {
+  if (leg === null) return null
+  if (!item || item.kind !== 'video') return 'Boomerang applies to videos.'
+  if (c.freeze) return 'A freeze frame cannot be a boomerang; remove the freeze first.'
+  if (c.reverse) return 'A reversed clip cannot be a boomerang; turn reverse off first.'
+  if (activeRamp(c)) return 'A clip with a speed ramp cannot be a boomerang; clear the ramp first.'
+  if (!Number.isFinite(leg) || leg < 0.1) return 'A boomerang leg needs at least 0.1 seconds of video.'
+  if (leg > MAX_REVERSE_SOURCE + 1e-6) return `A boomerang leg can use at most ${MAX_REVERSE_SOURCE} seconds of its video.`
+  const room = item.naturalDuration && item.naturalDuration > 0 ? item.naturalDuration - (c.in ?? 0) : Infinity
+  if (leg > room + 1e-6) return 'That leg runs past the end of the video; shorten it.'
+  return null
+}
+
+/**
+ * Sets (or with `null` clears) a clip's boomerang leg. The clip keeps its length and sound policy is silent (see
+ * `clipAudible`); the original media and `in` point are untouched, so clearing restores plain playback exactly.
+ */
+export function setClipBoomerang(c: ClipInstance, leg: number | null): void {
+  if (leg === null) delete c.boomerang
+  else c.boomerang = Math.round(leg * 1000) / 1000
+  clearClipLoudness(c)
+}
+
+/** Why a speed ramp can't be set (null: it can). `keys` null clears. */
+export function rampRefusal(c: ClipInstance, keys: SpeedKey[] | null, item: MediaItem | undefined): string | null {
+  if (keys === null) return null
+  if (!item || item.kind !== 'video') return 'Speed ramps apply to videos.'
+  if (c.freeze) return 'A freeze frame has no speed; remove the freeze first.'
+  if (c.boomerang) return 'A boomerang cannot have a speed ramp; remove the boomerang first.'
+  if (!cleanRamp(keys)) return 'A speed ramp needs 2 to 32 keys at different times with at least two different speeds (0.25× to 4×).'
+  if (c.reverse) {
+    const ramp = cleanRamp(keys)!
+    if (rampSourceAt(ramp, c.duration - c.hold) > MAX_REVERSE_SOURCE + 1e-6) return `A reversed clip can use at most ${MAX_REVERSE_SOURCE} seconds of its video; shorten it first.`
+  }
+  return null
+}
+
+/**
+ * Sets (or with `null` clears) a clip's speed ramp. The ramp replaces the constant speed for picture timing (`speed`
+ * stays stored as the constant older builds play; it is not changed here). With `ripple` (default) the clip's length is
+ * re-fitted so the same stretch of source plays; without it the length stays and more or less source is used.
+ * Call `settleEdits` after.
+ */
+export function setClipRamp(c: ClipInstance, keys: SpeedKey[] | null, ripple: boolean, fps: number): void {
+  const play = c.duration - c.hold
+  const old = activeRamp(c)
+  const source = old ? rampSourceAt(old, play) : play * clipSpeed(c)
+  const next = keys === null ? undefined : cleanRamp(keys)
+  if (next) c.ramp = next
+  else delete c.ramp
+  if (ripple && play > 0) {
+    const out = next ? rampOutputAt(next, source) : source / clipSpeed(c)
+    c.duration = Math.max(frameLen(fps), onGrid(out, fps)) + c.hold
+  }
+  clearClipLoudness(c)
 }
 
 /**

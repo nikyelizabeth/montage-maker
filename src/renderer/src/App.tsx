@@ -127,6 +127,7 @@ import { ExchangeSaveDialog } from './components/music/ExchangeSaveDialog'
 import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { IngestOffloadDialog } from './components/ingest/IngestOffloadDialog'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -318,7 +319,7 @@ const RENAME_TIP =
 /** What the autosave writes; a project with its own password is sealed with it in the main process. */
 const sessionOf = (s: store.ProjectState): SessionData => ({
   version: 3,
-  project: s.project,
+  project: s.canonical,
   filePath: s.filePath,
   dirty: s.dirty,
   savedAt: Date.now(),
@@ -394,6 +395,7 @@ export default function App(): React.JSX.Element {
   const [showExchangeSave, setShowExchangeSave] = useState(false)
   const [showAudioCd, setShowAudioCd] = useState(false)
   const [showDataDisc, setShowDataDisc] = useState(false)
+  const [showIngestOffload, setShowIngestOffload] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -1537,10 +1539,10 @@ export default function App(): React.JSX.Element {
       try {
         // A read-only file is never saved over: Save asks for a new name.
         const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)
-        const saved = await window.api.saveProject(s.project, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection, name: s.name })
+        const saved = await window.api.saveProject(s.canonical, { plain: how === 'plain', filePath: overwrite ? s.filePath : null, protection: s.protection, name: s.name })
         if (!saved) return false
         if (how !== 'plain') {
-          store.markSaved(saved, s.project)
+          store.markSaved(saved, s.canonical)
           addRecent(saved)
           rememberNextStep(s.project, saved)
           const mode = parseWorkspaceMode(settings?.ui.workspaceMode)
@@ -1612,9 +1614,9 @@ export default function App(): React.JSX.Element {
       setSaving(true)
       try {
         const from = s.filePath
-        const res = await window.api.project.rename(from, base, s.project, s.protection)
+        const res = await window.api.project.rename(from, base, s.canonical, s.protection)
         if ('error' in res) return res
-        store.markSaved(res.filePath, s.project)
+        store.markSaved(res.filePath, s.canonical)
         const ui = settingsRef.current?.ui
         if (ui) patchSettings({ ui: { ...ui, recent: renamedRecent([from, ...ui.recent.filter((f) => f !== from)], from, res.filePath).slice(0, 10) } })
         sessionSave.current!.cancel()
@@ -2178,6 +2180,7 @@ export default function App(): React.JSX.Element {
     'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
+    'file.ingestOffload': { run: () => setShowIngestOffload(true) },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
@@ -3367,6 +3370,7 @@ export default function App(): React.JSX.Element {
         {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
+        {showIngestOffload && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}

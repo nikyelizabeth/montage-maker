@@ -24,6 +24,50 @@ function fresh(): void {
   store.markSaved('C:/p.montage.json')
 }
 
+test('canonical project follows every edit, undo, load and markSaved (TL-sequence-tabs)', () => {
+  fresh()
+  assert.equal(store.getState().canonical, store.getState().project)
+  store.edit('Change photo length', (d) => void (d.render.photoDuration = 7))
+  assert.equal(store.getState().canonical, store.getState().project)
+  assert.equal(store.getState().canonical.render.photoDuration, 7)
+  store.undo()
+  assert.equal(store.getState().canonical, store.getState().project)
+  assert.notEqual(store.getState().canonical.render.photoDuration, 7)
+  store.edit('Change photo length', (d) => void (d.render.photoDuration = 8))
+  store.markSaved('C:/p.montage.json', store.getState().canonical)
+  assert.equal(store.getState().dirty, false)
+})
+
+test('edits on another active sequence land in sequences[], undo switches back, load resets (TL-sequence-tabs)', () => {
+  const p = store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 2 })
+  const other = { ...p.arrangement, generatedFrom: 'b', edited: true }
+  store.load({ ...p, media: items(4), sequences: [{ id: 'seq2', name: 'B', arrangement: other }] } as never, 'C:/s.montage.json')
+  const main0 = store.getState().canonical.arrangement
+  store.setActiveSequence('seq2')
+  assert.equal(store.getState().project.arrangement, other)
+  assert.equal(store.getState().canonical.arrangement, main0)
+  store.edit('Tweak B', (d) => void (d.arrangement.duration = 42))
+  const c = store.getState().canonical
+  assert.equal(c.arrangement, main0, 'primary sequence untouched')
+  assert.equal(c.sequences![0].arrangement.duration, 42)
+  assert.equal(store.getState().project.arrangement.duration, 42)
+  // Back on the primary sequence, undo still reverts B's edit and brings B back into view.
+  store.setActiveSequence('main')
+  assert.equal(store.getState().project.arrangement, main0)
+  store.undo()
+  assert.equal(store.getState().activeSequence, 'seq2')
+  assert.notEqual(store.getState().canonical.sequences![0].arrangement.duration, 42)
+  store.redo()
+  assert.equal(store.getState().canonical.sequences![0].arrangement.duration, 42)
+  // An unknown id falls back to primary; load resets to primary.
+  store.setActiveSequence('nope')
+  assert.equal(store.getState().activeSequence, 'main')
+  store.setActiveSequence('seq2')
+  store.load(p, null)
+  assert.equal(store.getState().activeSequence, 'main')
+  assert.equal(store.getState().project, store.getState().canonical)
+})
+
 test('recipe edits regenerate in the same undo step; undo restores exactly', () => {
   fresh()
   const before = store.getState().project

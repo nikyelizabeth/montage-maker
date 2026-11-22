@@ -12,7 +12,8 @@ import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
 import { conformChange, conformRefusal, realtimeChange } from '../../../shared/montage/conform'
-import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
+import { activeRamp, clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS, speedBadge } from '../../../shared/montage/speed'
+import { SpeedRampEditor } from './SpeedRampEditor'
 import type { SpeedChange } from '../../../shared/montage/edit'
 import {
   CLIP_LOUDNESS_TARGETS,
@@ -22,7 +23,8 @@ import {
 import { keyActive } from '../../../shared/montage/keyOps'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
-import { Select, TextField } from '../ui/Fields'
+import { Select, Slider, TextField } from '../ui/Fields'
+import { Checkbox } from '../ui/Toggle'
 import { LumaKeyFields } from '../ui/LumaKeyFields'
 import { MaskFields } from '../ui/MaskFields'
 import { alternateCount } from '../../../shared/montage/alternates'
@@ -50,6 +52,7 @@ import {
   applyGrade,
   applyLens,
   applyUserLut,
+  applyBoomerang,
   applySpeed,
   applySpeedPerRef,
   applyToRefs,
@@ -1398,6 +1401,7 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
   const [ripple, setRipple] = useState(true)
   const [custom, setCustom] = useState('')
   const [freezeFor, setFreezeFor] = useState(2)
+  const [boomLeg, setBoomLeg] = useState(1)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [offerConform, setOfferConform] = useState(false)
@@ -1405,10 +1409,13 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
   const mediaById = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   const speed = common(videos, (c) => String(clipSpeed(c)))
   const rev = common(videos, (c) => String(!!c.reverse))
+  const boom = common(videos, (c) => String(!!c.boomerang))
   const muted = common(videos, (c) => String(!!c.muteAudio))
   const conformed = common(videos, (c) => String(!!c.conform))
   const frozen = videos.every((c) => c.freeze)
-  const run = (change: SpeedChange, label: string): void => {
+  const rampedCount = videos.filter((c) => activeRamp(c)).length
+  const single = videos.length === 1 ? videos[0] : null
+  const run =(change: SpeedChange, label: string): void => {
     const r = applySpeed(scope, change, ripple, label)
     setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a freeze frame, a photo, or a reversed clip that would use more than ${MAX_REVERSE_SOURCE} s of video).` : null)
   }
@@ -1560,15 +1567,6 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
         <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
         <span>Change the clip's length with the speed</span>
       </label>
-      <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
-        <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
-        <span>Reverse</span>
-      </label>
-      <label className="field check" title="Leaves this clip's own sound out of the montage">
-        <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />
-        <span>Mute this clip's sound</span>
-      </label>
-      <p className="muted small">Sound follows the speed with its pitch kept (it is the sound's tempo that changes). Reversed clips and freeze frames are silent.</p>
       <div className="row">
         <label className="field">
           <span>Freeze for</span>
@@ -1582,6 +1580,39 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
           Freeze frame at playhead
         </button>
       </div>
+      <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
+        <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
+        <span>Reverse</span>
+      </label>
+      <Checkbox
+        label="Boomerang (forward and back)"
+        title="Plays the video forward then back, over and over, for the clip's whole length. Silent. The original video and in point are untouched; turn off to restore."
+        testId="boomerang-toggle"
+        checked={boom === 'true'}
+        disabled={frozen}
+        onChange={(on) => {
+          const r = applyBoomerang(scope, on ? boomLeg : null, 'Boomerang')
+          setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a photo, a freeze frame, a reversed or ramped clip, or a leg longer than the video).` : null)
+        }}
+      />
+      <Slider label="Boomerang leg" min={0.5} max={MAX_REVERSE_SOURCE} step={0.5} reset={1} value={boomLeg} format={(v) => `${v} s`} onChange={setBoomLeg} />
+
+      <label className="field check" title="Leaves this clip's own sound out of the montage">
+        <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />
+        <span>Mute this clip's sound</span>
+      </label>
+      <p className="muted small">Sound follows the speed with its pitch kept (it is the sound's tempo that changes). Reversed clips and freeze frames are silent.</p>
+      {rampedCount > 0 && (
+        <p className="muted small" data-testid="speed-ramp-badge">
+          {rampedCount === 1 ? 'This clip has' : `${rampedCount} of these clips have`} a speed curve ({speedBadge(videos.find((c) => activeRamp(c))!)}); it replaces the constant speed above.
+        </p>
+      )}
+      {single && !single.freeze && (
+        <details className="inspector-fieldset" open={!!activeRamp(single)}>
+          <summary>Speed curve (ramp)</summary>
+          <SpeedRampEditor clip={single} ripple={ripple} onNote={setNote} />
+        </details>
+      )}
       {note && <p className="muted small">{note}</p>}
     </div>
   )

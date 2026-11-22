@@ -479,6 +479,15 @@
       "File > Export"
     ]
   },
+  "file.ingestOffload": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
   "project.unlock": {
     "shortcut": null,
     "also": [],
@@ -3248,6 +3257,55 @@
     "menu": [
       "Edit > Timeline"
     ]
+  },
+  "timeline.groupCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.ungroupCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.openCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.parentSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.newSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.nextSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.prevSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
   },
   "timeline.nextMarker": {
     "shortcut": "Alt+Shift+Right",

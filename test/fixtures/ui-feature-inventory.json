@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 485,
-    "menuEntries": 245,
+    "commands": 493,
+    "menuEntries": 246,
     "withShortcut": 137,
     "localShortcuts": 151,
-    "commandSearchOnly": 248,
+    "commandSearchOnly": 255,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -3084,6 +3084,52 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Timeline for other editors…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "file.ingestOffload",
+      "label": "Ingest: offload a card…",
+      "shortLabel": "Offload card",
+      "category": "File",
+      "menus": [
+        "File > Import > Ingest: offload a card…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowIngestOffload",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Import > Ingest: offload a card…",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -16376,6 +16422,254 @@
       "primaryLocation": "Timeline (keyboard)",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.nextSequence",
+      "label": "Next sequence",
+      "shortLabel": "Next seq",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/sequenceNav.cycleSequence(1)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.newSequence",
+      "label": "New sequence",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/sequenceNav.addSequence",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.groupCompound",
+      "label": "Group into compound clip",
+      "shortLabel": "Group",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/compoundNav.groupSelected",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.ungroupCompound",
+      "label": "Ungroup compound clip",
+      "shortLabel": "Ungroup",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/compoundNav.ungroupSelected",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.openCompound",
+      "label": "Open compound clip",
+      "shortLabel": "Open compound",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/compoundNav.openSelectedCompound",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.parentSequence",
+      "label": "Back to parent sequence",
+      "shortLabel": "Parent",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/compoundNav.returnToParent",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.prevSequence",
+      "label": "Previous sequence",
+      "shortLabel": "Prev seq",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/sequenceNav.cycleSequence(-1)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

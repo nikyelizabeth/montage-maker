@@ -44,10 +44,14 @@ export interface Clip {
   kf?: KeyframeMap
   /** Speed, reverse, freeze and sound of the clip (see `montage/speed.ts`). */
   speed?: number
+  /** SF-1 speed ramp keys (see `montage/speed.ts`). */
+  ramp?: Array<{ t: number; speed: number }>
   /** High-fps conform flag (see `montage/conform.ts`); allows speed below 0.25. */
   conform?: boolean
   reverse?: boolean
   freeze?: boolean
+  /** Boomerang leg in seconds of source (see `montage/speed.ts`). */
+  boomerang?: number
   muteAudio?: boolean
   /** Disabled clips project as black fillers (`item: null`) and stay silent. */
   disabled?: boolean

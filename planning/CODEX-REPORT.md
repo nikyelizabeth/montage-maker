@@ -1,9 +1,12 @@
-# G-help-demo-adaptive
-Agent: claude-opus
-Result: waiting
+# CODEX-REPORT — 4924-CA-K9-runtime-followup
+Agent: cursor
+Result: done
 
-Journey status: unchanged (dependency unmet; nothing built).
+See planning/reports/4924-CA-K9-runtime.md for full detail.
 
-Depends not met (6th session): G-adaptive-simulator (`planning/queue/5278c3-G-adaptive-simulator.md`) and G-adaptive-export (`planning/queue/5278c4-G-adaptive-export.md`) are still queued, as are 5278c1/c2 ahead of them. `git log --grep=G-adaptive` shows no commits. No code/docs/tests changed, no checks run, nothing committed. Manager: move this task to queue-hold until 5278c1-c4 land; the runner's waiting-twice auto-hold did not fire.
+## Summary
+Pinned whisper.cpp b5907 CPU + ggml-base; local WhisperHost Transcriber; Captions settings; fixtures pass; typecheck clean; npm test 6947 pass / 0 fail; build ok. CUDA + protected sealed STT deferred.
 
-Full report: planning/reports/G-help-demo-adaptive.md
+## Commits
+- 388f9e597 pins + host + UI + help
+- 51b00c7dc allowlist-safe CaptionsSettings placement

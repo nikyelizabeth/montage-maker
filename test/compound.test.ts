@@ -5,7 +5,7 @@ import { applyPatches, produce, produceWithPatches } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
 import type { ClipInstance, Sequence } from '../src/shared/montage/model'
 import { deriveRequires, normalizeProject } from '../src/shared/montage/migrate'
-import { compoundProblem, MAX_COMPOUND_DEPTH } from '../src/shared/oplayer/compound'
+import { compoundProblem, flattenCompounds, MAX_COMPOUND_DEPTH } from '../src/shared/oplayer/compound'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -167,4 +167,21 @@ test('compound projects survive save and reopen with unknown fields kept; plain 
   assert.equal(compoundProblem(n), null)
   const plain = normalizeProject(JSON.parse(JSON.stringify(base())))
   assert.equal('sequences' in plain, false)
+})
+
+test('flattenCompounds: nested content plays at the host place, trimmed to its window; broken graphs stay untouched', () => {
+  const p1 = run(base(), 'compound.group', group)
+  const flat = flattenCompounds(p1).scenes[0].panels[0].clips
+  assert.deepEqual(flat.map((c) => [c.id, c.start, c.duration, c.in]), [['a', 0, 2, 0.5], ['b', 2, 2, 0.5], ['c', 4, 2, 0.5], ['d', 6, 2, 0.5]])
+  // Trim the host to 3 s: the second child is cut to 1 s.
+  const p2 = run(p1, 'clip.trim', { ref: { scene: 'sc1', panel: 'p1', clip: 'p1.c1' }, duration: 3 })
+  const t = flattenCompounds(p2).scenes[0].panels[0].clips.filter((c) => c.id === 'b' || c.id === 'c')
+  assert.deepEqual(t.map((c) => [c.id, c.start, c.duration]), [['b', 2, 2], ['c', 4, 1]])
+  assert.equal(lane(p2).some((c) => c.sequenceRef), true)
+  const plain = base()
+  assert.equal(flattenCompounds(plain), plain.arrangement)
+  const bad = produce(p1, (d) => {
+    lane(d)[1].sequenceRef = 'seq-gone'
+  })
+  assert.equal(flattenCompounds(bad), bad.arrangement)
 })

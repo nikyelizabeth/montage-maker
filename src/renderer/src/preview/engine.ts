@@ -36,6 +36,7 @@ import { joinAt, laneJoins, mixAt, sceneJoins, type Join, type Joins } from '../
 import { isRemapped, remapTime } from '../../../shared/montage/speed'
 import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
+import { flattenCompounds } from '../../../shared/oplayer/compound'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { burnInActive, burnInFps, burnInImageRect, burnInLinesAt, burnInNamesAt, cleanBurnIn, isBurnInImagePath } from '../../../shared/montage/burnIn'
@@ -231,7 +232,7 @@ export class PreviewEngine {
   setProject(raw: Project): void {
     const prev = this.project
     // Effects resolved once per change (memoized), so drawing never resolves them per frame.
-    const p: Project = { ...raw, arrangement: effectiveArrangement(raw) }
+    const p: Project = { ...raw, arrangement: effectiveArrangement(raw, flattenCompounds(raw)) }
     this.project = p
     this.bg.setProject(p)
     if (prev?.media !== p.media) this.items = new Map(p.media.map((m) => [m.id, m]))

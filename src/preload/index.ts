@@ -333,7 +333,14 @@ const api = {
     pickFonts: (): Promise<string[]> => ipcRenderer.invoke('fonts:pick'),
     readFont: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('fonts:read', file),
     /** Asks for a script (.txt) or subtitle (.srt) file and returns its text. */
-    openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind)
+    openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind),
+    /** K9: the speech transcript of a Library item as SRT (not for protected items). */
+    captionSources: (ids: string[]): Promise<Record<string, string>> => ipcRenderer.invoke('text:captionSources', ids),
+    captionsFromAsset: (id: string): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> =>
+      ipcRenderer.invoke('text:captionsFromAsset', id),
+    /** K9: saves captions as .srt or .vtt where the user picks. */
+    saveSubtitles: (suggested: string, kind: 'srt' | 'vtt', text: string): Promise<{ ok: true; name: string } | null> =>
+      ipcRenderer.invoke('text:saveSubtitles', suggested, kind, text)
   },
   /** Used only by the hidden window that draws texts for exports. */
   textWorker: {
@@ -397,6 +404,14 @@ const api = {
   /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
   sendTimeline: (p: Project, protectedBy: string | null, name: string, appId: string): Promise<unknown> =>
     ipcRenderer.invoke('interchange:send', p, protectedBy, name, appId),
+  /** Verified card offload (main picks folders, copies read-only from the card, verifies, reports). */
+  ingestPick: (kind: 'source' | 'dest'): Promise<unknown> => ipcRenderer.invoke('ingest:pick', kind),
+  ingestRun: (req: { source: string; destinations: string[]; organise?: string; camera?: string | null }, protectedBy: string | null): Promise<unknown> =>
+    ipcRenderer.invoke('ingest:run', req, protectedBy),
+  ingestCancel: (): Promise<void> => ipcRenderer.invoke('ingest:cancel'),
+  ingestEject: (): Promise<unknown> => ipcRenderer.invoke('ingest:eject'),
+  onIngestProgress: (cb: (p: { file: string; doneFiles: number; totalFiles: number; doneBytes: number; totalBytes: number }) => void): (() => void) =>
+    listen('ingest:progress', cb),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
   cancelSample: (): Promise<void> => ipcRenderer.invoke('estimate:cancelSample'),

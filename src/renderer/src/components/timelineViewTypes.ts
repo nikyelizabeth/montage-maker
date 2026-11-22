@@ -58,6 +58,7 @@ export type TimelineDrag =
   | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
   | { kind: 'trim'; id: string; block: TimelineBlock; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
   | { kind: 'slip'; id: string; block: TimelineBlock; original: ClipInstance; x: number; moved: boolean }
+  | { kind: 'jl'; id: string; block: TimelineBlock; side: 'in' | 'out'; original: ClipInstance; x: number; moved: boolean }
   | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
   | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
   | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }

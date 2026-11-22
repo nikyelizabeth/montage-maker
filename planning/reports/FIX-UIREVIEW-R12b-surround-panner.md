@@ -3,6 +3,8 @@
 Agent: claude-opus
 Result: done
 
+Re-promoted 2026-11-22 (claude-opus): the fix (bc2dae3f7) is already on HEAD 048249d22 (`git merge-base --is-ancestor bc2dae3f7 HEAD` exit 0); `sliderHandledKey` is still wired in `src/renderer/src/useShortcuts.ts:46`. Re-run of `node --import ./test/ts-hooks.mjs --test test/surroundPannerKeys.test.ts`: tests 3, pass 3, fail 0. No code change, so no build/harness re-run. Closed without redoing verified work.
+
 ## What / why
 Fixes the high and medium findings (1-5) of planning/reports/UIREVIEW-R12b-surround-panner.md. I also fixed low finding 9 because it sat on the same lines. Low findings 6-8 stay in queue-hold/3713c1e2-POLISH-R12b-surround-panner.md.
 

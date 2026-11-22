@@ -36,6 +36,7 @@ export function appStudioStripLine(opts: {
 }): string {
   if (opts.view === 'player') return playerStatusLine(opts.playerTitle, opts.queueLen)
   if (opts.view === 'image') return `Image Studio · ${opts.projectName}`
+  if (opts.view === 'documents') return `Documents · ${opts.projectName}`
   if ((opts.view === 'convert' || opts.view === 'split') && opts.mediaTools) return `Media tools · ${opts.projectName}`
   return `${MODE_LABEL[opts.studio]} · ${opts.projectName}`
 }

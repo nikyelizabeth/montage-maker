@@ -297,10 +297,14 @@ test('tempo sync: the Time / Rate knob is inactive (tooltip, still a Tab stop) a
     const cell = (): HTMLElement => q(`[data-testid="fx-param"][data-key="${knob}"]`)[0]
     assert.equal(cell().hasAttribute('data-inactive'), false, `${type}: sync off -> ${knob} active`)
     assert.equal(q('[data-testid="fx-sync"]').length, 0, `${type}: no readout while sync is off`)
+    const noteCell = (): HTMLElement => q('[data-testid="fx-param"][data-key="note"]')[0]
+    assert.equal(noteCell().hasAttribute('data-inactive'), true, `${type}: sync off -> Note value inactive`)
+    assert.equal(noteCell().getAttribute('title'), 'Used only while Tempo/Rate sync is on')
     ins.params = fullParams(type, ins.params).map((v, i) => (INSERT_PARAMS[type][i].key === 'sync' ? 1 : v))
     show(ins)
     assert.equal(cell().hasAttribute('data-inactive'), true, `${type}: sync on -> ${knob} inactive`)
     assert.match(cell().getAttribute('title') ?? '', /^Not used while (Tempo|Rate) sync is on/)
+    assert.equal(noteCell().hasAttribute('data-inactive'), false, `${type}: sync on -> Note value active`)
     const dial = q('[role="slider"]', cell())[0]
     assert.equal(dial.getAttribute('tabindex'), '0', `${type}: still a Tab stop`)
     const params = q('.fx-params > *')

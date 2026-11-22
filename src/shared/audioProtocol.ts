@@ -622,21 +622,29 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
-  if (msg && type === 'recConfigure' && Array.isArray(msg['tracks']) && (msg['tracks'] as unknown[]).some((t) => !Array.isArray(t))) return RECORD_SOURCE_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL // field-level
-  if (msg && type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
-  if (msg && usesSurround(type, msg)) return SURROUND_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL // field-level
-  if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
-  if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
-  if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
-  if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
-  if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  return (msg ? fieldLevelVersion(type, msg) : 0) || requestTypeVersion(type, msg) || baseTypeVersion(type)
+}
+/** Field-level rules for a request that carries a body (first match wins; 0 = none). Order is part of the contract. */
+function fieldLevelVersion(type: string, msg: Record<string, unknown>): number {
+  if (type === 'recConfigure' && Array.isArray(msg['tracks']) && (msg['tracks'] as unknown[]).some((t) => !Array.isArray(t))) return RECORD_SOURCE_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL
+  if (type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
+  if (usesSurround(type, msg)) return SURROUND_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL
+  if (usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL
+  if (usesFollow(type, msg)) return FOLLOWER_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL
+  if (anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL
+  if (anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL
+  if (anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL
+  if (usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL
+  if (usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c
+  return 0
+}
+/** Type-level rules and the late field-level rules (first match wins; 0 = none). */
+function requestTypeVersion(type: string, msg?: Record<string, unknown>): number {
   if (type === 'streamClip' || type === 'streamBudget') return STREAM_PROTOCOL
   if (type === 'noteRepeatSet') return STREAM_PROTOCOL // R14xb: protocol 42, new request only (no bump)
   if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
@@ -654,6 +662,10 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && usesMultiOutput(type, msg)) return MULTI_OUTPUT_PROTOCOL // DAW-G2: field-level
   if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
+  return 0
+}
+/** Version ladder for the remaining request types (1 = existed before v2). */
+function baseTypeVersion(type: string): number {
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
 /** An insert entry (setInsert or graph chain) whose stereo mode parameter is set to mid only / side only. */

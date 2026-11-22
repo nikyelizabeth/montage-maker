@@ -11,6 +11,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | FFmpeg binary | release tag b6.1.1 | npm `ffmpeg-static` 5.3.0 |
 | sharp | 0.35.5 | npm dependency (within-major tip; no bump in COLOUR-deps) |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
+| AAF (not adopted) | none | Deferred 2026-11-22 (IX-AAF-licence): AMWA AAF SDK / pyaaf2 / Avid PTSL licences unverified; nothing added to the build. See docs/spec/pro-ingest-interchange.md |
 | JUCE | 9.0.5 | vendored in `native/third_party/JUCE` (VENDORED.txt, JUCE.spdx.json) |
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
@@ -61,6 +62,17 @@ Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the inst
 | `rife49` | interpolate | 21458882 (`rife49.onnx`) | `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f` | MIT (`hzwer/Practical-RIFE`) | MIT (`edgetools/rife` @ `321b593c…`) | temporal frame-pair; scale 1 |
 | `yunet-2023mar` | live-track | 232589 (`face_detection_yunet_2023mar.onnx`) | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | MIT, Copyright (c) 2020 Shiqi Yu (`opencv/opencv_zoo`) | HF mirror `opencv/face_detection_yunet` @ `3cc26e7f…` (upstream zoo `f12e1279…`) | optional on-demand LIVE auto-framing face detector; opt-in download, sha256-verified |
 
+## Optional on-demand captions runtime (4924-CA-K9-runtime, 2026-11-22)
+
+Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the installer; download/verify is AE-download. Opt-in via Preferences → Advanced → Captions. Proprietary-safe: MIT engine + MIT Whisper weights; nothing auto-networked; no cloud transcription.
+
+| Id | Role | Size | SHA-256 (file) | Code licence | Weights licence | Notes |
+|---|---|---:|---|---|---|---|
+| `whisper-b5907-cpu` | stt-runtime | 9168428 (`whisper-bin-x64.zip`) | `ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b` | MIT (`ggml-org/whisper.cpp` @ `b5907`) | n/a (runtime binary) | GitHub asset digest; extract list strips `Release/`; required exe `whisper-cli.exe` |
+| `whisper-ggml-base` | stt | 147951465 (`ggml-base.bin`) | `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe` | MIT (`whisper.cpp`) | MIT (OpenAI Whisper) | HF `ggerganov/whisper.cpp` @ `5359861c…`; x-linked-etag pin |
+
+CUDA GPU zip (`whisper-bin-win-cuda-12.4.0-x64.zip`, ~700 MB) is deferred (size + CUDA toolkit coupling); CPU is the shipping default.
+
 Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / empty hash / path-escape downloads stay refused by the existing model manager.
 
 ## Live virtual camera (LIVE-virtual-cam, 2026-11-21)
@@ -69,6 +81,7 @@ No third-party virtual-camera adapter, driver or SDK is bundled or linked. `src/
 ## Refresh log
 | Date | Change |
 |---|---|
+| 2026-11-22 | Agent: cursor (4924-CA-K9-runtime / 1.8.3). **No new npm packages.** On-demand captions: whisper.cpp `b5907` Windows CPU zip (MIT) + `ggml-base.bin` from HF `ggerganov/whisper.cpp` @ `5359861c…` (OpenAI Whisper MIT weights). Digests from GitHub `digest` / HF `x-linked-etag`. CUDA GPU zip deferred. |
 | 2026-11-22 | Agent: cursor (IMG-merges / 1.7.3 IM-10). **No new packages.** Photo merges (panorama / HDR / focus stack) use first-party TypeScript (MIT) over already-shipped **sharp** / libvips (Apache-2.0 / LGPL dynamic). Refused GPL: Hugin / enblend / libpano13. OpenCV WASM (Apache-2.0) auto feature-match panorama deferred (size + notices). Lensfun still deferred (LEGAL-lensfun). No purchases; no network merge APIs. |
 | 2026-11-21 | Agent: cursor (DOC-script-math-maps / 1.6.24). Added production dependency **katex** `^0.16.47` (resolved **0.16.47**, licence **MIT**; corrected 2026-11-21, an earlier note said 0.19.1) for Documents math/LaTeX rendering. No MathJax. About notice + NOTICE_PACKAGES row added. `npm audit --omit=dev` re-check owed with next PQ-8. |
 | 2026-11-21 | Agent: cursor (DOC-pdf / 1.6.24). Licence review: **pdf-lib** `^1.17.1` (resolved **1.17.1**, licence **MIT**) chosen for PDF create/inspect AcroForm/bake annotations + visual stamps. Rejected GPL PDF stacks. **pdfjs-dist** (Apache-2.0) deferred this cut — Chromium iframe blob preview + pdf-lib bake covers annotate/save; full page-raster viewer can follow under G-DOCS. Crypto/PKI digital signature deferred (90-DEFERRED; purchase/cert). About notice + NOTICE_PACKAGES row added. `npm audit --omit=dev`: 1 low (pre-existing katex advisory), no new production advisories from pdf-lib. |

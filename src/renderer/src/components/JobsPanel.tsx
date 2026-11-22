@@ -142,7 +142,6 @@ const JobRow = memo(function JobRow({
   const fraction = job.render ? job.render.fraction : job.total ? finished / job.total : 0
   const active = job.status === 'running' || job.status === 'queued' || job.status === 'paused'
   const showProblems = async (): Promise<void> => setProblems(problems ? null : await window.api.jobs.problems(job.id))
-  const playable = job.outputs.filter((o) => !isProtectedPath(o))
   const gone = !!job.outputsDeletedAt
 
   const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)))
@@ -175,6 +174,25 @@ const JobRow = memo(function JobRow({
       )}
       <ProgressBar label={`${job.title} progress`} value={fraction} />
       <JobStats job={job} />
+      <JobDetails job={job} />
+      <JobActions
+        job={job}
+        problems={problems}
+        onToggleProblems={() => void showProblems()}
+        onDeleteOutputs={onDeleteOutputs}
+        onAddOutputs={onAddOutputs}
+        onUseOutputs={onUseOutputs}
+        onOpenSplit={onOpenSplit}
+        onMessage={onMessage}
+      />
+    </div>
+  )
+})
+
+/** Timing, progress detail, warnings and errors of a job row. */
+function JobDetails({ job }: { job: JobSummary }): React.JSX.Element {
+  return (
+    <>
       {job.timing && (job.status === 'queued' || job.status === 'running') && (
         <p className="muted small job-timing">
           {job.timing.waiting && job.timing.waiting.mid > 0 ? `Starts in ${timeRange(job.timing.waiting)} · ` : ''}
@@ -209,7 +227,62 @@ const JobRow = memo(function JobRow({
           <p className="muted small">Details: {job.error}</p>
         </>
       )}
+    </>
+  )
+}
+
+type JobActionsProps = {
+  job: JobSummary
+  problems: JobProblem[] | null
+  onToggleProblems: () => void
+  onDeleteOutputs: (ids: string[]) => void
+  onAddOutputs: (id: string) => void
+  onUseOutputs: (id: string) => void
+  onOpenSplit: (file: string) => void
+  onMessage: (m: string) => void
+}
+
+/** Action buttons and the problem list of a job row. */
+function JobActions({ job, problems, onToggleProblems, onDeleteOutputs, onAddOutputs, onUseOutputs, onOpenSplit, onMessage }: JobActionsProps): React.JSX.Element {
+  const active = job.status === 'running' || job.status === 'queued' || job.status === 'paused'
+  const playable = job.outputs.filter((o) => !isProtectedPath(o))
+  const gone = !!job.outputsDeletedAt
+  return (
+    <>
       <div className="job-actions">
+        <JobControlButtons job={job} active={active} gone={gone} onMessage={onMessage} />
+        <JobOutputButtons
+          job={job}
+          active={active}
+          gone={gone}
+          playable={playable}
+          problems={problems}
+          onToggleProblems={onToggleProblems}
+          onDeleteOutputs={onDeleteOutputs}
+          onAddOutputs={onAddOutputs}
+          onUseOutputs={onUseOutputs}
+          onOpenSplit={onOpenSplit}
+        />
+      </div>
+      {problems && (
+        <ul className="problem-list">
+          {problems.length === 0 && <li className="muted">No problems.</li>}
+          {problems.map((p, i) => (
+            <li key={i} title={p.src}>
+              <span className={`pill ${p.status === 'failed' ? 'warn' : ''}`}>{p.status}</span> {p.src.split(/[\\/]/).pop()}
+              <span className="muted"> — {p.error ?? p.note}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+/** Run-control buttons: continue, pause, resume, cancel, retry. */
+function JobControlButtons({ job, active, gone, onMessage }: { job: JobSummary; active: boolean; gone: boolean; onMessage: (m: string) => void }): React.JSX.Element {
+  return (
+    <>
         {job.needsCpu && (
           <Button
             kind="primary"
@@ -270,13 +343,23 @@ const JobRow = memo(function JobRow({
             {job.type === 'render' ? 'Retry' : 'Retry failed'}
           </button>
         )}
+    </>
+  )
+}
+
+type JobOutputButtonsProps = Omit<JobActionsProps, 'onMessage'> & { active: boolean; gone: boolean; playable: string[] }
+
+/** Buttons that act on a job's output files and its problem list. */
+function JobOutputButtons({ job, active, gone, playable, problems, onToggleProblems, onDeleteOutputs, onAddOutputs, onUseOutputs, onOpenSplit }: JobOutputButtonsProps): React.JSX.Element {
+  return (
+    <>
         {job.type === 'extract' && job.outputs.length > 0 && (
           <button onClick={() => window.api.openPath(job.outputs[0]!.replace(/[\/][^\/]*$/, ''))} title="Open the folder the files were saved to">
             Open folder
           </button>
         )}
         {job.type !== 'extract' && (job.failed > 0 || job.skipped > 0) && (
-          <button title={problems ? 'Hide the list of failed and skipped files' : 'List the files that failed or were skipped, with the reason for each'} onClick={() => void showProblems()}>
+          <button title={problems ? 'Hide the list of failed and skipped files' : 'List the files that failed or were skipped, with the reason for each'} onClick={onToggleProblems}>
             {problems ? 'Hide' : 'Show'} problems
           </button>
         )}
@@ -348,21 +431,9 @@ const JobRow = memo(function JobRow({
             Remove from list
           </button>
         )}
-      </div>
-      {problems && (
-        <ul className="problem-list">
-          {problems.length === 0 && <li className="muted">No problems.</li>}
-          {problems.map((p, i) => (
-            <li key={i} title={p.src}>
-              <span className={`pill ${p.status === 'failed' ? 'warn' : ''}`}>{p.status}</span> {p.src.split(/[\\/]/).pop()}
-              <span className="muted"> — {p.error ?? p.note}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    </>
   )
-})
+}
 
 export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance, onAddOutputs, onUseOutputs, onOpenSplit }: Props): React.JSX.Element {
   const [view, setView] = useState<'list' | 'archive'>('list')

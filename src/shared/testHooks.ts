@@ -172,6 +172,16 @@ export function testBundleSavePath(env: Record<string, string | undefined>, isPa
   return p && /\.zip$/i.test(p) ? p : null
 }
 
+/** Test-only (4925b): answers the "Export subtitles" save dialog with MM_TEST_SUBTITLE_PATH (a *.srt / *.vtt path). Same conditions as every hook. */
+export function testSubtitleSavePath(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_SUBTITLE_PATH']
+  return p && /\.(srt|vtt)$/i.test(p) ? p : null
+}
+
+/** Test-only (4925b): MM_TEST_TRANSCRIPT=1 registers a stub speech engine that returns fixed cues, so a check needs no speech model. Same conditions as every hook. */
+export const testTranscriptOn = (env: Record<string, string | undefined>, isPackaged: boolean): boolean => testHooksOn(env, isPackaged) && env['MM_TEST_TRANSCRIPT'] === '1'
+
 /**
  * Test-only: answers the Open project dialog (which a script cannot click) with MM_TEST_OPEN_PATH. Only a *.montage.json path,
  * and only where `testHooksOn`; an installed build always shows the real dialog.

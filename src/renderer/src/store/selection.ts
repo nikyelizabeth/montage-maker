@@ -62,8 +62,20 @@ export function selectedRefs(): ClipRef[] {
 
 let seen: Arrangement | null = null
 let existing = new Set<string>()
+/** Selection of each sequence that is not the active one (view state; switching tabs restores it). */
+const stashed = new Map<string, Selection>()
+let seenSequence = store.getState().activeSequence
 store.subscribe(() => {
-  const a = store.getState().project.arrangement
+  const st = store.getState()
+  if (st.activeSequence !== seenSequence) {
+    stashed.set(seenSequence, sel)
+    const back = stashed.get(st.activeSequence)
+    stashed.delete(st.activeSequence)
+    seenSequence = st.activeSequence
+    seen = null
+    emit(back ?? { keys: new Set(), anchor: null })
+  }
+  const a = st.project.arrangement
   if (a === seen) return
   seen = a
   if (!sel.keys.size && !sel.anchor) return

@@ -1,6 +1,6 @@
 import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
-import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, rampRefusal, setClipDuration, setClipFields, setClipRamp, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
 import { defaultAdjustmentLayer, isAdjustmentLayer, setAdjustmentGrade } from '../montage/adjustmentLayers'
 import { cleanKey, setKey, type KeySpec } from '../montage/keyOps'
@@ -23,7 +23,7 @@ import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferP
 import { rippleRemove } from '../montage/ripple'
 import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
 import { cutToBeat, parseSeconds } from '../montage/cutToBeat'
-import { CONFORM_SPEED_MIN, SPEED_MAX, SPEED_MIN } from '../montage/speed'
+import { CONFORM_SPEED_MIN, SPEED_MAX, SPEED_MIN, type SpeedKey } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
@@ -68,7 +68,7 @@ import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
 import { drawOrder, restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
-import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
+import { SUBTITLE_STYLE, TITLE_STYLE, TEXT_PLACEMENTS, blockIds, newTextId, parseSrt } from '../montage/text'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 import { groupClips, groupRefusal, ungroupClip, ungroupRefusal } from './compound'
@@ -105,6 +105,17 @@ const db1 = (n: number): string => `${Math.round(n * 10) / 10} dB`
 const resolve = (a: Args, abs: string, rel: string, cur: number, lo: number, hi: number): number => clampTo(a[abs] !== undefined ? (a[abs] as number) : cur + (a[rel] as number), lo, hi)
 
 const arr = (d: Draft<Project> | Project): Arrangement => d.arrangement as unknown as Arrangement
+
+/** `clip.ramp` args: the keys ("seconds:speed" strings), null for `clear`, undefined when neither or both are given. */
+function rampKeysArg(a: Record<string, unknown>): SpeedKey[] | null | undefined {
+  const keys = a.keys as string[] | undefined
+  if (a.clear === true) return keys?.length ? undefined : null
+  if (!keys?.length) return undefined
+  return keys.map((s) => {
+    const [t, v] = String(s).split(':')
+    return { t: Number(t), speed: Number(v) }
+  })
+}
 const fx = (added: number, removed: number, changed: number, note: string): Effect => ({ added, removed, changed, note })
 const refsOf = (a: Args): ClipRef[] => a.refs as ClipRef[]
 const sceneOf = (p: Project, id: unknown): Scene | undefined => arr(p).scenes.find((s) => s.id === id)
@@ -1271,6 +1282,33 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'clip.ramp',
+    destructive: false,
+    description:
+      'Speed ramp (variable speed) on a video clip: `keys` are "seconds:speed" pairs (seconds of play time from the clip start, speed 0.25 to 4; speed is linear between keys, 2 to 32 keys), or `clear` true to remove the ramp. The sound of a ramped clip is silent. With `ripple` (default true) the clip length is re-fitted so the same stretch of video plays.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, keys: { t: 'strs', max: 32, optional: true }, clear: { t: 'bool', optional: true }, ripple: { t: 'bool', optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      const keys = rampKeysArg(a)
+      if (keys === undefined) return 'Give either keys ("seconds:speed" pairs) or clear true.'
+      const l = locate(arr(p), a.ref as ClipRef)!
+      return rampRefusal(l.clip, keys, p.media.find((m) => m.id === l.clip.sourceId) as never)
+    },
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const lenBefore = l.clip.duration
+      setClipRamp(l.clip, rampKeysArg(a) ?? null, a.ripple !== false, d.render.fps)
+      if (l.clip.duration !== lenBefore) settleEdits(arr(d), d.render.fps)
+      return {
+        ...fx(0, 0, 1, 'Changes 1 clip'),
+        ...(l.clip.duration !== lenBefore ? { facts: [`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`] } : {})
+      }
+    }
+  },
+  {
     name: 'clip.freeze',
     destructive: false,
     description: 'Freeze frame: show the frame of a video clip at `at` (seconds into its panel lane) as a still for `seconds` (the clip is split there; later clips move later). The freeze is silent.',
@@ -1661,6 +1699,48 @@ const defs: OpDef[] = [
       }
       A.texts = [...texts, t] as never
       return fx(1, 0, 0, 'Adds 1 title')
+    }
+  },
+  {
+    name: 'text.addCaptions',
+    destructive: false,
+    description:
+      'Add automatic captions from a speech transcript as one editable subtitle text over the whole picture. `srt` is the transcript as SRT (times from the start of the source); `offset` shifts it onto the montage. `asset`, `source`, `lang` and `by` record where it came from, so it is marked out of date if the source analysis changes.',
+    target: 'project',
+    params: {
+      srt: { t: 'str', max: 400_000 },
+      offset: { t: 'num', min: -86_400, max: 86_400, optional: true },
+      name: { t: 'str', max: 120, optional: true },
+      asset: ID,
+      source: { t: 'str', max: 200 },
+      lang: { t: 'str', max: 16 },
+      by: { t: 'str', max: 80 }
+    },
+    risk: () => 'safe',
+    check: (_p, a) => (parseSrt(a.srt as string).blocks.length ? null : 'There are no readable captions in that transcript.'),
+    apply: (d, a) => {
+      const A = arr(d)
+      const texts = A.texts ?? []
+      const off = (a.offset as number | undefined) ?? 0
+      const blocks = parseSrt(a.srt as string)
+        .blocks.map((b) => ({ ...b, at: Math.max(0, (b.at ?? 0) + off) }))
+        .filter((b) => (b.at ?? 0) + (b.duration ?? 0) > 0)
+      const ids = blockIds(blocks.length)
+      const t: TextScript = {
+        id: newTextId(texts),
+        name: (a.name as string | undefined) || 'Captions',
+        kind: 'script',
+        target: 'frame',
+        start: 0,
+        ...TEXT_PLACEMENTS[3].box,
+        blocks: blocks.map((b, i) => ({ ...b, id: ids[i] })),
+        perBlock: 3,
+        gap: 0,
+        style: SUBTITLE_STYLE,
+        captions: { asset: a.asset as string, source: a.source as string, lang: a.lang as string, by: a.by as string }
+      }
+      A.texts = [...texts, t] as never
+      return fx(1, 0, 0, `Adds captions (${blocks.length} lines)`)
     }
   },
   {

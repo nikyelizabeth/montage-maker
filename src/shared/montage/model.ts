@@ -134,6 +134,8 @@ export interface ClipInstance {
   kf?: KeyframeMap
   /** Playback speed 0.25..4 (unset: 1; see `speed.ts`). Older builds play at normal speed. */
   speed?: number
+  /** SF-1 speed ramp keys (see `speed.ts` `Remap.ramp`). Older builds ignore it (project `requires` 'speed-ramp'). */
+  ramp?: import('./speed').SpeedKey[]
   /**
    * High-fps conform (CE-slowmo-conform): speed came from project_fps/source_fps and may be below 0.25.
    * Older builds ignore the flag and clamp the stored speed on load.
@@ -143,6 +145,8 @@ export interface ClipInstance {
   reverse?: boolean
   /** A freeze frame: the single frame at `in`, shown for the clip's whole length (silent). */
   freeze?: boolean
+  /** Boomerang: seconds of source in one forward-then-back leg (see `speed.ts` `Remap.boomerang`). Silent. Older builds play forward. */
+  boomerang?: number
   /** The clip's own sound is left out. */
   muteAudio?: boolean
   /**
@@ -496,6 +500,8 @@ export interface TextScript {
    * (texts on the whole montage, without a repeat rule). Blocks with their own `duration` keep it.
    */
   fit?: TextFit
+  /** K9: set on automatic captions (see `captions.ts`): the analysis they were made from, for stale marking. */
+  captions?: { asset: string; source: string; lang: string; by: string }
 }
 
 /** 'range': the blocks share the range (by text length unless 'equal'); 'scenes': spread over the original scenes in the range. */

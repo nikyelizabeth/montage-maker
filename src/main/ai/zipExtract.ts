@@ -82,43 +82,81 @@ export interface ExtractResult {
   hashes: Record<string, string>
 }
 
+export interface ExtractOptions {
+  /**
+   * Optional single directory prefix inside the zip (must end with `/`, e.g. `Release/`). Entries under that
+   * prefix are rewritten to the flat basename before the allowlist check; directory-only entries are skipped.
+   */
+  stripPrefix?: string
+}
+
+const STRIP_PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\/$/
+
+/** Normalises a zip entry name to a flat allowlist name, or null to skip (directory marker under stripPrefix). */
+export function flatZipName(raw: string, stripPrefix?: string): string | null {
+  if (stripPrefix) {
+    if (!STRIP_PREFIX_RE.test(stripPrefix)) throw new ZipExtractError('name', `Bad strip prefix: ${stripPrefix.slice(0, 40)}`)
+    // Directory markers for the prefix itself (or empty after strip) are ignored.
+    if (raw === stripPrefix || raw.endsWith('/')) return null
+    if (!raw.startsWith(stripPrefix)) throw new ZipExtractError('name', `Zip entry outside strip prefix: ${raw.slice(0, 80)}`)
+    const name = raw.slice(stripPrefix.length)
+    if (/[\\/:]/.test(name) || name.startsWith('.') || name.split('/').includes('..') || !name) {
+      throw new ZipExtractError('name', `Unsafe name in zip: ${raw.slice(0, 80)}`)
+    }
+    return name
+  }
+  if (/[\\/:]/.test(raw) || raw.startsWith('.') || raw.split('/').includes('..')) {
+    throw new ZipExtractError('name', `Unsafe name in zip: ${raw.slice(0, 80)}`)
+  }
+  return raw
+}
+
 /**
  * Extracts `zipPath` into `destDir` (replaced). Only the names in `allowed` are accepted: any other entry (folder,
  * `..`, absolute path, drive, backslash, link, a file the manifest does not list) fails the whole extraction before
  * anything is written to `destDir`. Every name in `required` must be present.
  */
-export async function extractZip(zipPath: string, destDir: string, allowed: readonly string[], required: readonly string[] = []): Promise<ExtractResult> {
+export async function extractZip(
+  zipPath: string,
+  destDir: string,
+  allowed: readonly string[],
+  required: readonly string[] = [],
+  opts: ExtractOptions = {}
+): Promise<ExtractResult> {
   const allow = new Set(allowed)
   const buf = await readFile(zipPath)
   const entries = readCentralDirectory(buf)
   const seen = new Set<string>()
+  const planned: Array<{ entry: Entry; name: string }> = []
   let total = 0
   for (const e of entries) {
-    if (/[\\/:]/.test(e.name) || e.name.startsWith('.') || e.name.split('/').includes('..')) throw new ZipExtractError('name', `Unsafe name in zip: ${e.name.slice(0, 80)}`)
-    if (!allow.has(e.name) || !isFlatName(e.name)) throw new ZipExtractError('unlisted', `The zip contains a file that is not on the list: ${e.name.slice(0, 80)}`)
-    if (seen.has(e.name.toLowerCase())) throw new ZipExtractError('duplicate', `Duplicate name in zip: ${e.name}`)
-    seen.add(e.name.toLowerCase())
-    if (e.usize > MAX_ZIP_FILE_BYTES) throw new ZipExtractError('size', `File too large: ${e.name}`)
+    const name = flatZipName(e.name, opts.stripPrefix)
+    if (name === null) continue
+    if (!allow.has(name) || !isFlatName(name)) throw new ZipExtractError('unlisted', `The zip contains a file that is not on the list: ${e.name.slice(0, 80)}`)
+    if (seen.has(name.toLowerCase())) throw new ZipExtractError('duplicate', `Duplicate name in zip: ${name}`)
+    seen.add(name.toLowerCase())
+    if (e.usize > MAX_ZIP_FILE_BYTES) throw new ZipExtractError('size', `File too large: ${name}`)
     total += e.usize
     if (total > MAX_ZIP_TOTAL_BYTES) throw new ZipExtractError('size', 'The zip unpacks to too much data')
+    planned.push({ entry: e, name })
   }
   for (const r of required) if (!seen.has(r.toLowerCase())) throw new ZipExtractError('missing', `The zip lacks ${r}`)
 
   // Decode everything in memory first; nothing touches destDir until all entries passed.
   const files: Array<{ name: string; data: Buffer }> = []
-  for (const e of entries) {
-    if (e.offset + 30 > buf.length || buf.readUInt32LE(e.offset) !== 0x04034b50) throw new ZipExtractError('format', `Bad local header for ${e.name}`)
+  for (const { entry: e, name } of planned) {
+    if (e.offset + 30 > buf.length || buf.readUInt32LE(e.offset) !== 0x04034b50) throw new ZipExtractError('format', `Bad local header for ${name}`)
     const start = e.offset + 30 + buf.readUInt16LE(e.offset + 26) + buf.readUInt16LE(e.offset + 28)
-    if (start + e.csize > buf.length) throw new ZipExtractError('format', `Truncated data for ${e.name}`)
+    if (start + e.csize > buf.length) throw new ZipExtractError('format', `Truncated data for ${name}`)
     const raw = buf.subarray(start, start + e.csize)
     let data: Buffer
     try {
       data = e.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: Math.max(1, e.usize) })
     } catch {
-      throw new ZipExtractError('size', `Could not unpack ${e.name} (corrupt or larger than declared)`)
+      throw new ZipExtractError('size', `Could not unpack ${name} (corrupt or larger than declared)`)
     }
-    if (data.length !== e.usize) throw new ZipExtractError('size', `Unpacked size differs from the header for ${e.name}`)
-    files.push({ name: e.name, data })
+    if (data.length !== e.usize) throw new ZipExtractError('size', `Unpacked size differs from the header for ${name}`)
+    files.push({ name, data })
   }
 
   const tmp = `${destDir}.tmp-${process.pid}-${Date.now()}`

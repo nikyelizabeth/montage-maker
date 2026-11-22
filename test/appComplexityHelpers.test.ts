@@ -66,4 +66,15 @@ test('appStudioStripLine covers player, media tools, and studio labels', () => {
     }),
     'Image Studio · Untitled'
   )
+  assert.equal(
+    appStudioStripLine({
+      view: 'documents',
+      studio: 'video',
+      projectName: 'DocProject',
+      mediaTools: false,
+      playerTitle: null,
+      queueLen: 0
+    }),
+    'Documents · DocProject'
+  )
 })

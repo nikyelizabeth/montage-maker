@@ -45,7 +45,7 @@ export function ImageFiltersPanel({ filters, onChange }: { filters: ImageFilterE
       />
       <Button onClick={() => set([...filters, newImageFilter(chosen, nextId())])} disabled={filters.length >= MAX_IMAGE_FILTERS} data-testid="fx-add">Add effect</Button>
       {filters.map((e, i) => (
-        <div key={e.id} data-testid="fx-entry" style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--border, #444)', paddingTop: 6 }}>
+        <div key={e.id} data-testid="fx-entry" style={{ display: 'flex', flexDirection: 'column', gap: 4, borderTop: '1px solid var(--border)', paddingTop: 6 }}>
           <Checkbox label={IMAGE_FILTERS[e.name].label} checked={e.enabled} onChange={(v) => patch(e.id, (x) => ({ ...x, enabled: v }))} testId={`fx-enabled-${i}`} />
           {IMAGE_FILTERS[e.name].params.map((d) => (
             <Slider

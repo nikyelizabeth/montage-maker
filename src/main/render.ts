@@ -74,6 +74,7 @@ import { ensureUserLutCube } from './library/lutStore'
 import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
+import { flattenCompounds } from '../shared/oplayer/compound'
 import { ffDynamic, ffGrade, ffLens, ffLook, ffUserLut, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import {
   arrangementUsesAspectReframe,
@@ -1802,7 +1803,7 @@ export async function sampleBatch(
  * then seed + batch for the rest, shuffled per video when that option is on.
  */
 export function batchArrangement(project: Project, b: number): Arrangement {
-  return b === 0 ? effectiveArrangement(project) : effectiveArrangement(project, generateArrangement(project, { batch: b }), b)
+  return b === 0 ? effectiveArrangement(project, flattenCompounds(project)) : effectiveArrangement(project, generateArrangement(project, { batch: b }), b)
 }
 
 /** Rough bytes for the disk check: segments + panel streams in the cache/work area, plus the final file. */
@@ -2110,6 +2111,16 @@ async function prepareRunOverlays(o: {
   // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
   const overlayKey = workBefore ? await overlaysKey(overlays, work, (await filesUnder(work)).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
   return { overlays, overlayKey }
+}
+
+/** Adds `ms` to a stage's time in this run's stats (replaces it unless `add`); nothing when no stats are kept. */
+function addStageMs(stats: BatchStats | null, stage: StageId, ms: number, add = false): void {
+  if (stats) stats.ms[stage] = (add ? (stats.ms[stage] ?? 0) : 0) + ms
+}
+
+/** The single full-frame clip the run can encode straight from its source, or null when the run may not (or can't) go direct. */
+function probeDirectClip(conditions: Parameters<typeof mayRenderDirect>[0], probe: () => DirectClip | null): DirectClip | null {
+  return mayRenderDirect(conditions) ? probe() : null
 }
 
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
@@ -2429,20 +2440,11 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   // Single full-frame matching clip: skip intermediate segments and encode once from the source.
   // Not with equal parts, versions, cuts, JPEG 2000, layer media, or benchmark timing hooks.
   // (Picture-stream remux is skipped for this path; one encode writes the finished file.)
-  const mayDirect = mayRenderDirect({
-    sceneCount,
-    split: !!split,
-    versions: versions.length,
-    cut: !!cut,
-    j2k: !!j2k,
-    skipMain,
-    layerMedia: !!project.layerMedia?.length,
-    timing: !!hooks.onTiming,
-    referenceOut: !!hooks.referenceOut,
-    laneMod: laneMod.size
-  })
   const segTag = segmentCacheTag(segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H), hdrOf(s))
-  const directProbe = mayDirect ? directClipOf(planAll(segTag)[0], s, hooks.colors) : null
+  const directProbe = probeDirectClip(
+    { sceneCount, split: !!split, versions: versions.length, cut: !!cut, j2k: !!j2k, skipMain, layerMedia: !!project.layerMedia?.length, timing: !!hooks.onTiming, referenceOut: !!hooks.referenceOut, laneMod: laneMod.size },
+    () => directClipOf(planAll(segTag)[0], s, hooks.colors)
+  )
 
   let t0 = Date.now()
   let direct: DirectClip | null = null
@@ -2457,7 +2459,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     scenes = await prepareWithFallback()
   }
   hooks.onTiming?.('segments', Date.now() - t0)
-  if (stats) stats.ms.prepare = Date.now() - t0
+  addStageMs(stats, 'prepare', Date.now() - t0)
 
   const work = await dirs.work()
   const { scratchJ2k, part, sealing, route } = await runOutputSetup({ j2k, protectedRun, hooks, work, outFile })
@@ -2545,19 +2547,19 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       hooks,
       sealedAudioFiles
     })
-    if (stats) stats.ms.audio = Date.now() - a0
+    addStageMs(stats, 'audio', Date.now() - a0)
     a0 = Date.now()
     setPhase('overlays', 0)
     report('audio', 0.84)
     const { overlays, overlayKey } = await prepareRunOverlays({ project, project0, arrangement, b, totalFrames0, cut, hooks, work, W, H, signal, pictureOn })
-    if (stats) stats.ms.overlays = Date.now() - a0
+    addStageMs(stats, 'overlays', Date.now() - a0)
     hooks.onTiming?.('stitch', Date.now() - t0)
     // Overlays need prepared panel streams: leave the direct path and prepare them now.
     if (direct && overlays) {
       direct = null
       const p0 = Date.now()
       scenes = await prepareWithFallback()
-      if (stats) stats.ms.prepare = (stats.ms.prepare ?? 0) + (Date.now() - p0)
+      addStageMs(stats, 'prepare', Date.now() - p0, true)
     }
 
     /** Checks a finished file (removed when it fails); `frames`: its exact number of video frames. */

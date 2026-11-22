@@ -81,7 +81,8 @@ import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSoc
 import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
 import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
-import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { registerTranscriber } from '../shared/mediaIndex'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -197,6 +198,7 @@ import { registerFxPresetIpc } from './fxPresets'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
 import { registerInterchangeIpc } from './interchange/ipc'
+import { registerIngestIpc } from './ingest/ipc'
 import { checkShellPath } from './shellOpen'
 import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
@@ -320,6 +322,8 @@ import {
   findPathDuplicates,
   libraryHashes,
   libraryLoudness,
+  libraryTranscriptSrt,
+  libraryAnalysisSources,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -402,6 +406,7 @@ import { ModelManager } from './models/manager'
 import { modelsRoot } from './models/download'
 import { CLIP_MODEL_ID, MODELS } from '../shared/models'
 import { LlamaServer, createPrepare, defaultWatchdog, pickVariant } from './ai/llamaServer'
+import { WhisperHost, createWhisperPrepare } from './ai/whisperTranscriber'
 import { createEmbedService } from './index/embedMain'
 import { createTrackService } from './index/trackMain'
 import { capabilitiesFor } from '../shared/entitlements'
@@ -1210,13 +1215,27 @@ function modelCapabilities(): ReturnType<typeof capabilitiesFor> {
   }
   return capabilitiesFor({ inProfile: true, isAdmin })
 }
+const modelsRootPath = (): string => modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER))
+const whisper = new WhisperHost({ prepare: createWhisperPrepare(modelsRootPath()) })
+const syncWhisperFromStatus = async (): Promise<void> => {
+  if (inDecoy() || isLocked()) {
+    whisper.clear()
+    return
+  }
+  const st = await models.status()
+  await whisper.sync((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
+}
 const models = new ModelManager({
-  root: modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)),
+  root: modelsRootPath(),
   entries: MODELS,
   caps: modelCapabilities,
   blocked: () => inDecoy() || isLocked(),
-  onEvent: (kind) => logSecurityEvent(kind),
+  onEvent: (kind) => {
+    logSecurityEvent(kind)
+    if (kind === 'model-verified' || kind === 'model-removed') void syncWhisperFromStatus()
+  },
   beforeRemove: async () => {
+    whisper.clear()
     await llama.stop().catch(() => {})
     await embedService.stop().catch(() => {})
     await trackService.stop().catch(() => {})
@@ -1258,7 +1277,7 @@ void soundPacks.init().catch(() => {})
 
 /** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
 const llama = new LlamaServer({
-  prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
+  prepare: createPrepare(modelsRootPath(), MODELS, async () => {
     const st = await models.status()
     return pickVariant((id) => st.models.some((m) => m.id === id && m.state === 'installed'))
   }),
@@ -1326,6 +1345,7 @@ async function assistantStatus(): Promise<AssistantStatus> {
 function stopAiForLock(): void {
   models.cancelAll()
   soundPacks.cancelActive()
+  whisper.clear()
   assistant.clear()
   chats.reset()
   cloud.cancel()
@@ -2174,6 +2194,26 @@ function registerIpc(): void {
     const text = utf16 ? buf.subarray(2).toString('utf16le') : buf.toString('utf8').replace(/^\uFEFF/, '')
     return { name: path.basename(file), text }
   })
+  // K9: the speech transcript of a Library item as SRT (read in main, where the analysis lives).
+  handle('text:captionSources', (_e, ids: unknown) =>
+    Array.isArray(ids) && ids.length <= 500 && ids.every((i) => typeof i === 'string' && i.length < 200) ? libraryAnalysisSources(ids as string[]) : {}
+  )
+  handle('text:captionsFromAsset', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSrt(id) : { error: 'Pick one Library item.' }))
+  // K9: write a caption text as .srt / .vtt to a file the user picks.
+  handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {
+    if (typeof text !== 'string' || !text || text.length > 5 * 1024 * 1024) throw new Error('There are no captions to save.')
+    const vtt = kind === 'vtt'
+    const hooked = testSubtitleSavePath(process.env, app.isPackaged)
+    if (hooked) { await writeFile(hooked, text, 'utf8'); return { ok: true as const, name: path.basename(hooked) } }
+    const res = await dialog.showSaveDialog(win!, {
+      title: vtt ? 'Export subtitles (WebVTT)' : 'Export subtitles (SRT)',
+      defaultPath: path.join(app.getPath('documents'), (str(suggested) || 'Subtitles').replace(/[\\/:*?"<>|]/g, '_') + (vtt ? '.vtt' : '.srt')),
+      filters: [vtt ? { name: 'WebVTT (.vtt)', extensions: ['vtt'] } : { name: 'Subtitles (.srt)', extensions: ['srt'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    await writeFile(res.filePath, text, 'utf8')
+    return { ok: true as const, name: path.basename(res.filePath) }
+  })
   // DAW-D10b cp4b: sampler patch files (JSON patch or SFZ). The renderer parses the text; the sample files are then resolved
   // relative to the patch file's folder and imported through the normal media path (encrypted for protected profiles).
   handle('sampler:openPatch', async () => {
@@ -2901,6 +2941,7 @@ function registerIpc(): void {
     })
   }
   registerInterchangeIpc(handle)
+  registerIngestIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
   let midiHost: MidiCaptureHost | null = null
@@ -4197,6 +4238,9 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   installTestWindowBehaviour()
+  // 4925b test hook: a stub speech engine with fixed cues (unpackaged, MM_TEST_HOOKS=1 + isolated data only).
+  if (testTranscriptOn(process.env, app.isPackaged))
+    registerTranscriber({ id: 'test-stub', transcribe: async () => ({ lang: 'en', segments: [{ start: 0, end: 1.5, text: 'Hello from the test' }, { start: 1.5, end: 3, text: 'Second caption line' }] }) })
   installAppPermissionPolicy(process.env['ELECTRON_RENDERER_URL'] || undefined)
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
@@ -4379,6 +4423,7 @@ app.whenReady().then(async () => {
         else cancelProxies()
       } else {
         if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
+        void syncWhisperFromStatus()
         void sendPendingProject()
         void flushHardwareCache()
         void ensureSettings().then(async (s) => {

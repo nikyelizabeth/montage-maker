@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { pathKey } from '../../../shared/sceneCollapse'
+import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
+import { activePreview } from '../preview/active'
+import * as projectStore from './project'
 import { defaultTimelineView, parseTimelineView, pruneOrder, sameTimelineView, type TimelineViewState } from '../../../shared/timelineView'
 
 /**
@@ -94,6 +97,56 @@ export function applyRemoteTimelineView(v: TimelineViewState): void {
   if (!router) schedulePersist()
   notify()
 }
+
+/** What a sequence tab remembers while it is not the active one (view state, never saved in the project). */
+export interface SequenceViewStash {
+  zoom: number | null
+  scrollX: number
+  playhead: number
+}
+const sequenceViews = new Map<string, SequenceViewStash>()
+
+/**
+ * Sequence tab switch: keeps `from`'s zoom, scroll and playhead, applies `to`'s (or the defaults for one never
+ * shown), and returns the playhead to restore (null = leave it). Other timeline view state is shared by all tabs.
+ */
+export function switchSequenceView(from: string, to: string, playhead: number): number | null {
+  sequenceViews.set(from, { zoom: current.zoom, scrollX: current.scrollX, playhead })
+  const back = sequenceViews.get(to)
+  patchTimelineView({ zoom: back?.zoom ?? null, scrollX: back?.scrollX ?? 0 })
+  return back?.playhead ?? null
+}
+
+/** Forget a sequence's remembered view (the sequence was removed, or a different project opened). */
+export function forgetSequenceView(id?: string): void {
+  if (id === undefined) sequenceViews.clear()
+  else sequenceViews.delete(id)
+}
+
+export const peekSequenceView = (id: string): SequenceViewStash | undefined => sequenceViews.get(id)
+
+/** Harness read-out of the timeline view state (read-only). */
+if (typeof window !== 'undefined') (window as unknown as { __mmTimelineView?: unknown }).__mmTimelineView = { get: getTimelineView }
+
+let seenSeq =projectStore.getState().activeSequence
+let seenFile = projectStore.getState().filePath
+projectStore.subscribe(() => {
+  const st = projectStore.getState()
+  const ids = new Set((st.canonical.sequences ?? []).map((q) => q.id))
+  for (const id of [...sequenceViews.keys()]) if (id !== MAIN_SEQUENCE_ID && !ids.has(id)) sequenceViews.delete(id)
+  if (st.filePath !== seenFile) {
+    // Another project: nothing remembered carries over.
+    seenFile = st.filePath
+    seenSeq = st.activeSequence
+    sequenceViews.clear()
+    return
+  }
+  if (st.activeSequence === seenSeq) return
+  const from = seenSeq
+  seenSeq = st.activeSequence
+  const t = switchSequenceView(from, st.activeSequence, activePreview()?.now() ?? 0)
+  if (t !== null) setTimeout(() => activePreview()?.seek(t), 0)
+})
 
 /** Pop-out windows: where local changes go (null in the editor). */
 export function setTimelineViewRouter(r: ((v: TimelineViewState) => void) | null): void {

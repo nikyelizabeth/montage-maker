@@ -10,6 +10,8 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Credits roll and crawl](credits-roll.md) — rolling / crawling credits generator
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
+- [Speed curves (ramps)](speed-ramps.md) — Inspector speed curve over time (presets, Apply = one undo; not optical flow)
+- [Freeze, reverse and boomerang](freeze-reverse-boomerang.md) — reverse, forward/back boomerang, freeze frame at playhead
 - [Film look](film-look.md) — Grain, Soft glow, and Vignette (first-slice film-style looks; no brand names)
 - [Blend modes](blend-modes.md) — overlay / background layer blend registry (preview = export; no brand names)
 - [Luma key](luma-key.md) — threshold / softness / invert on clips, overlays and panels (preview = export; colour key later)
@@ -34,5 +36,5 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Insert, overwrite, replace and fit to fill](three-four-point-edits.md) — three/four-point edits from the source monitor
 - [Match frame](match-frame.md) — F / Shift+R between program playhead and source monitor
 - [Trim mode](trim-mode.md) — two-up view of a cut; ripple, roll, slip, slide with keys and J / K / L (Shift+T)
-- [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values)
+- [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values, timeline edge drag)
 - [Subclips and chapter markers](subclips-and-chapters.md) — named ranges of a library clip; marker cue list / client notes / chapter list (video platforms)

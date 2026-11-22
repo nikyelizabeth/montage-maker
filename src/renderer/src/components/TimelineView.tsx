@@ -47,6 +47,7 @@ import { getTimelineView, patchTimelineView, useTimelineView } from '../store/ti
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
 import { registerCombinedLink, setCombinedPlayheadSeconds, videoSeekedLinked } from '../store/combinedPlayheadLink'
 import { OverviewStrip } from './OverviewStrip'
+import { SequenceTabs } from './SequenceTabs'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
 import { HoverLine, InOutFlag, LoopRange, MarkerPin, TrimHandle } from '../ui/TimelineElements'
@@ -73,6 +74,7 @@ import { lockRefusalForRefs } from '../../../shared/montage/laneLock'
 import { effectiveCommands, localCommandForKey } from '../store/keymap'
 import { platformOf } from '../store/menuItems'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
+import { selectedCompound } from '../store/compoundNav'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
 import type { Layer } from '../../../shared/montage/model'
@@ -116,6 +118,8 @@ import type { TimelineBlock as Block, TimelineModel as Model, JoinMark, TextPres
 import { computeTimelineBandLayout } from './timelineViewBandLayout'
 import { resolveTimelineHover } from './timelineViewHover'
 import { handleTimelinePointerDown } from './timelineViewPointerDown'
+import { jlDrag } from '../store/jlCuts'
+import { hasJL, jlOf, jlRefusal } from '../../../shared/montage/jl'
 import { readMusic } from '../../../shared/music/model'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../store/musicAddTrack'
 import { combinedVideoPaneHeight } from '../../../shared/combinedTimelineLayout'
@@ -195,6 +199,8 @@ const BG_BIG = 34
 const bgKey = (k: number): string => `bg:${k}`
 const BG_FILTERS = (Object.keys(FILTER_LABELS) as FilterName[]).filter((f) => f !== 'none')
 const EDGE_PX = 6
+/** Height of the J/L sound strip at the bottom of a clip, px. */
+const JL_BAND_PX = 5
 const SNAP_PX = 8
 const DRAG_PX = 4
 const KIND_COLOR: Record<string, string> = { image: kindTrackVar('image'), gif: kindTrackVar('gif'), video: kindTrackVar('video') }
@@ -470,6 +476,16 @@ function buildTimelineSceneStripContextMenuItems(
   return items
 }
 
+/** Group / Ungroup / Open compound entries for the selected clips (the same commands as Ctrl K). */
+function compoundMenuItems(refs: ClipRef[]): MenuItem[] {
+  const compound = selectedCompound(store.getState().project, refs)
+  const entry = (id: string, disabled: boolean): MenuItem => ({ label: commandById(id)?.label ?? id, title: commandById(id)?.description, disabled, onSelect: () => void runCommand(id) })
+  const items: MenuItem[] = [entry('timeline.groupCompound', refs.length < 2)]
+  if (compound) items.push(entry('timeline.ungroupCompound', false), entry('timeline.openCompound', false))
+  items.push({ separator: true, label: '' })
+  return items
+}
+
 function buildTimelineClipContextMenuItems(
   refs: ClipRef[],
   item: MediaItem,
@@ -546,6 +562,7 @@ function buildTimelineClipContextMenuItems(
         onSelect: () => acts.toggleDisable()
       },
       { separator: true, label: '' },
+      ...compoundMenuItems(refs),
       {
         label: commandById('timeline.delete')?.label ?? 'Lift',
         title: commandById('timeline.delete')?.description ?? 'Lift the clip(s) and leave a gap (Delete)',
@@ -993,6 +1010,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (y < headerH || y >= g.h - bottomH) return -1
     const p = Math.floor((y - headerH + g.sy) / rowH)
     return p >= 0 && p < rowList.length ? rowList[p] : -1
+  }
+  /** The bottom strip of a panel row (J/L sound-edge handles, see drawJlStrip). */
+  const inJlBand = (y: number): boolean => {
+    const g = geo()
+    return y >= headerH && y < g.h - bottomH && rowH - (((y - headerH + g.sy) % rowH) + rowH) % rowH <= JL_BAND_PX + 2
   }
   /** Track header content for panel row `r`: a sub-label when the row is tall enough; M/S (+ lock/hide/colour when wide). */
   const headerCtl = (r: number): { sub: string; btns: boolean; lockBtns: boolean; trackBtns: boolean } => {
@@ -2802,6 +2824,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         inPanelsSummary,
         rulerH,
         rowAt,
+        inJlBand,
         timeAt,
         xOf,
         joinNear,
@@ -3006,6 +3029,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         setSelection,
         trimDrag,
         slipDrag,
+        jlDrag,
         textEdit,
         textEditLabel,
         editTextFields,
@@ -4307,6 +4331,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
 
   return (
     <footer className="timeline tl-editor">
+      <SequenceTabs />
       {timelineShellToolbar()}
       {timelineShellStoryboard()}
       {timelineShellOverview()}
@@ -4347,6 +4372,34 @@ function laneLockRefusalNote(
   return lockRefusalForRefs(a, refs, (panel) => panels[panel.index] ?? null)
 }
 
+/**
+ * J/L sound extent: a thin bar along the clip's bottom edge from where the sound starts to where it ends, with a
+ * grab tab at each end. Shown for selected clips and for any clip that already has a cut; the picture is unchanged.
+ */
+function drawJlStrip(
+  c: CanvasRenderingContext2D,
+  b: Model['rows'][number][number],
+  y: number,
+  rowH: number,
+  X: (t: number) => number,
+  selected: boolean,
+  ink: string
+): void {
+  if (jlRefusal(b.clip, !!b.item && b.item.kind === 'video' && b.item.hasAudio !== false)) return
+  const cut = hasJL(b.clip)
+  if (!selected && !cut) return
+  const o = jlOf(b.clip)
+  const x0 = X(b.x0 - o.audioIn)
+  const x1 = X(b.x1 + o.audioOut)
+  const top = y + rowH - 2 - JL_BAND_PX
+  c.fillStyle = ink
+  c.globalAlpha = cut ? 0.95 : 0.6
+  c.fillRect(x0, top, Math.max(1, x1 - x0), JL_BAND_PX)
+  c.fillRect(x0 - 1, top - 2, 3, JL_BAND_PX + 2)
+  c.fillRect(x1 - 2, top - 2, 3, JL_BAND_PX + 2)
+  c.globalAlpha = 1
+}
+
 function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, merged: boolean, laneLocked = false): void {
   const { c, col, kinds, rowH, t0, t1, X, pps, keys } = d
   const disabledHatch = c.createPattern(hatchTile(col.muted), 'repeat')
@@ -4384,6 +4437,7 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
       c.lineWidth = 2
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
     }
+    if (b.ref && rowH >= 18) drawJlStrip(c, b, y, rowH, X, sel, col.accent)
     if (w > 44 && rowH >= 18) {
       c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
       const badge = speedBadge(b.clip)
@@ -4520,7 +4574,7 @@ function drawTimelineRowConformBadges(d: PanelRowsDrawCtx, row: Model['rows'][nu
   for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
     const b = row[i]
     const badge = speedBadge(b.clip)
-    if (!badge.startsWith('Conform')) continue
+    if (!badge) continue // Conform, Freeze, Boomerang, Rev, speed: all stay readable over thumbnails
     const x = X(b.x0)
     const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
     const label = badge

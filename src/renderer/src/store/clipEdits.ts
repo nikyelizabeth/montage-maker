@@ -9,11 +9,15 @@ import {
   insertClips,
   locate,
   moveClips,
+  boomerangRefusal,
+  rampRefusal,
   refKey,
   removeClips,
   replaceClipSource,
   setClipDuration,
   setClipFields,
+  setClipBoomerang,
+  setClipRamp,
   setClipSpeed,
   settleEdits,
   speedRefusal,
@@ -38,7 +42,7 @@ import { cleanGradeSpec, identityGrade, type GradeAdjustments, type GradeSpec } 
 import { cleanLensSpec, identityLens, type LensSpec } from '../../../shared/colour/lensProfile'
 import type { UserLutRef } from '../../../shared/colour/userLut'
 import { CLIP_LOUDNESS_TARGETS, clipMeasureKey, DEFAULT_CLIP_GATE, manualClipGain, type ClipGate } from '../../../shared/montage/clipLoudness'
-import { clipSpeed } from '../../../shared/montage/speed'
+import { clipSpeed, type SpeedKey } from '../../../shared/montage/speed'
 import { applyProjectOps } from './ops'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import * as store from './project'
@@ -312,6 +316,54 @@ export function applySpeed(scope: Scope, change: SpeedChange, ripple: boolean, l
         continue
       }
       setClipSpeed(l.clip, change, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/**
+ * Sets (keys) or clears (null) the speed ramp of the video clips in a scope: one undo step. Clips that can't take it (a photo,
+ * a freeze frame, a reversed clip that would use too much video) are skipped and counted.
+ */
+export function applyRamp(scope: Scope, keys: SpeedKey[] | null, ripple: boolean, label: string): { changed: number; skipped: number } {
+  const refs = scopeRefs(scope)
+  let changed = 0
+  let skipped = 0
+  if (!refs.length) return { changed, skipped }
+  editClips(`${label} (${plural(refs.length, 'clip')})`, (a, items, fps) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      const item = l?.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      if (!l || rampRefusal(l.clip, keys, item)) {
+        skipped++
+        continue
+      }
+      setClipRamp(l.clip, keys, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/**
+ * Sets (leg seconds) or clears (null) the boomerang of the video clips in a scope: one undo step. Clips that can't take it
+ * (a photo, a freeze, a reversed or ramped clip, a leg past the end of the video) are skipped and counted.
+ */
+export function applyBoomerang(scope: Scope, leg: number | null, label: string): { changed: number; skipped: number } {
+  const refs = scopeRefs(scope)
+  let changed = 0
+  let skipped = 0
+  if (!refs.length) return { changed, skipped }
+  editClips(`${label} (${plural(refs.length, 'clip')})`, (a, items) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      const item = l?.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      if (!l || boomerangRefusal(l.clip, leg, item)) {
+        skipped++
+        continue
+      }
+      setClipBoomerang(l.clip, leg)
       changed++
     }
   })

@@ -1,7 +1,16 @@
 // Model manifest (AI plan 2.3): every downloadable model/runtime file is listed here with size and SHA-256.
 // The hash is the trust anchor; the host rules only narrow where a download may come from.
 
-export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime' | 'upscale' | 'interpolate' | 'live-track'
+export type ModelRole =
+  | 'embed'
+  | 'embed-runtime'
+  | 'llm'
+  | 'llm-runtime'
+  | 'stt'
+  | 'stt-runtime'
+  | 'upscale'
+  | 'interpolate'
+  | 'live-track'
 
 /** AE-1 enhance family roles (optional on-demand packs; never bundled in the installer). */
 export const ENHANCE_ROLES = new Set<ModelRole>(['upscale', 'interpolate'])
@@ -48,10 +57,15 @@ export interface ModelEntry {
   licenceUrl: string
   revision: string
   /**
-   * `llm-runtime` only: the file names the zip may contain (flat, no folders). Extraction refuses anything else,
-   * so a zip that grows a file after the pin is not unpacked.
+   * `llm-runtime` / `stt-runtime` only: the file names the zip may contain (flat, no folders after any
+   * `extractPrefix` strip). Extraction refuses anything else, so a zip that grows a file after the pin is not unpacked.
    */
   extract?: string[]
+  /**
+   * `stt-runtime` only: single directory prefix inside the zip (e.g. `Release/`) stripped before flat-name checks.
+   * Must match one flat directory name followed by a trailing slash.
+   */
+  extractPrefix?: string
   /**
    * Separate code vs weights licence pins (required for enhance roles). Existing embed/llm rows omit these
    * and keep a single `licence` field.
@@ -91,6 +105,74 @@ const LLAMA_EXTRACT: Record<LlamaVariant, string[]> = {
   vulkan: [...LLAMA_CPU_FILES, 'ggml-vulkan.dll'],
   cpu: LLAMA_CPU_FILES
 }
+
+/**
+ * whisper.cpp Windows CPU runtime (MIT) + ggml-base multilingual weights (OpenAI Whisper MIT).
+ * Pins: GitHub release asset `digest` for b5907 `whisper-bin-x64.zip` (2026-11-22); HF x-linked-etag for ggml-base.bin.
+ * CUDA GPU zip (~700 MB) deferred — CPU is the default; optional GPU can follow as a separate pin.
+ */
+export const WHISPER_TAG = 'b5907'
+export const WHISPER_CLI_EXE = 'whisper-cli.exe'
+export const WHISPER_RUNTIME_ID = `whisper-${WHISPER_TAG}-cpu`
+export const WHISPER_RUNTIME_ZIP = 'whisper-bin-x64.zip'
+export const WHISPER_RUNTIME_PIN = {
+  size: 9168428,
+  sha256: 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
+} as const
+/** Zip entries live under this single directory; stripped before flat-name allowlist checks. */
+export const WHISPER_EXTRACT_PREFIX = 'Release/'
+/** Full flat listing of b5907 `whisper-bin-x64.zip` after stripping `Release/` (hash-verified download). */
+export const WHISPER_EXTRACT = [
+  'SDL2.dll',
+  'bench.exe',
+  'command.exe',
+  'ggml-base.dll',
+  'ggml-cpu-alderlake.dll',
+  'ggml-cpu-cannonlake.dll',
+  'ggml-cpu-cascadelake.dll',
+  'ggml-cpu-haswell.dll',
+  'ggml-cpu-icelake.dll',
+  'ggml-cpu-sandybridge.dll',
+  'ggml-cpu-skylakex.dll',
+  'ggml-cpu-sse42.dll',
+  'ggml-cpu-x64.dll',
+  'ggml.dll',
+  'llama.dll',
+  'main.exe',
+  'parakeet-cli.exe',
+  'parakeet-quantize.exe',
+  'parakeet.dll',
+  'stream.exe',
+  'test-common-utf8.exe',
+  'test-parakeet-full-diffusion.exe',
+  'test-parakeet-full-gb1.exe',
+  'test-parakeet-full-jfk.exe',
+  'test-parakeet.exe',
+  'test-vad-full.exe',
+  'test-vad.exe',
+  'test-whisper-buffer-loader.exe',
+  'test-whisper-lang-detect-abort.exe',
+  'test-whisper-zero-samples.exe',
+  'wchess.exe',
+  'whisper-bench.exe',
+  'whisper-cli.exe',
+  'whisper-command.exe',
+  'whisper-lsp.exe',
+  'whisper-quantize.exe',
+  'whisper-server.exe',
+  'whisper-stream.exe',
+  'whisper-talk-llama.exe',
+  'whisper-vad-speech-segments.exe',
+  'whisper.dll'
+] as const
+export const WHISPER_MODEL_ID = 'whisper-ggml-base'
+export const WHISPER_MODEL_FILE = 'ggml-base.bin'
+export const WHISPER_MODEL_REPO = 'ggerganov/whisper.cpp'
+export const WHISPER_MODEL_COMMIT = '5359861c739e955e79d9a303bcbc70fb988958b1'
+export const WHISPER_MODEL_PIN = {
+  size: 147951465,
+  sha256: '60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe'
+} as const
 
 /** Assistant language model (decision D10): Qwen3-4B-Instruct-2507 Q4_K_M, Apache-2.0. */
 export const LLM_MODEL_ID = 'qwen3-4b-instruct-2507-q4km'
@@ -265,6 +347,41 @@ export const MODELS: readonly ModelEntry[] = [
     licence: 'MIT (Copyright (c) 2020 Shiqi Yu)',
     licenceUrl: 'https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE',
     revision: YUNET_COMMIT
+  },
+  // K9 auto-captions: whisper.cpp CPU runtime + ggml-base multilingual weights. On-demand only (never at app start).
+  {
+    id: WHISPER_RUNTIME_ID,
+    role: 'stt-runtime',
+    files: [
+      {
+        name: WHISPER_RUNTIME_ZIP,
+        url: `https://github.com/ggml-org/whisper.cpp/releases/download/${WHISPER_TAG}/${WHISPER_RUNTIME_ZIP}`,
+        ...WHISPER_RUNTIME_PIN
+      }
+    ],
+    licence: 'MIT',
+    licenceUrl: 'https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE',
+    revision: WHISPER_TAG,
+    extract: [...WHISPER_EXTRACT],
+    extractPrefix: WHISPER_EXTRACT_PREFIX
+  },
+  {
+    id: WHISPER_MODEL_ID,
+    role: 'stt',
+    files: [
+      {
+        name: WHISPER_MODEL_FILE,
+        url: `https://huggingface.co/${WHISPER_MODEL_REPO}/resolve/${WHISPER_MODEL_COMMIT}/${WHISPER_MODEL_FILE}`,
+        ...WHISPER_MODEL_PIN
+      }
+    ],
+    licence: 'MIT (OpenAI Whisper weights; whisper.cpp redistributes ggml convert)',
+    licenceUrl: 'https://github.com/openai/whisper/blob/main/LICENSE',
+    revision: WHISPER_MODEL_COMMIT,
+    codeLicence: 'MIT',
+    codeLicenceUrl: 'https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE',
+    weightsLicence: 'MIT',
+    weightsLicenceUrl: 'https://github.com/openai/whisper/blob/main/LICENSE'
   }
 ]
 
@@ -308,7 +425,19 @@ export const isSafeFileName = (n: unknown): n is string =>
   typeof n === 'string' && n.length > 0 && n.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) && !n.includes('..') && !/\.part$/i.test(n)
 
 const SHA = /^[0-9a-f]{64}$/
-const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime', 'upscale', 'interpolate', 'live-track'])
+const ROLES = new Set<string>([
+  'embed',
+  'embed-runtime',
+  'llm',
+  'llm-runtime',
+  'stt',
+  'stt-runtime',
+  'upscale',
+  'interpolate',
+  'live-track'
+])
+const RUNTIME_EXTRACT_ROLES = new Set<ModelRole>(['llm-runtime', 'stt-runtime'])
+const EXTRACT_PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\/$/
 const ENHANCE_INPUTS = new Set<string>(['still', 'frame', 'frame-pair'])
 const ENHANCE_PREC = new Set<string>(['fp32', 'fp16', 'int8', 'other'])
 
@@ -358,9 +487,13 @@ export function validateManifest(entries: readonly ModelEntry[]): string[] {
     if (typeof e?.revision !== 'string' || !e.revision) errs.push(`${at}: missing revision`)
     httpsOk(e?.licenceUrl, `${at}: licenceUrl must be https`, errs)
     if (e?.extract !== undefined) {
-      if (e.role !== 'llm-runtime') errs.push(`${at}: extract list only for llm-runtime`)
+      if (!RUNTIME_EXTRACT_ROLES.has(e.role)) errs.push(`${at}: extract list only for llm-runtime/stt-runtime`)
       else if (!Array.isArray(e.extract) || e.extract.length === 0 || !e.extract.every((n) => isSafeFileName(n) || /^LICENSE(-[a-z]+)?$/.test(n))) errs.push(`${at}: bad extract list`)
-    } else if (e?.role === 'llm-runtime') errs.push(`${at}: llm-runtime needs an extract list`)
+    } else if (RUNTIME_EXTRACT_ROLES.has(e?.role as ModelRole)) errs.push(`${at}: ${e.role} needs an extract list`)
+    if (e?.extractPrefix !== undefined) {
+      if (e.role !== 'stt-runtime') errs.push(`${at}: extractPrefix only for stt-runtime`)
+      else if (typeof e.extractPrefix !== 'string' || !EXTRACT_PREFIX_RE.test(e.extractPrefix)) errs.push(`${at}: bad extractPrefix`)
+    }
     if (isEnhanceRole(e?.role as ModelRole)) validateEnhance(at, e, errs)
     else if (e?.enhance !== undefined) errs.push(`${at}: enhance hints only for upscale/interpolate`)
     if (!Array.isArray(e?.files) || e.files.length === 0) {
