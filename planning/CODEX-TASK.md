@@ -1,29 +1,29 @@
-﻿## STATE (updated 2026-11-22T14:52:00Z by cursor)
-Last commit: 028079808 UIREVIEW-STAB-live: PASS residue review (0 high/medium) (cursor)
-Done: UIREVIEW-STAB-live (PASS 0 high/medium; report planning/reports/UIREVIEW-STAB-live.md)
-Next action: none (task done)
+﻿## STATE (updated 2026-11-22T14:50:00Z by cursor)
+Last commit: (pending) UIREVIEW-STAB-music-daw report
+Done: difference table; Mirage+Light(+HC) shot Read; verdict PASS 0 high/medium
+Next action: commit report + Status done; record sha in STATE/log
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): planning/reports/UIREVIEW-STAB-music-daw.md; planning/CODEX-TASK.md; planning/CODEX-REPORT.md; planning/CODEX-LOG.md (after commit)
 
 # Task
 
 Status: done
-Id: UIREVIEW-STAB-live
+Id: UIREVIEW-STAB-music-daw
 Release: 1.7.4
 Lane: B
 Model: opus
 Agents: claude-opus,cursor
 Size: medium
 Overlap-ok: yes
-Depends: STAB-live-residue
-Owns: planning/reports/UIREVIEW-STAB-live.md; FIX follow-up naming only (manager places)
+Depends: STAB-music-daw-polish
+Owns: planning/reports/UIREVIEW-STAB-music-daw.md; FIX follow-up naming only (manager places)
 Must-not-touch: product code (review-only); stable checkout/data; queues except naming FIX Ids; weakening baselines
-Tests: read Live shots from STAB-live-residue; difference table required
+Tests: read Music/DAW shots from STAB-music-daw-polish; difference table required
 Patent: none
-Output: 028079808
+Output: (pending first commit sha)
 
 # Goal
-Independent UI review of Live residue: privacy notify-warn, templates help→`?`, browser honesty, help-index Chat link. Check usability + honesty, not only pixels.
+Independent UI review of the bounded Music/DAW polish subset (mixer, builtin FX, VCA spill, export Normal+Advanced, curve editor, help panel). Confirm no new DAW features.
 
 # Acceptance
 - Difference table + verdict; FIX Id if medium/high remain (one FIX round cap).

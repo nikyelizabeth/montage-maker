@@ -1,9 +1,9 @@
-# UIREVIEW-STAB-live
+# UIREVIEW-STAB-music-daw
 Agent: cursor
 Result: done
 
-Journey status: Live Studio residue honesty/help items verified from shots + code. No product change.
+Journey status: Music/DAW bounded polish subset reviewed from STAB shots + code. No product change.
 
-Verdict: **PASS** (0 critical / 0 high / 0 medium; 3 low). Notify-warn is warn Notice; templates hint behind `?` (Mirage/Light/HC); browser badge **Authorized · placeholder** (Mirage/Light/HC); help index Chat link present. Lows: protected-denial shot still deferred, stale templates paragraph in privacy notify-warn PNG, extra themes not shot.
+Verdict: **PASS** (0 critical / 0 high / 0 medium; 5 low). N2 Note inactive while sync off cleared (code, insertEditor test, Light flanger grayed Note). L-f HC inactive opacity CSS present. Help panel bottom already landed. Mixer / export / curve / FX L-* remainder left in queue-hold as STAB stated. No new DAW features. No FIX round.
 
-No FIX Id (review-loop / evidence polish only). Full report: `planning/reports/UIREVIEW-STAB-live.md`.
+Full report: `planning/reports/UIREVIEW-STAB-music-daw.md`.
