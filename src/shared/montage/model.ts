@@ -134,6 +134,8 @@ export interface ClipInstance {
   kf?: KeyframeMap
   /** Playback speed 0.25..4 (unset: 1; see `speed.ts`). Older builds play at normal speed. */
   speed?: number
+  /** SF-1 speed ramp keys (see `speed.ts` `Remap.ramp`). Older builds ignore it (project `requires` 'speed-ramp'). */
+  ramp?: import('./speed').SpeedKey[]
   /**
    * High-fps conform (CE-slowmo-conform): speed came from project_fps/source_fps and may be below 0.25.
    * Older builds ignore the flag and clamp the stored speed on load.

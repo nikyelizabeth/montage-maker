@@ -1,47 +1,49 @@
-﻿## STATE (updated 2026-11-22T16:50:00Z by cursor)
-Last commit: 411b70288 1.8.3 captions: 4924-CA-K9-runtime report, STATE, log (cursor)
-Done: cp1–cp3 — pins, WhisperHost, fixtures, Captions UI/help, typecheck, full npm test #1 6947/0, build ok
-Next action: none (task done)
-Failing: none (full npm test #2 had unrelated flaky dsp denormal check)
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: see git log (TL-retime-map)
+Done: checkpoints 1-3 (model, ops, migrate/requires, tests, typecheck)
+Next action: none; TL-retime-ui / TL-retime-render are separate tasks
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Id: 4924-CA-K9-runtime-followup
-Release: 1.8.3
+Id: TL-retime-map
+Release: 1.8.0
 Lane: A
+Model: sonnet
+Agents: claude
 Size: medium
-Depends: none
-Owns: src/shared/models.ts, src/shared/ai.ts, src/shared/mediaIndex.ts, src/shared/settingsSections.ts, src/shared/notices.ts (if needed), src/main/models/, src/main/ai/zipExtract.ts, src/main/ai/whisperTranscriber.ts, src/main/ai/llamaServer.ts (reuse only), src/main/index.ts (wire only), src/main/library/indexer.ts (protected refuse only if needed), src/preload/index.ts (if API), src/renderer/src/components/ModelDialog.tsx, src/renderer/src/components/PreferencesDialog.tsx, src/renderer/src/components/CaptionsSettingsSection.tsx, matching test/, docs/help/, docs/DEPENDENCIES.md, docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md, docs/FLAGS.md, docs/DEBT.md, planning/roadmap/DEFERRED-FEATURES.md, planning/reports/, planning/CODEX-TASK.md, planning/CODEX-REPORT.md, planning/CODEX-LOG.md
-Output: 388f9e597, 51b00c7dc, 411b70288
+Overlap-ok: yes
+Depends: TL-adv-contract
+Owns: src/shared/montage/speed.ts; src/shared/montage/edit.ts (speed-map ops only); src/shared/oplayer/ defs for remap curve; src/shared/montage/migrate.ts additive requires-features; test/speed*.test.ts / new pure speed-map tests; docs/spec only if contract fields documented
+Must-not-touch: TimelineView.tsx (UI is TL-retime-ui); multicam/compound; optical-flow SDK; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; lane B help files
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/speed.test.ts (and new map tests); full npm test + build before final if last A feature of stage
+Patent: none
 
-## Goal
-Finish everything the report planning/reports/4924-CA-K9-runtime.md lists as deferred, not started, follow-up, needs owner or untested (report Result: blocked). Created automatically by the runner after the original task stopped making progress.
+# Goal
+Ship **SF-1 speed-curve mapping** (pure model): non-destructive variable speed/time remapping on clips, monotonic segments, holds/reverse boundaries, additive project fields + `requires-features`. Reuse SF-2 graph model if present, else a simple curve. Constant `Remap.speed` remains valid; ramps extend it â€” never fork.
 
-## Standing decision rule (owner 2026-11-07, final)
-Do NOT stop with needs owner for design choices: pick the safest in-scope option (CURRENT-RULES Decisions), record it as a Codex decision and continue. Replace manual/hardware checks with automated checks where possible; label the rest hardware unverified (not a blocker). Only a purchase, licence, legal or credential item may be skipped: add a planning/roadmap/DEFERRED-FEATURES.md row for it. If more remains when you finish, write the next follow-up queue file yourself (see CURRENT-RULES) and set Status: done.
+# Acceptance
+- Pure tests: map time â†” source for multi-key curves; save/reopen/undo fixtures; old projects unchanged defaults.
+- Protected: no plaintext; decoy denied for any new ops.
+- Optical flow not required; frame-blend policy recorded (on/off or deferred).
 
-## Source report
-# 4924-CA-K9-runtime report
-Agent: cursor
-Result: blocked
+# Done when
+Targeted tests quote real output; typecheck green; ledger gaps for map closed.
 
-## What was done
-Checkpoint 1 audit (earlier session): the Transcriber hook is `registerTranscriber`/`currentTranscriber` in `src/shared/mediaIndex.ts:34-40`. The download infrastructure is `src/main/models/{manager,download}.ts` plus the `MODELS` pins in `src/shared/models.ts`. The engine candidate is whisper.cpp (MIT) with the ggml-base multilingual model (MIT weights). No whisper entry exists yet in the repo or in docs/DEPENDENCIES.md.
+# Checkpoints
+1. Audit TL-adv-contract + K4 Remap; design additive curve fields. Done when patch plan written.
+2. Implement map ops + migrate/requires-features. Done when pure tests pass with quoted output.
+3. Typecheck + targeted tests; commit.
 
-## Blocker
-Pinning the engine needs the whisper.cpp Windows release tag, asset sizes and GitHub `digest` values, plus the model's HF commit and LFS sha256. Both sessions ran in Bash don't-ask mode. `gh api repos/ggml-org/whisper.cpp/releases/latest` was denied in this session, and there is no other network tool. I did not invent digests, and no code was changed. No tests were run, so there is no test output to quote.
+# Manager rules (1.8.0 Advanced timeline part 1)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.0.
 
-## Needs a human
-Run with network access (gh or curl allowed), or paste the tag, asset names, sizes, digests and model sha256 into the task. After that, checkpoint 1 can finish and checkpoints 2 and 3 can follow.
-
-## Not done
-- DEPENDENCIES.md licence row
-- Pinned MODELS entries
-- Checkpoint 2 fixtures (tamper, offline, cancel, lock, retry)
-- Full test run and build
-
-Follow-up queue file: none created. Checkpoints 1-3 stay in this task, which stays `Status: ready`.
-
+# Manager decisions
+- Merge old 4817 acceptance into this Id; do not keep a parallel 48xx task.
+- Optical flow deferred (90-DEFERRED).

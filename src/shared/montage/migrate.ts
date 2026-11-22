@@ -33,7 +33,7 @@ import { arrangementUsesCredits, CREDITS_FEATURE } from './credits'
 import { arrangementUsesGenerators, GENERATORS_FEATURE } from './generators'
 import { cleanLyricEvents, LYRICS_FEATURE, LYRIC_WORDS_FEATURE, projectUsesLyricWords } from './lyrics'
 import { cleanNotes } from './notes'
-import { clampConformSpeed, clampSpeed } from './speed'
+import { clampConformSpeed, clampSpeed, cleanRamp, SPEED_RAMP_FEATURE } from './speed'
 import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
 import { readMarks } from './sourceMarks'
 import { hasJL, JL_FEATURE } from './jl'
@@ -55,6 +55,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   LYRIC_WORDS_FEATURE,
   'keyframes',
   'speed',
+  SPEED_RAMP_FEATURE,
   'alternates',
   'sequences',
   GAME_METADATA_FEATURE,
@@ -110,6 +111,7 @@ export function deriveRequires(p: {
     !!(arr.musicLocked || arr.musicSyncLock || arr.scenes.some((s) => s.panels.some((pn) => pn.locked === true || pn.syncLock === true)))
   const usesDisable = (arr: Arrangement): boolean =>
     arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
+  const usesRamp = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => !c.freeze && !!cleanRamp(c.ramp))))
   const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
   // Per-arrangement features, in stamp order; the main arrangement first, then each sequence's (adds only what is missing).
   const arrangementFeatures: Array<[string, (arr: Arrangement) => boolean]> = [
@@ -117,6 +119,7 @@ export function deriveRequires(p: {
     [TRACK_STATE_FEATURE, arrangementUsesTrackState],
     ['core-edit-disable', usesDisable],
     [JL_FEATURE, usesJL],
+    [SPEED_RAMP_FEATURE, usesRamp],
     [ASPECT_REFRAME_FEATURE, arrangementUsesAspectReframe],
     [GENERATORS_FEATURE, arrangementUsesGenerators],
     [CREDITS_FEATURE, arrangementUsesCredits],
@@ -235,10 +238,20 @@ export function normalizeSpeeds(a: Arrangement): Arrangement {
     if (typeof raw !== 'number') return 1
     return c.conform ? clampConformSpeed(raw) : clampSpeed(raw)
   }
-  const bad = (c: ClipInstance): boolean => c.speed !== undefined && effective(c, c.speed) !== c.speed
+  const badSpeed = (c: ClipInstance): boolean => c.speed !== undefined && effective(c, c.speed) !== c.speed
+  // SF-1: a stored ramp that is not valid (junk keys, unsorted, out of range, flat) is normalised or dropped.
+  const badRamp = (c: ClipInstance): boolean => c.ramp !== undefined && JSON.stringify(cleanRamp(c.ramp)) !== JSON.stringify(c.ramp)
+  const bad = (c: ClipInstance): boolean => badSpeed(c) || badRamp(c)
   if (!a.scenes.some((s) => s.panels.some((p) => p.clips.some(bad)))) return a
-  const fix = (c: ClipInstance): ClipInstance => {
-    if (!bad(c)) return c
+  const fix = (c0: ClipInstance): ClipInstance => {
+    if (!bad(c0)) return c0
+    let c = c0
+    if (badRamp(c)) {
+      const { ramp: rawRamp, ...noRamp } = c
+      const cleaned = cleanRamp(rawRamp)
+      c = cleaned ? { ...noRamp, ramp: cleaned } : noRamp
+    }
+    if (!badSpeed(c)) return c
     const { speed: raw, ...rest } = c
     const v = effective(c, raw)
     if (v === 1) {

@@ -12,8 +12,29 @@ export const SPEED_PRESETS: readonly number[] = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 
 /** Longest stretch of source (seconds) a reversed clip may use: the export holds those frames in memory (scaled to at most twice the panel). */
 export const MAX_REVERSE_SOURCE = 20
 
+/** SF-1 feature id stamped into a project's `requires` when a clip carries a speed ramp. */
+export const SPEED_RAMP_FEATURE = 'speed-ramp'
+/** Most keys one ramp may have. */
+export const RAMP_MAX_KEYS = 32
+
+/**
+ * One key of a speed ramp: at `t` output seconds from the clip's start (play time) the speed is `speed`.
+ * Speed is linear between keys and held before the first / after the last key.
+ */
+export interface SpeedKey {
+  t: number
+  speed: number
+}
+
 /** The properties a clip carries for time remapping (all optional; unset is normal playback). */
 export interface Remap {
+  /**
+   * SF-1 variable speed (TL-retime-map): ascending keys (>= 2). When set, it replaces the constant `speed` for picture
+   * timing; `speed` stays stored as the constant fallback older builds play (the project `requires` 'speed-ramp').
+   * Policy: nearest-source-frame timing (no frame blending, no optical flow: deferred); ramped sound is silent
+   * (pitch-kept `atempo` cannot follow a curve), exactly like reverse. Ignored on a freeze.
+   */
+  ramp?: SpeedKey[]
   /** 0.25..4 normally; with `conform`, down to CONFORM_SPEED_MIN. Unset: 1. */
   speed?: number
   /**
@@ -47,14 +68,85 @@ export const clipSpeed = (c: Remap): number => {
   return c.conform ? clampConformSpeed(c.speed) : clampSpeed(c.speed)
 }
 
+/**
+ * Validates and normalises ramp keys: finite, t >= 0 sorted ascending (later key wins on a duplicate t),
+ * speeds clamped to SPEED_MIN..SPEED_MAX, at most RAMP_MAX_KEYS. Fewer than two keys, or all keys equal speed, is
+ * not a ramp: returns undefined (use the constant speed instead).
+ */
+export function cleanRamp(keys: unknown): SpeedKey[] | undefined {
+  if (!Array.isArray(keys)) return undefined
+  const byT = new Map<number, number>()
+  for (const k of keys) {
+    const t = (k as SpeedKey | null)?.t
+    const s = (k as SpeedKey | null)?.speed
+    if (typeof t !== 'number' || typeof s !== 'number' || !Number.isFinite(t) || !Number.isFinite(s) || t < 0) continue
+    byT.set(round3(t), clampSpeed(s))
+  }
+  const out = [...byT].sort((a, b) => a[0] - b[0]).map(([t, speed]) => ({ t, speed }))
+  if (out.length < 2 || out.length > RAMP_MAX_KEYS) return undefined
+  return out.every((k) => k.speed === out[0].speed) ? undefined : out
+}
+
+/** The clip's active ramp (valid keys, not a freeze), else undefined. */
+export const activeRamp = (c: Remap): SpeedKey[] | undefined => (c.freeze ? undefined : cleanRamp(c.ramp))
+
+/** Speed at output time `t` of a ramp (linear between keys, held outside). */
+export function rampSpeedAt(ramp: readonly SpeedKey[], t: number): number {
+  if (t <= ramp[0].t) return ramp[0].speed
+  const last = ramp[ramp.length - 1]
+  if (t >= last.t) return last.speed
+  for (let i = 1; i < ramp.length; i++) {
+    const b = ramp[i]
+    if (t <= b.t) {
+      const a = ramp[i - 1]
+      return a.speed + ((b.speed - a.speed) * (t - a.t)) / (b.t - a.t)
+    }
+  }
+  return last.speed
+}
+
+/** Source seconds advanced after `t` output seconds: the integral of the ramp's speed (monotonic: speed > 0). */
+export function rampSourceAt(ramp: readonly SpeedKey[], t: number): number {
+  if (!(t > 0)) return 0
+  let acc = 0
+  let prevT = 0
+  let prevS = ramp[0].speed
+  const seg = (t0: number, s0: number, t1: number, s1: number): number => ((s0 + s1) / 2) * (t1 - t0)
+  for (const k of ramp) {
+    if (k.t <= prevT) {
+      prevS = k.speed
+      continue
+    }
+    if (t <= k.t) return acc + seg(prevT, prevS, t, prevS + ((k.speed - prevS) * (t - prevT)) / (k.t - prevT))
+    acc += seg(prevT, prevS, k.t, k.speed)
+    prevT = k.t
+    prevS = k.speed
+  }
+  return acc + prevS * (t - prevT)
+}
+
+/** Output seconds needed to advance `source` seconds through the ramp (inverse of rampSourceAt, by bisection). */
+export function rampOutputAt(ramp: readonly SpeedKey[], source: number): number {
+  if (!(source > 0)) return 0
+  let lo = 0
+  let hi = Math.max(1, source / SPEED_MIN)
+  while (rampSourceAt(ramp, hi) < source) hi *= 2
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2
+    if (rampSourceAt(ramp, mid) < source) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+
 /** Whether the clip's picture needs more than plain playback. */
-export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || clipSpeed(c) !== 1
+export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || !!activeRamp(c) || clipSpeed(c) !== 1
 
 /**
  * Whether the clip's own sound is heard. Reversed, frozen and disabled clips are silent (stated in the inspector):
  * a reversed or still soundtrack is not offered, the pitch-kept stretch only applies to forward playback.
  */
-export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.muteAudio && !c.disabled
+export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.muteAudio && !c.disabled && !activeRamp(c)
 
 /** Whether the clip paints its source picture (disabled clips are black fillers; sourceId stays on the stored clip). */
 export const clipShowsPicture = (c: { disabled?: boolean }): boolean => !c.disabled
@@ -65,7 +157,8 @@ export const clipShowsPicture = (c: { disabled?: boolean }): boolean => !c.disab
  */
 export function sourceSpan(c: Remap & { in?: number }, playSeconds: number, natural: number | null): number {
   if (c.freeze) return 0
-  const w = playSeconds * clipSpeed(c)
+  const ramp = activeRamp(c)
+  const w = ramp ? rampSourceAt(ramp, playSeconds) : playSeconds * clipSpeed(c)
   if (!c.reverse) return w
   const room = natural && natural > 0 ? Math.max(0, natural - (c.in ?? 0)) : Infinity
   return Math.min(w, room, MAX_REVERSE_SOURCE)
@@ -78,13 +171,16 @@ export function sourceSpan(c: Remap & { in?: number }, playSeconds: number, natu
 export function remapTime(c: Remap & { in?: number }, k: number, playFrames: number, fps: number, natural: number | null): number {
   const inPoint = c.in ?? 0
   const s = clipSpeed(c)
+  const ramp = activeRamp(c)
+  // Source advance after k output frames: constant `k × s`, or the ramp's integral at k/fps (equal for a flat ramp).
+  const adv = ramp ? rampSourceAt(ramp, k / fps) * fps : k * s
   let t: number
   if (c.freeze) t = inPoint + 0.5 / fps
   else if (c.reverse) {
     const w = sourceSpan(c, playFrames / fps, natural)
-    t = Math.max(inPoint, inPoint + w - (k * s + 0.5) / fps)
+    t = Math.max(inPoint, inPoint + w - (adv + 0.5) / fps)
   } else {
-    t = inPoint + (k * s + 0.5) / fps
+    t = inPoint + (adv + 0.5) / fps
     if (natural && natural > 0) t %= natural
   }
   return Math.max(0, t - 0.0005)
@@ -106,6 +202,12 @@ export function atempoChain(rate: number): string[] {
 /** Short badge for the timeline ("2×", "0.5×", "◀", "❄", "Conform 0.2×"), or '' for normal playback. */
 export function speedBadge(c: Remap): string {
   if (c.freeze) return 'Freeze'
+  const ramp = activeRamp(c)
+  if (ramp) {
+    const lo = Math.min(...ramp.map((k) => k.speed))
+    const hi = Math.max(...ramp.map((k) => k.speed))
+    return `${c.reverse ? 'Rev ' : ''}Ramp ${+lo.toFixed(2)}–${+hi.toFixed(2)}×`
+  }
   const s = clipSpeed(c)
   const parts: string[] = []
   if (c.reverse) parts.push('Rev')
