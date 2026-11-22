@@ -11,6 +11,8 @@ export interface NavFlags {
   musicStudio: boolean
   /** Dev flag: the Live page (scenes and sources). Unset = dark. */
   liveStudio?: boolean
+  /** Dev flag: the Image page (open a picture, export a new file). Unset = dark. */
+  imageStudio?: boolean
 }
 
 export interface NavDest {
@@ -36,7 +38,9 @@ export const NAV_DESTS: readonly NavDest[] = [
   { id: 'pianoRoll', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },
   { id: 'musicMixer', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },
   // Live Studio (LIVE-scenes-sources-ui-finish): a page of every studio, drawn only while the dev flag is on.
-  { id: 'live', kind: 'universal', flag: 'liveStudio' }
+  { id: 'live', kind: 'universal', flag: 'liveStudio' },
+  // Image Studio (IMG-core): a page of every studio, drawn only while the dev flag is on.
+  { id: 'image', kind: 'universal', flag: 'imageStudio' }
 ]
 
 export interface NavInput {

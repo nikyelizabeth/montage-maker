@@ -10,6 +10,7 @@ import { useWindowChrome } from '../store/windowChrome'
 import type { View } from './viewTypes'
 import { pageDestinationsFor } from '../../../shared/pageDestinations'
 import { useLiveStudioFlag } from '../store/liveStudioFlag'
+import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { CAPTION_RESERVE_PX, homeMenuRowLayout } from '../../../shared/headerLayout'
 import { HeaderAiButton } from './HeaderStudioBars'
 import { AccountMenu } from './AccountMenu'
@@ -43,7 +44,7 @@ const HINT = 'every command is also in Ctrl K'
  */
 export function HomeTopBar({ menus, userName, guest = false, unlocked = true, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
   const customizing = useHomeCustomizing()
-  const TABS = pageDestinationsFor({ liveStudio: useLiveStudioFlag() })
+  const TABS = pageDestinationsFor({ liveStudio: useLiveStudioFlag(), imageStudio: useImageStudioFlag() })
   const chrome = useWindowChrome()
   const rowRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(1280)

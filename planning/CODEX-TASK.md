@@ -1,35 +1,54 @@
 ﻿## STATE (updated 2026-11-21 by claude)
-Last commit: (see git log) BC-chat-alerts-b cp1 chat IPC
-Done: cp1 (chat IPC, 3/3), cp2 (ChatPanel + curtain hide + live-chat-overlay.test.tsx 3/3; harness shot NOT taken), cp3 (README link, offline help regenerated, inventory unchanged)
-Next action: none, task done (cp4 full npm test 6792 pass/0 fail, typecheck, build OK; report written).
+Last commit: see git log (IMG-core commit)
+Done: IMG-core cp1-3 shell/export/hand-off request/help (partial: entry points, real-sharp test, shots -> 1400a10b)
+Next action: runner promotes 1400a10b-IMG-core-evidence.md
 Failing: none
-Files in progress (uncommitted): none after cp1 commit
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Id: BC-chat-alerts-b
-Release: 1.7.1
+Id: IMG-core
+Release: 1.7.2
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: BC-chat-alerts
-Owns: src/main/index.ts (chat IPC wiring only); src/main/liveHandlers*; src/shared/ipc live channel list; src/renderer/src/components/live/ (chat overlay panel); docs/help/live/README.md + chat.md; generated offline help; test/live-chat*.test.ts
-Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; shipped app-client secrets; paid API tiers; docs/automation/exposed-commands.json; OWNER-PRESENT; QUIET
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-chat*.test.ts; full npm test + build before final
-Patent: A-E user-initiated only
+Depends: IMG-contract
+Owns: Image Studio shell + `imageStudio` (or contract-chosen) flag; studio page registration; open/view stills via existing `images`/Library path; basic PNG/JPEG/WebP(/TIFF if already licence-clean) export without rewriting originals; Edit-in Image Studio handoff from Library/Player/Capture using existing handoff; help docs/help/image/*; tests; narrow symbols at activation from IMG-contract ledger
+Must-not-touch: stable checkout/data; runner/release scripts; queues; second image pipeline; full layered VDM; GPL/AGPL codecs; Lensfun; purchases; network AI; docs/automation/exposed-commands.json; decoy allowlists that open new image channels
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-studio*.test.ts (create or map at checkpoint 1); protected-path / encryption tests never quarantined; full npm test + build before final
+Patent: none (still I/O only)
 
 # Goal
-Finish BC-chat-alerts: reach the already-built broker (`src/main/liveChat.ts`) from the app, dark behind `liveStudio`, and show sanitized events in an overlay.
+Ship Image Studio **core shell**: feature flag, studio entry, open stills through the existing decode path, non-destructive project/Library linkage, basic export that never overwrites originals, and â€œEdit in Image Studioâ€ handoff. Stay dark until real. **Extend â€” never fork.**
+
+# Acceptance
+- Flag dark by default; when on, Image Studio appears in the shared studio/page selector (left) only â€” no second selector.
+- Opening a still uses existing `images`/Library; protected media stays encrypted; decoy sessions denied new image channels.
+- Export writes a **new** file; originals never modified; format fields additive + `requires-features`.
+- Handoff reuses `src/shared/handoff.ts` (or successor named in contract); no fake round-trip.
+- Help + harness shots (desktops 2/3/4); unfinished layer/AI controls stay dark/deferred.
+- Nothing in exposed-commands.json.
+
+# Done when
+Targeted tests quote real output; typecheck green; final full test/build before last commit; help/shots present; flag-off leaves UI dark.
 
 # Checkpoints
-1. IPC channels (providers, connect, disconnect, revoke, moderation, history, event push) registered in the live handler set with the flag check; renderer receives only `ChatEvent`. Done when a handler test shows flag-off refusal and no token field in any reply.
-2. Overlay/alerts panel in the Live workspace using shared components; privacy curtain hides it; chat disconnect leaves the broadcast sink untouched. Done when a harness shot is taken and a unit test proves the overlay renders event text as text.
-3. Register help `chat.md` in the live help index, regenerate offline help, add the row to the UI feature inventory (`npm run ui:inventory`). Done when help tests pass.
-4. Final full `npm test` + `npm run build`; report.
+1. Audit IMG-contract ledger; name Owns/tests/fixtures; flag + page registration plan. Done when no verified work repeated.
+2. Implement smallest shell + open + export + handoff slice. Done when acceptance tests quote real output.
+3. Help/shots + typecheck + targeted + final full test/build.
+
+# Manager rules (1.7.2 Image Studio)
+- Non-destructive edits; originals never modified; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
+- Metadata privacy: stripping/redacting EXIF/GPS on export is opt-in-clear and tested; protected profiles never leak plaintext to disk.
+- RAW/codec libraries: MIT/BSD/Apache only (LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision (defer).
+- No network calls; AI features only on user opt-in with local models (downloads only on opt-in).
+- Large-image budget: memory/time budgets with tests; no UI freezes on the main thread.
+- UI follows approved mockups' design intent; on-screen test windows on desktops 2/3/4 only.
+- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels.
 
 # Manager decisions
-- No adapter is registered: every candidate platform needs app registration/secret/paid tier (see 90-DEFERRED). The panel shows "No chat service connected" with the interface kept.
-- Chat never auto-connects at Go Live.
+- Slim shell only â€” no full VDM layer tree in this Id (deferred).
+- Codec list = already-shipped licence-clean still formats; hide anything not clean.

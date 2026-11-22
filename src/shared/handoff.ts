@@ -8,7 +8,10 @@ import type { AudioTrack, Project } from './types'
 import type { AudioLink, MusicClip as VideoMusicClip } from './montage/model'
 import { applyMusicCommand, readMusic, type MusicSection } from './music/model'
 
-export type HandoffResult = { ok: true; project: Project; link: AudioLink } | { ok: false; reason: string }
+/** Stills: "Edit in Image Studio" lives with the other hand-offs (path-only request, no fake round trip). */
+export { requestImageHandoff, type ImageHandoffResult } from './imageStudio'
+
+export type HandoffResult ={ ok: true; project: Project; link: AudioLink } | { ok: false; reason: string }
 export type LinkStatus = 'none' | 'ok' | 'stale' | 'missing'
 
 export interface HandoffIds { trackId: string; clipId: string; sourceId: string }

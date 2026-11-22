@@ -147,7 +147,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | View | Expand / Collapse all sections | `view.expandSections`, `view.collapseSections` | `setAllSections` |
 | View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |
 | AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |
-| Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs`, `workspace.live` (dev flag `liveStudio`: hidden while off) | `setView` |
+| Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs`, `workspace.image` (dev flag `imageStudio`: hidden while off), `workspace.live` (dev flag `liveStudio`: hidden while off) | `setView` |
 | Tools | Privacy curtain (LIVE-privacy / LV-7; Ctrl+Shift+H; Ctrl K; Live page button; hidden while `liveStudio` off; not in exposed-commands automation list) | `live.privacyCurtain` | `LiveWorkspace.togglePrivacyCurtain` → shared `privacyCurtain` output gate + `live:privacy-set` IPC; safe scene / slate; Stop stays available |
 | Tools | Performance…, Storage and cache… | `perf.open`, `storage.open` | `setShowPerf`, `setShowStorage` |
 | (Command Search) | Pin tools to Home… | `home.pinTools` | `openPage('home')`, then focus the first tool star; the star calls the one `toggleHubToolPin` store function |

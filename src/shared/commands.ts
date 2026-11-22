@@ -30,6 +30,7 @@ export type NeedKey =
   | 'bounce-realtime' //      disabled unless a real-time bounce is running
   | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
   | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
+  | 'image-studio' //        the dev `imageStudio` flag is on (Image page; hidden everywhere while off)
   | 'live-studio' //         the dev `liveStudio` flag is on (Live page; hidden everywhere while off)
   | 'labs:input-presets' //   the Labs flag `labs.inputPresets` is on (hidden while off; Band setup, R12b)
   | 'labs:picture-modulation' // the Labs flag `labs.pictureModulation` is on (hidden while off; Modulate picture, R14)
@@ -206,6 +207,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('documents.insertChordLink', 'Insert document chord link', 'View', 'DocumentsChord.insertChord', 'Insert a [[chord:…]] token at the playhead using existing diatonic pads / degrees', { needs: ['unlocked', 'project-writable'] }),
   def('documents.syncChordMarkers', 'Sync document chords to arrangement', 'View', 'DocumentsChord.syncMarkers', 'Link the open document to the music arrangement and sync section/chord markers (edit path only)', { needs: ['unlocked', 'project-writable'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
+  def('workspace.image', 'Image', 'Tools', 'App.setView(image)', 'Go to the Image page: open a picture and export it as a new file (dev flag)', { needs: ['unlocked', 'image-studio'] }),
   def('workspace.live', 'Live', 'Tools', 'App.setView(live)', 'Go to the Live page: scenes, sources and program record (dev flag)', { needs: ['unlocked', 'live-studio'] }),
   // LIVE-privacy (LV-7): privacy curtain — not in docs/automation/exposed-commands.json (automation must not drive hide).
   def('live.privacyCurtain', 'Privacy curtain', 'Tools', 'LiveWorkspace.togglePrivacyCurtain', 'Hide the Live program behind a safe scene instantly (preview, local recording, and later virtual output). Stop stays available. Shortcut works while Live is open.', { needs: ['unlocked', 'live-studio'], shortcut: 'Mod+Shift+H', shortLabel: 'Curtain' }),
@@ -709,6 +711,8 @@ export interface CommandContext {
   musicStudio?: boolean
   /** The dev `liveStudio` flag. Unset: off, so every `live-studio` command is hidden. */
   liveStudio?: boolean
+  /** The dev `imageStudio` flag. Unset: off, so every `image-studio` command is hidden. */
+  imageStudio?: boolean
   /** Freeze/Bounce state of the piano roll (DAW-D16b): an unfrozen instrument track is open, a bounce is being made, it is real time. */
   instrumentBounce?: { trackOpen: boolean; busy: boolean; realtime: boolean }
   /** The audio engine is ready. Unset = not known by this context, so the `audio-engine` need counts as met. */
@@ -747,6 +751,7 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'
     case 'live-studio': return !ctx.liveStudio
+    case 'image-studio': return !ctx.imageStudio
     case 'labs:input-presets': return !ctx.inputPresets
     case 'labs:picture-modulation': return !ctx.pictureModulation
     case 'project-locked': return !ctx.projectLocked

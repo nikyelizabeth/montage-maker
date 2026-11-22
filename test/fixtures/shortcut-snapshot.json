@@ -785,6 +785,13 @@
       "Tools > Browser"
     ]
   },
+  "workspace.image": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "workspace.live": {
     "shortcut": null,
     "also": [],

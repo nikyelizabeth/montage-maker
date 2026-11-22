@@ -153,7 +153,7 @@ function listen<T>(channel: string, cb: (v: T) => void): () => void {
 const api = {
   /** Feature flags decided by the main process (the dev override lives there; a packaged build always reports the shipped defaults). */
   /** `testHooks` is true only in the unpackaged harness (MM_TEST_HOOKS=1 + isolated data); renderer harness globals install only then. */
-  flags: (): Promise<{ musicStudio: boolean; liveStudio?: boolean; testHooks?: boolean }> => ipcRenderer.invoke('flags:get'),
+  flags: (): Promise<{ musicStudio: boolean; liveStudio?: boolean; imageStudio?: boolean; testHooks?: boolean }> => ipcRenderer.invoke('flags:get'),
   /** Null while the settings are encrypted and the app is locked. */
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),
@@ -1178,6 +1178,12 @@ const api = {
     /** The editor confirms its schedule-fire listener + recording indicator are live; main starts no scheduled capture without it. */
     scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-ack'),
     scheduleUnack: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-unack')
+  },
+  /** Image Studio shell (IMG-core, dark behind the imageStudio dev flag). Export always writes a new file chosen in a save dialog. */
+  imageStudio: {
+    pick: (): Promise<string | null> => ipcRenderer.invoke('image:studio-pick'),
+    open: (file: string): Promise<{ ok: true; width: number; height: number; preview: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-open', file),
+    export: (src: string, options: { format: 'png' | 'jpeg' | 'webp'; quality: number }): Promise<{ ok: true; path: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-export', src, options)
   },
   /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
   live: {

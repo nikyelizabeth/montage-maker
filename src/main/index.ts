@@ -73,7 +73,9 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devCaptureFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { exportStill, openStill } from './imageStudio'
+import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -2490,7 +2492,26 @@ function registerIpc(): void {
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
-  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, liveStudio: devLiveStudioFlag(process.env, app.isPackaged), testHooks: testHooksOn(process.env, app.isPackaged) }))
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, liveStudio: devLiveStudioFlag(process.env, app.isPackaged), imageStudio: devImageStudioFlag(process.env, app.isPackaged), testHooks: testHooksOn(process.env, app.isPackaged) }))
+  // IMG-core: Image Studio shell, dark behind the dev flag. Every channel refuses while it is off; decoy sessions are default-deny (decoy.ts lists none).
+  handle('image:studio-pick', async () => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return null
+    const res = await dialog.showOpenDialog(win!, { title: 'Open a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: IMAGE_STUDIO_OPEN_EXTS.map((x) => x.slice(1)) }] })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  handle('image:studio-open', (_e, file: unknown) => (devImageStudioFlag(process.env, app.isPackaged) ? openStill(file) : { ok: false as const, reason: 'Image Studio is not available.' }))
+  handle('image:studio-export', async (_e, src: unknown, options: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    const o = cleanImageExportOptions(options)
+    const base = typeof src === 'string' ? path.parse(src).name : 'picture'
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Export picture as a new file',
+      defaultPath: `${base}-edit${imageExportExt(o.format)}`,
+      filters: [{ name: o.format.toUpperCase(), extensions: [imageExportExt(o.format).slice(1)] }]
+    })
+    if (res.canceled || !res.filePath) return { ok: false as const, reason: 'Export cancelled.' }
+    return exportStill(src, res.filePath, o)
+  })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)

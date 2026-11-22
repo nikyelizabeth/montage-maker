@@ -46,7 +46,7 @@ const base: CommandContext = {
 const contexts: CommandContext[] = [
   { ...base, studio: 'video' },
   { ...base, studio: 'video', projectProtected: true, projectEncrypted: true },
-  { ...base, studio: 'video', projectLocked: true, liveStudio: true }, // the Live page is hidden while the dev flag is off
+  { ...base, studio: 'video', projectLocked: true, liveStudio: true, imageStudio: true }, // the Live and Image pages is hidden while the dev flag is off
   { ...base, studio: 'music', inputPresets: true }, // Band setup is hidden while Labs input presets is off
   { ...base, studio: 'combined', pictureModulation: true } // Modulate picture is hidden while Labs picture modulation is off
 ]

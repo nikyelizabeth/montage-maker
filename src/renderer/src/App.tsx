@@ -53,6 +53,8 @@ import { JobsPanel } from './components/JobsPanel'
 import { DocumentsWorkspace } from './components/documents/DocumentsWorkspace'
 import { LiveWorkspace } from './components/live/LiveWorkspace'
 import { useLiveStudioFlag } from './store/liveStudioFlag'
+import { useImageStudioFlag } from './store/imageStudioFlag'
+import { ImageWorkspace } from './components/image/ImageWorkspace'
 import { newMathDocument, newMindMapDocument, newPdfDocument, newTextDocument } from './store/documentsEdits'
 import { RelinkDialog } from './components/RelinkDialog'
 import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
@@ -359,6 +361,7 @@ export default function App(): React.JSX.Element {
   // Navigation store (ARCH-navigation-store): the only place page and session studio change. App renders by its state.
   const nav = useNavigation(FLAGS)
   const liveStudio = useLiveStudioFlag()
+  const imageStudio = useImageStudioFlag()
   const { openPage, enterEditor } = nav
   const view = nav.state.page
   const playerQ = usePlayerQueue()
@@ -2470,6 +2473,7 @@ export default function App(): React.JSX.Element {
     'workspace.jobs': { run: () => openPage('jobs') },
     'workspace.documents': { run: () => openPage('documents') },
     'workspace.live': { run: () => openPage('live') },
+    'workspace.image': { run: () => openPage('image') },
     'documents.newTxt': {
       run: () => {
         openPage('documents')
@@ -2684,6 +2688,7 @@ export default function App(): React.JSX.Element {
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
     liveStudio,
+    imageStudio,
     inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
     pictureModulation: labsFlagEnabled(PICTURE_MOD_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
@@ -3012,6 +3017,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {view === 'live' && unlocked && liveStudio && <LiveWorkspace />}
+        {view === 'image' && unlocked && imageStudio && <ImageWorkspace />}
         {view === 'documents' && unlocked && (
           <DocumentsWorkspace readOnly={!!(readOnly && doc.filePath === readOnly.file)} />
         )}
@@ -3614,7 +3620,7 @@ export default function App(): React.JSX.Element {
         )}
         {showTutorial && (
           <TutorialPanel
-            view={view === 'home' || view === 'player' || view === 'documents' || view === 'live' ? 'montage' : view}
+            view={view === 'home' || view === 'player' || view === 'documents' || view === 'live' || view === 'image' ? 'montage' : view}
             mode={mode}
             screen={helpScreen}
             initialTopic={helpTopic}
