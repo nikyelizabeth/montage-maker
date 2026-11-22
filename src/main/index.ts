@@ -2183,7 +2183,7 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, {
       title: srt ? 'Import subtitles' : 'Import a script',
       properties: ['openFile'],
-      filters: [srt ? { name: 'Subtitles (SRT)', extensions: ['srt'] } : { name: 'Text', extensions: ['txt', 'md'] }]
+      filters: [srt ? { name: 'Subtitles (SRT, VTT)', extensions: ['srt', 'vtt'] } : { name: 'Text', extensions: ['txt', 'md'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
     const file = res.filePaths[0]

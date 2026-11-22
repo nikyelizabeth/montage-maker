@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import type { TextBlock, TextFit, TextScript } from '../../../shared/montage/model'
-import { DEFAULT_STYLE, isScheduled, parseSrt, scriptCues, scriptReport, splitScript, type SplitMode } from '../../../shared/montage/text'
+import { DEFAULT_STYLE, isScheduled, parseSubtitles, scriptCues, scriptReport, splitScript, type SplitMode } from '../../../shared/montage/text'
 import { formatTime } from '../../../shared/timeline'
 import type { Project } from '../../../shared/types'
 import { addScript, replaceBlocks } from '../store/texts'
@@ -35,7 +35,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
   // A long paste is split (and timed below) at low priority, so typing in it never waits (spec §23).
   const deferred = useDeferredValue(source)
   const result = useMemo((): { blocks: Omit<TextBlock, 'id'>[]; skipped: number } => {
-    if (srt) return parseSrt(deferred)
+    if (srt) return parseSubtitles(deferred)
     return { blocks: splitScript(deferred, split, split === 'length' ? maxChars : n).map((text) => ({ text })), skipped: 0 }
   }, [deferred, srt, split, n, maxChars])
 
@@ -55,7 +55,9 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
     const r = await window.api.text.openScript(kind)
     if (!r) return
     if ('error' in r) return setError(r.error)
-    setError('')
+    const bad = kind === 'srt' ? parseSubtitles(r.text).error : undefined
+    setError(bad ?? '')
+    if (bad) return
     setSource(r.text)
     setSrt(kind === 'srt')
     if (mode.kind !== 'replace') setName(r.name.replace(/\.[^.]+$/, ''))
@@ -100,7 +102,7 @@ export function ScriptDialog({ mode, project: p, onClose }: { mode: ScriptDialog
             Open a text file…
           </button>
           <button title="Load a subtitle file into the box below; each subtitle keeps its own times" onClick={() => void open('srt')}>
-            Open subtitles (.srt)…
+            Open subtitles (.srt, .vtt)…
           </button>
           {!replacing && (
             <label className="field">

@@ -5,6 +5,7 @@ import type { TextAlign, TextScript, TextStyle } from '../../../shared/montage/m
 import { gutterPx } from '../../../shared/montage/layouts'
 import {
   blockSeconds,
+  CAPTION_STYLE_PRESETS,
   GENERIC_FONTS,
   isScheduled,
   MAX_SCROLL_CUES,
@@ -812,27 +813,36 @@ function TextInspector({
             </button>
           </div>
           <h4>Style presets</h4>
-          {presets.length > 0 && (
-            <label className="field">
-              <span>Apply</span>
-              <select
-                value=""
-                disabled={locked}
-                title={tip('Give this text the font, size, colours, outline, shadow and plate of a saved style')}
-                onChange={(e) => {
-                  const pr = presets.find((x) => x.id === e.target.value)
-                  if (pr) set({ style: pr.style }, `Text style: ${pr.name}`)
-                }}
-              >
-                <option value="">Choose a preset…</option>
-                {presets.map((x) => (
+          <label className="field">
+            <span>Apply</span>
+            <select
+              value=""
+              disabled={locked}
+              title={tip('Give this text the font, size, colours, outline, shadow and plate of a built-in or saved style')}
+              onChange={(e) => {
+                const pr = [...CAPTION_STYLE_PRESETS, ...presets].find((x) => x.id === e.target.value)
+                if (pr) set({ style: pr.style }, `Text style: ${pr.name}`)
+              }}
+            >
+              <option value="">Choose a preset…</option>
+              <optgroup label="Built-in">
+                {CAPTION_STYLE_PRESETS.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.name}
                   </option>
                 ))}
-              </select>
-            </label>
-          )}
+              </optgroup>
+              {presets.length > 0 && (
+                <optgroup label="Saved">
+                  {presets.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
           <div className="row">
             <input type="text" placeholder="Preset name" aria-label="Text preset name" title="Name for saving this text’s style; the same name replaces that style" value={presetName} onChange={(e) => setPresetName(e.target.value)} />
             <button

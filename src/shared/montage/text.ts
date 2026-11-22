@@ -1,3 +1,4 @@
+import { parseVtt, srtToVtt } from '../player'
 import type { Project } from '../types'
 import { gutterPx, parseResolution, type PxRect } from './layouts'
 import { layerBox, targetRect } from './layers'
@@ -472,6 +473,56 @@ export const SUBTITLE_STYLE: TextStyle = {
   valign: 'bottom',
   shadow: null,
   box: { color: '#000000', opacity: 0.6, padding: 14, radius: 8 }
+}
+
+/**
+ * Built-in caption and title looks (CA-caption-polish). Plain TextStyle values: applying one is an
+ * ordinary style edit (one undo step) and the export draws it through the same text pipeline as the
+ * preview, so a preset needs no second renderer. Texts saved before presets existed are untouched.
+ */
+export const CAPTION_STYLE_PRESETS: { id: string; name: string; style: TextStyle }[] = [
+  { id: 'caption-plate', name: 'Caption: plate', style: SUBTITLE_STYLE },
+  {
+    id: 'caption-outline',
+    name: 'Caption: outline',
+    style: { ...SUBTITLE_STYLE, weight: 700, shadow: null, box: null, outline: { color: '#000000', width: 5 } }
+  },
+  {
+    id: 'caption-social',
+    name: 'Caption: bold social',
+    style: { ...SUBTITLE_STYLE, weight: 800, size: 64, uppercase: true, lineHeight: 1.1, shadow: { color: '#000000', blur: 6, x: 0, y: 3 }, box: null, outline: { color: '#000000', width: 7 } }
+  },
+  {
+    id: 'caption-highlight',
+    name: 'Caption: yellow',
+    style: { ...SUBTITLE_STYLE, weight: 700, color: '#ffe14d', shadow: null, box: null, outline: { color: '#000000', width: 5 } }
+  },
+  { id: 'title-bold', name: 'Title: bold', style: TITLE_STYLE }
+]
+
+/** Largest subtitle file text (characters) read into text blocks; a bigger one is refused. */
+export const MAX_SUBTITLE_CHARS = 2_000_000
+
+/**
+ * Reads SubRip or WebVTT text into timed blocks. VTT goes through the player's `parseVtt` (one reader),
+ * SRT through `parseSrt`. Tags are dropped, at most MAX_CUES blocks are kept, and oversized or
+ * cue-less text is refused with a reason instead of throwing.
+ */
+export function parseSubtitles(text: string): { blocks: Omit<TextBlock, 'id'>[]; skipped: number; error?: string } {
+  if (text.length > MAX_SUBTITLE_CHARS) return { blocks: [], skipped: 0, error: 'The subtitle file is too large.' }
+  const t = text.replace(/^﻿/, '')
+  let r: { blocks: Omit<TextBlock, 'id'>[]; skipped: number }
+  if (/^WEBVTT/.test(t)) {
+    const vtt = srtToVtt(t)
+    const cues = vtt ? parseVtt(vtt) : []
+    const blocks = cues
+      .map((c) => ({ text: c.text.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim(), at: c.start, duration: c.end - c.start }))
+      .filter((b) => b.text)
+    r = { blocks, skipped: Math.max(0, t.split(/\n\s*\n/).filter((e) => e.includes('-->')).length - blocks.length) }
+  } else r = parseSrt(t)
+  if (!r.blocks.length) return { ...r, error: 'There are no readable subtitles in that file.' }
+  if (r.blocks.length > MAX_CUES) return { blocks: r.blocks.slice(0, MAX_CUES), skipped: r.skipped + r.blocks.length - MAX_CUES }
+  return r
 }
 
 /** Built-in text placements (boxes in 0..1 of the frame), all inside the title-safe area. */
