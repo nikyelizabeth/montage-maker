@@ -55,6 +55,12 @@ export interface ClipInstance {
    */
   sequenceRef?: string
   /**
+   * Id of a multicam group (`Arrangement.multicam`) this clip plays (MC-switch-export): the clip's window
+   * [in, in + duration) of group time, expanded into ordinary per-angle clips by `expandMulticam` in the
+   * shared flattening. Needs `requires: multicam` (stamped while the group exists). Older builds ignore it.
+   */
+  multicamRef?: string
+  /**
    * FC3 / TIME-ANCHORING: how `start` is anchored. Absent = `absolute` (legacy projects).
    * `beat` follows tempo via `anchorTick`; `frame` / `sample` keep their indices; `absolute` ignores tempo.
    */

@@ -16,6 +16,11 @@ New pure module `src/shared/oplayer/multicamSwitch.ts` (touched modules: new fil
 ## Session 2
 Added `lowerSwitchPlan` (same file): plan -> ordinary `{start,duration,sourceId,in}` spans (video, audio), merging continuous runs, skipping missing/offline angles (gap, never substitution). Finding: no `ClipInstance`/scene refers to a multicam group, and `render.ts`/`preview/engine.ts` have no multicam code, so wiring needs an additive binding field + requires-feature stamp and expansion inside the shared resolved-arrangement path (design decision recorded, not yet built). Tests: multicam-switch 8/8, typecheck clean.
 
+## Session 3 (render/preview wiring)
+Added additive `ClipInstance.multicamRef` (group id; needs `requires: multicam`, stamped while the group exists) and `src/shared/oplayer/multicamExpand.ts` (`expandMulticam`, `projectFps`). `flattenCompounds` (already the shared base of `render.ts`, `preview/engine.ts`, `monitorPainter.ts`) now also expands multicam clips at the project fps, memoised, from the same `resolveSwitchPlan`->`lowerSwitchPlan` spans (host settings kept, per-angle source/in/start/duration, window cut). Missing angle = gap. Touched: model.ts, oplayer/compound.ts, new multicamExpand.ts, test/multicam-expand.test.ts.
+Known gap: audioMode 'reference' continuity is not separated yet; each span plays its own angle's sound. Not done: monitor/switch-lane UI, commands, harness, decoded-frame parity at cuts, full npm test + build.
+Tests: multicam-expand 5/5, multicam-switch 8/8, compound 8/8 + compoundParity 3/3 (incl. real FFmpeg frame), multicamModel 8/8; `npm run typecheck` clean.
+
 ## Tests
 `node --import ./test/ts-hooks.mjs --test test/multicam-switch.test.ts`: tests 7, pass 7, fail 0.
 `npm run typecheck`: clean (no output).

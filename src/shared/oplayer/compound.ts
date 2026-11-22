@@ -1,5 +1,6 @@
 import type { Arrangement, ClipInstance, Scene, ScenePanel, Sequence } from '../montage/model'
 import { MAIN_SEQUENCE_ID } from '../montage/model'
+import { expandMulticam, projectFps } from './multicamExpand'
 import { MAX_SEQUENCES, newSequenceId, sequenceArrangement, sequenceReferrers } from './sequences'
 
 /**
@@ -18,6 +19,7 @@ interface Host {
   arrangement: Arrangement
   sequences?: Sequence[]
   mainSequenceName?: string
+  render?: { fps?: number }
 }
 
 export type CompoundProblem = { kind: 'missing' | 'cycle' | 'depth' | 'malformed' | 'budget'; message: string }
@@ -126,6 +128,18 @@ function windowChild(k: ClipInstance, win0: number, win1: number, at: number): C
  * untouched: the host clips stay and play as empty filler. Pure; never mutates `p`.
  */
 export function flattenCompounds(p: Host): Arrangement {
+  const flat = flattenSequences(p)
+  if (!flat.multicam?.length) return flat
+  const hit = multicamMemo.get(flat)
+  if (hit) return hit
+  const out = expandMulticam(flat, { fps: projectFps(p.render) })
+  multicamMemo.set(flat, out)
+  return out
+}
+
+const multicamMemo = new WeakMap<Arrangement, Arrangement>()
+
+function flattenSequences(p: Host): Arrangement {
   const a = p.arrangement
   if (!a.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.sequenceRef)))) return a
   const hit = flatMemo.get(a)
