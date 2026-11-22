@@ -3825,6 +3825,13 @@ button.link:hover {
   max-height: min(70vh, 720px);
   display: block;
 }
+.image-crop-guide {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px var(--scrim);
+  pointer-events: none;
+}
 .media-tools-side-actions {
   display: flex;
   flex-direction: column;

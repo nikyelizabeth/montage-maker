@@ -1,3 +1,4 @@
+2026-11-22 | FIX-QA-1.7.2-ui | Agent: claude | see git log | done | crop-guide raw colours -> .image-crop-guide (tokens); 36 home/profile/dialog-command-search baselines refreshed (Documents tab + tighter tabs, deliberate); qa:ui pr 726 pass 0 fail 0 blocking; npm test 6877 pass 0 fail
 2026-11-22 | REVIEW-1.7.2 | Agent: claude | see git log | done | 0 critical/high; 1 medium (edited export drops metadata, FIX-REVIEW-1.7.2-ml queued as 1400z1a), 2 low; read-only review, no tests run
 2026-11-21 | UIREVIEW-R12b-multiband | Agent: claude-opus | see git log | done | verdict PASS: strip-multiband 18/18 at 1366x768 + 1440x900 before and after fix, shots read; medium (crossover lines struck through 100 Hz / 1 kHz ticks) fixed in multibandVisual + test 8/8, help shot refreshed; per-band rows adequate, Tab order + rings OK; 3 low held, no fix task
 2026-11-21 | FIX-REVIEW-1.7.1-ml | Agent: claude | 3939ba0f6 | done | scheduled Go Live now needs liveStudio flag + acked editor (entry defers, fires on ack), shared go-live path + LIVE notify; typecheck clean, 24/24 live tests
@@ -83,3 +84,5 @@
 2026-11-22 | FIX-REVIEW-1.7.2-ml | Agent: Claude | 13e151894 | done | edited Image Studio export now keeps EXIF/ICC/XMP (Orientation 1), budget comment fixed, decoy test covers all 5 channels; 19 tests pass, typecheck clean
 2026-11-22 | QA-1.7.2 | Agent: claude | (this commit) | partial | typecheck, 6877 tests, build, audit, journeys, image suites green; health:check 3 regressions + stale MAP filed as 1400z2a-FIX-QA-1.7.2-health-map
 2026-11-22 | FIX-QA-1.7.2-health-map | Agent: claude | (this commit) | done | health:check OK, MAP current, typecheck clean, 64 library/image tests pass
+2026-11-22 | QA-1.7.2b | Agent: claude | no code commit | partial | typecheck, npm test 6889 (6877 pass/0 fail/12 skipped), build, health, map, audit, bench, journeys OK; qa:ui pr FAIL (1 high raw colours in ImageWorkspace.tsx, 33 medium header visual diffs) -> 1400z2c fix + 1400z2d QA-1.7.2c queued
+2026-11-22 | PREP-1.7.2 | Agent: claude | n/a | waiting | QA-1.7.2 only partial; queued 1400z2b-QA-1.7.2b re-run, no prep checks run

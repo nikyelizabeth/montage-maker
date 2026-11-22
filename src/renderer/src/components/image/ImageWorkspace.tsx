@@ -307,16 +307,12 @@ export function ImageWorkspace(): React.JSX.Element {
                 <div
                   data-testid="qe-crop-guide"
                   aria-hidden
+                  className="image-crop-guide"
                   style={{
-                    position: 'absolute',
                     left: `${crop.x * 100}%`,
                     top: `${crop.y * 100}%`,
                     width: `${crop.w * 100}%`,
-                    height: `${crop.h * 100}%`,
-                    boxSizing: 'border-box',
-                    border: '2px solid var(--accent, #6cf)',
-                    boxShadow: '0 0 0 9999px rgba(0,0,0,0.35)',
-                    pointerEvents: 'none'
+                    height: `${crop.h * 100}%`
                   }}
                 />
               ) : null}
