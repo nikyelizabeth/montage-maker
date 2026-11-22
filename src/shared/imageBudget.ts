@@ -11,6 +11,8 @@
  */
 export const IMAGE_EDIT_MAX_PIXELS = 100_000_000
 export const IMAGE_EDIT_BYTES_PER_PIXEL = 12
+/** IMG-filters: neighbourhood filters (blur, unsharp, distort) hold up to three transient RGBA copies (source, temp, result; measured 3 x 16 MB on 4 MP). */
+export const IMAGE_FILTER_EXTRA_BYTES_PER_PIXEL = 12
 export const IMAGE_MEMORY_SHARE = 0.5
 export const IMAGE_SLICE_PIXELS = 262_144
 export const IMAGE_SLICE_MAX_MS = 50
@@ -21,9 +23,9 @@ export const IMAGE_EXPORT_MS_PER_MP = 250 // measured 185 ms/MP single-thread gr
 export type ImageBudgetCheck = { ok: true; estimatedBytes: number } | { ok: false; reason: string; estimatedBytes: number }
 
 /** Fail-loud guard before decoding/editing: refuses pictures over the pixel cap or whose working copies exceed the memory share. */
-export function checkImageBudget(width: number, height: number, memoryMB: number, edited: boolean): ImageBudgetCheck {
+export function checkImageBudget(width: number, height: number, memoryMB: number, edited: boolean, filtered = false): ImageBudgetCheck {
   const pixels = Math.max(0, Math.floor(width)) * Math.max(0, Math.floor(height))
-  const estimatedBytes = pixels * (edited ? IMAGE_EDIT_BYTES_PER_PIXEL : 4)
+  const estimatedBytes = pixels * (edited ? IMAGE_EDIT_BYTES_PER_PIXEL + (filtered ? IMAGE_FILTER_EXTRA_BYTES_PER_PIXEL : 0) : 4)
   if (pixels > IMAGE_EDIT_MAX_PIXELS) {
     return { ok: false, estimatedBytes, reason: `This picture is ${(pixels / 1e6).toFixed(0)} megapixels; Image Studio edits pictures up to ${IMAGE_EDIT_MAX_PIXELS / 1e6} megapixels.` }
   }

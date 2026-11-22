@@ -1,42 +1,41 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (IMG-brushes)
-Done: cp1 cp2 cp3
-Next action: none, task done (follow-up idea: save-current-brush preset button)
+﻿## STATE (updated 2026-11-22 by claude)
+Last commit: see git log (IMG-filters)
+Done: cp1 inventory, cp2 filters + UI, cp3 help/shots/tests
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: IMG-brushes
+Id: IMG-filters
 Release: 1.7.3
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: IMG-masks
-Owns: Image Studio brush engine (size/hardness/opacity/flow/spacing; pen pressure via Pointer Events; smoothing; brush presets); stroke storage as additive data; help; tests; harness shots; symbols from contract ledger
-Must-not-touch: stable checkout/data; runner/release scripts; queues; second pipeline; full custom brush-tip designer; GPL; purchases; docs/automation/exposed-commands.json
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-brushes*.test.ts (create or map); protected encryption tests never quarantined
+Depends: IMG-creators-contract
+Owns: VOR-backed Image Studio filter set (G9-IMG-1: blur, sharpen, noise, distort, render families); non-destructive filter stack entries; help; tests; harness shots; symbols from contract ledger
+Must-not-touch: stable checkout/data; runner/release scripts; queues; second effects pipeline; GPL filter libs; purchases; docs/automation/exposed-commands.json
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-filters*.test.ts (create or map); VOR/parity tests as applicable; protected encryption never quarantined
 Patent: none
 
 # Goal
-Ship slim **IM-7 brush engine** for mask paint and retouch tools: size, hardness, opacity, flow, spacing, pen pressure, optional tilt if Pointer Events expose it, stroke smoothing, and Mirage-authored brush presets. Strokes are additive undoable data.
+Ship **G9-IMG-1 full filter set** for stills: blur, sharpen, noise, distort, render â€” registered in VOR, applied as additive edit-stack filters reusable with Image Studio (and compatible with existing colour/effects foundations). Extend â€” never fork a second effects system.
 
 # Acceptance
-- Brush params drive mask paint (and later retouch tools) consistently; presets save/load additively.
-- Pressure works when hardware reports it; mouse fallback documented.
-- No main-thread freezes on large canvases (budget tests).
+- Filters listed in Image Studio; params typed; undoable; save/reopen round-trip.
+- Preview/export agreement for deterministic stills within documented tolerance.
+- Large-image budgets held; protected caches encrypted.
 - Help + shots (desktops 2/3/4); nothing in exposed-commands.json; decoy deny.
-- Custom brush-tip designer stays deferred.
 
 # Done when
 Targeted tests quote real output; typecheck green; help/shots present.
 
 # Checkpoints
-1. Name brush param schema + storage; wire to mask paint. Done when ledger matches.
-2. Implement engine + presets + pressure path. Done when tests quote real output.
+1. Inventory VOR ops vs G9-IMG-1 families; name gaps. Done when ledger matches.
+2. Implement missing filters + Image Studio UI wiring. Done when tests quote real output.
 3. Help/shots + typecheck + targeted.
 
 # Manager rules (1.7.3 Image for creators)
@@ -50,4 +49,5 @@ Targeted tests quote real output; typecheck green; help/shots present.
 - Extend the 1.7.2 Image Studio â€” never fork a second image pipeline.
 
 # Manager decisions
-- Slim IM-7 only; tip designer deferred.
+- Filters extend VOR; no duplicate filter engine.
+- 16/32-bit HDR filter paths stay deferred (G9-IMG-2).

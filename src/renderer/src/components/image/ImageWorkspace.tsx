@@ -30,7 +30,8 @@ import {
 } from '../../../../shared/imageMerges'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
 import { editedOutputSize } from './editedOutputSize'
-import { MaskOverlay, MasksPanel, useImageMasks } from './imageMasksUi'
+import { ImageFiltersPanel } from './imageFiltersUi'
+import { MaskOverlay,MasksPanel, useImageMasks } from './imageMasksUi'
 
 export { editedOutputSize } from './editedOutputSize'
 
@@ -423,6 +424,7 @@ export function ImageWorkspace(): React.JSX.Element {
                 {stack.filter ? (
                   <Slider label={t('image.strength')} value={Math.round(stack.filter.strength * 100)} min={1} max={100} reset={100} format={(v) => `${v}%`} onChange={(v) => edit({ filter: { name: stack.filter!.name, strength: v / 100 } })} />
                 ) : null}
+                <ImageFiltersPanel filters={stack.filters ?? []} onChange={(filters) => edit({ filters })} />
               </div>
             ) : null}
             <div style={{ display: 'flex', gap: 8 }}>
