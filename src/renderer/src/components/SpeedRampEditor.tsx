@@ -6,7 +6,9 @@ import { Button } from '../ui/Button'
 import { addKeyInGap, moveKey, RAMP_PRESETS, rampOutcome, removeKeyAt, startKeys } from './speedRampMath'
 
 const W = 260
-const H = 110
+const H = 84
+// Key time / speed: number and unit stay on one row (the shared two-column .field grid wrapped the unit under the number).
+const FIELD: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 4, flex: '1 1 0', minWidth: 0, margin: '2px 0' }
 const PAD = { l: 26, r: 8, t: 8, b: 16 }
 const fmt = (n: number): string => `${+n.toFixed(2)}`
 
@@ -129,16 +131,16 @@ export function SpeedRampEditor({ clip, ripple, onNote }: { clip: ClipInstance; 
           />
         ))}
       </svg>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <label className="field">
-          <span>Key {sel + 1} at</span>
-          <input type="number" min={0} step={0.1} disabled={sel === 0} value={fmt(draft[sel]?.t ?? 0)} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setDraft((d) => moveKey(d, sel, v, d[sel].speed)) }} data-testid="ramp-key-time" />
-          <span className="value">s</span>
+      <div className="row" style={{ flexWrap: 'nowrap', gap: 6 }} data-testid="ramp-key-fields">
+        <label style={FIELD}>
+          <span style={{ whiteSpace: 'nowrap' }}>Key {sel + 1}</span>
+          <input type="number" style={{ flex: '1 1 0', minWidth: 0, width: '100%' }} min={0} step={0.1}disabled={sel === 0} value={fmt(draft[sel]?.t ?? 0)} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setDraft((d) => moveKey(d, sel, v, d[sel].speed)) }} data-testid="ramp-key-time" />
+          <span className="value" style={{ whiteSpace: 'nowrap' }}>s</span>
         </label>
-        <label className="field">
-          <span>speed</span>
-          <input type="number" min={SPEED_MIN} max={SPEED_MAX} step={0.05} value={fmt(draft[sel]?.speed ?? 1)} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setDraft((d) => moveKey(d, sel, d[sel].t, v)) }} data-testid="ramp-key-speed" />
-          <span className="value">×</span>
+        <label style={FIELD}>
+          <span style={{ whiteSpace: 'nowrap' }}>speed</span>
+          <input type="number" style={{ flex: '1 1 0', minWidth: 0, width: '100%' }} min={SPEED_MIN}max={SPEED_MAX} step={0.05} value={fmt(draft[sel]?.speed ?? 1)} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setDraft((d) => moveKey(d, sel, d[sel].t, v)) }} data-testid="ramp-key-speed" />
+          <span className="value" style={{ whiteSpace: 'nowrap' }}>×</span>
         </label>
       </div>
       <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -146,7 +148,8 @@ export function SpeedRampEditor({ clip, ripple, onNote }: { clip: ClipInstance; 
         <Button type="button" disabled={draft.length <= 2 || sel === 0 || sel === draft.length - 1} onClick={() => { setDraft((d) => removeKeyAt(d, sel)); setSel((s) => Math.max(0, s - 1)) }} title="Removes the selected key (the first and last stay)">Remove key</Button>
         <Button type="button" disabled={!dirty} onClick={() => setDraft(startKeys(clip, play))} title="Drops the changes and goes back to what the clip has now" data-testid="ramp-reset">Reset</Button>
       </div>
-      <p className="muted small" data-testid="ramp-outcome" aria-live="polite">
+      <div style={{ position: 'sticky', bottom: 0, background: 'var(--panel)', paddingTop: 2, zIndex: 1 }} data-testid="ramp-footer">
+      <p className="muted small" style={{ margin: '2px 0 4px' }} data-testid="ramp-outcome" aria-live="polite">
         {out.valid
           ? ripple
             ? `${unit} becomes ${fmt(out.playAfter)} s long (now ${fmt(out.playBefore)} s), playing the same ${fmt(out.sourceBefore)} s of video. Sound is off while a clip is ramped.`
@@ -156,6 +159,7 @@ export function SpeedRampEditor({ clip, ripple, onNote }: { clip: ClipInstance; 
       <div className="row">
         <Button type="button" kind="primary" disabled={!out.valid || !dirty} onClick={apply} data-testid="ramp-apply" title="Applies the curve as one undo step">Apply speed curve</Button>
         <Button type="button" disabled={!committed} onClick={clear} data-testid="ramp-clear" title="Goes back to the constant speed">Remove ramp</Button>
+      </div>
       </div>
     </div>
   )
