@@ -24,6 +24,10 @@ try {
   env.MM_TEST_SUBTITLE_PATH = srt
   await app.restart() // relaunch so the hook path is in the environment
   await wait(1000)
+  // the open project needs the clip itself, so the export in cp3 has video under the caption
+  const proj = await app.makeProject({ name: 'captions-4925b', resolution: '1280x720', fps: 30, sceneLength: 3,
+    panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { width: 640, height: 360, naturalDuration: 3, kind: 'video' } }] })
+  await app.open(proj)
   await app.ev(`${clickJs} const b = [...document.querySelectorAll('.view-tabs button')].find((x) => x.textContent.trim().startsWith('Library')); if (b) clk(b); await sleep(900); return !!b`)
   const lib = await app.makeLibrary(['videos/clip01.mp4'])
   log('library built', lib.total >= 1, lib)
@@ -65,6 +69,11 @@ if (b) clk(b); await sleep(1500); return { via, found: !!b, items, tabs:[...docu
   await app.shot(path.join(shotsDir, '4925-text-panel-export-srt.png'))
   const got = existsSync(srt) ? readFileSync(srt, 'utf8') : ''
   log('.srt content matches the cues', /Hello from the test/.test(got) && /Second caption line/.test(got) && /00:00:00,000 --> 00:00:01,500/.test(got), got)
+  // cp3: preview frame vs the same frame of a real export, with the caption burned in (first cue spans 0-1.5 s)
+  const cmp = await app.compare({ t: 0.5, tag: '4925-caption' })
+  log('preview vs export with caption (mean abs diff <= 6)', cmp.meanAbsDiff <= 6, cmp)
+  const capCmp = await app.compare({ t: 0.5, tag: '4925-caption-lower', region: { x: 0, y: 0.6, w: 1, h: 0.4 }, exportFile: cmp.exportFile })
+  log('caption region (lower 40%) diff', capCmp.meanAbsDiff <= 10, capCmp)
 } catch (e) {
   log('check ran', false, String(e?.message ?? e))
 } finally {

@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) 1.8.3 captions: 4925b cp2 harness check
-Done: cp1 (stale flag + badge); cp2 (planning/app/checks/captions-4925b.mjs ALL PASS 9/9: Library More > Add captions, caption script in project, Text > Export .srt read back = cues; new test hooks MM_TEST_TRANSCRIPT / MM_TEST_SUBTITLE_PATH in src/shared/testHooks.ts). Finding: self-built vendor ffmpeg fails the Tier-1 analysis on videos/clip01.mp4 (exit -22), so the check runs with an empty cwd (ffmpeg-static); needs its own follow-up.
-Next action: cp3 preview-vs-export frame diff with a burned-in caption (app.compare from lib/fresh.mjs); language-selection UI only if cheap; then report + set Status done.
+Last commit: (this commit) 1.8.3 captions: 4925b cp3 preview vs export
+Done: cp1, cp2, cp3 (check ALL PASS 11/11; caption in both frames, mean diff 5.18 from a one-frame clip offset). Report planning/reports/4925b-CA-K9-timed-track-harness.md.
+Next action: none (task done). Follow-ups noted in the report: vendor ffmpeg exit -22 on clip01.mp4; language UI deferred.
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Id: 4925b-CA-K9-timed-track-harness
 Release: 1.8.3
 Lane: A
