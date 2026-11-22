@@ -55,4 +55,15 @@ test('appStudioStripLine covers player, media tools, and studio labels', () => {
     }),
     'Music Studio · Song'
   )
+  assert.equal(
+    appStudioStripLine({
+      view: 'image',
+      studio: 'video',
+      projectName: 'Untitled',
+      mediaTools: false,
+      playerTitle: null,
+      queueLen: 0
+    }),
+    'Image Studio · Untitled'
+  )
 })
