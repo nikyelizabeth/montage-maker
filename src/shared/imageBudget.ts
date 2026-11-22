@@ -15,7 +15,7 @@ export const IMAGE_MEMORY_SHARE = 0.5
 export const IMAGE_SLICE_PIXELS = 262_144
 export const IMAGE_SLICE_MAX_MS = 50
 export const IMAGE_PREVIEW_MAX_MS = 4_000
-/** Measured 2026-11-21 (this PC): colour-graded export ~4,800 ms/MP in the shared per-pixel JS maths; 6,000 leaves ~25% headroom. */
+/** Soft export budget per megapixel: 250 ms/MP. Measured 2026-11-21 (this PC): ~185 ms/MP single-thread graded bake, +~35% for heavier grades. */
 export const IMAGE_EXPORT_MS_PER_MP = 250 // measured 185 ms/MP single-thread graded bake (+~35% for heavier grades)
 
 export type ImageBudgetCheck = { ok: true; estimatedBytes: number } | { ok: false; reason: string; estimatedBytes: number }

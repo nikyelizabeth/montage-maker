@@ -12,12 +12,13 @@ import { PAGE_DESTINATIONS, pageDestinationsFor } from '../src/shared/pageDestin
 import { navFor } from '../src/shared/navModel'
 import { commandById, commandState } from '../src/shared/commands'
 import { decoyAllows } from '../src/main/decoy'
+import { IMAGE_STUDIO_CHANNELS } from '../src/main/imageStudio'
 import { devImageStudioFlag } from '../src/shared/testHooks'
 
 test('dark by default: no Image page, no nav tab, no decoy access', () => {
   assert.equal(pageDestinationsFor({}), PAGE_DESTINATIONS)
   assert.ok(!navFor({ studio: 'video', flags: { musicStudio: false } }).tabs.includes('image'))
-  for (const ch of ['image:studio-pick', 'image:studio-open', 'image:studio-export']) assert.equal(decoyAllows(ch), false)
+  for (const ch of IMAGE_STUDIO_CHANNELS) assert.equal(decoyAllows(ch), false, ch)
   assert.equal(devImageStudioFlag({ MM_FLAG_IMAGE_STUDIO: '1' }, true), false)
 })
 

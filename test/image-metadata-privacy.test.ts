@@ -68,6 +68,34 @@ test('default keep path copies camera + GPS EXIF; strip path removes them; sourc
   }
 })
 
+test('edited export (crop + adjust) keeps camera + GPS EXIF with Orientation 1 unless strip is chosen', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mm-img-meta-edit-'))
+  try {
+    const src = await writeCamGpsFixture(dir)
+    const before = await readFile(src)
+    const edits = { version: 1, turn: 0, crop: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 }, adjust: { exposure: 0.5 } }
+
+    const keepOut = path.join(dir, 'edit-keep.jpg')
+    const keep = await exportStill(src, keepOut, { format: 'jpeg', quality: 90, stripMetadata: false }, open, edits)
+    assert.deepEqual(keep, { ok: true, path: keepOut })
+    const keepMeta = await sharp(keepOut).metadata()
+    assert.ok(keepMeta.width! < 24 && keepMeta.height! < 16, 'the crop was applied')
+    const keepExif = exifLatin(keepMeta.exif)
+    assert.ok(keepExif.includes(CAM), 'edited keep export retains camera Make')
+    assert.ok(keepExif.includes(GPS_REF), 'edited keep export retains GPS ref')
+    assert.ok(keepMeta.orientation === undefined || keepMeta.orientation === 1, 'Orientation is 1 (never turned twice)')
+
+    const stripOut = path.join(dir, 'edit-strip.jpg')
+    const strip = await exportStill(src, stripOut, { format: 'jpeg', quality: 90, stripMetadata: true }, open, edits)
+    assert.deepEqual(strip, { ok: true, path: stripOut })
+    assert.equal((await sharp(stripOut).metadata()).exif, undefined, 'edited strip export has no EXIF block')
+
+    assert.ok(before.equals(await readFile(src)), 'original fixture bytes unchanged')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('protected source: refuse export; no plaintext EXIF dump, sidecar or output file', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'mm-img-meta-prot-'))
   try {

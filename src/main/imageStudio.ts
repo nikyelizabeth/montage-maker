@@ -59,6 +59,20 @@ export async function applyQuickEdit(img: Sharp, stackRaw: unknown): Promise<Sha
   return sharp(out.data, { raw: { width: out.info.width, height: out.info.height, channels: 4 } })
 }
 
+/**
+ * The edited picture is rebuilt from raw RGBA, which has no EXIF/ICC/XMP. To keep them (strip is opt-in), the edited pixels are
+ * composited ('source') onto the original resized to the edited size: the pipeline keeps the ORIGINAL's metadata block. openImage
+ * already applied the EXIF turn, so Orientation is forced to 1 (never turned twice). Nothing is written to disk here.
+ */
+async function carryMetadata(base: Sharp, edited: Sharp): Promise<Sharp> {
+  const px = await edited.clone().ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width, height } = px.info
+  return base.clone()
+    .resize(width, height, { fit: 'fill' })
+    .composite([{ input: px.data, raw: { width, height, channels: 4 }, left: 0, top: 0, blend: 'source' }])
+    .withMetadata({ orientation: 1 })
+}
+
 export async function openStill(file: unknown, openImage: StillOpener = defaultOpener, edits?: unknown): Promise<ImageStudioResult<ImageStudioOpened>> {
   if (typeof file !== 'string' || !isImageStudioStill(file)) return { ok: false, reason: 'This file is not a picture Image Studio can open.' }
   try {
@@ -96,8 +110,11 @@ export async function exportStill(src: unknown, dest: unknown, options: unknown,
     // Quick-edit rematerialises RGBA8. Keep path copies EXIF/IPTC/XMP via keepMetadata when there are no
     // colour/geometry edits; strip is opt-in (IMG-metadata-privacy). Never writes EXIF dumps or sidecars; never touches the source.
     const hasEdits = edits !== undefined && !isIdentityQuickEdit(cleanQuickEdit(edits))
-    if (hasEdits) img = await applyQuickEdit(img, edits)
-    else if (!o.stripMetadata) img = img.keepMetadata()
+    if (hasEdits) {
+      const base = img
+      const edited = await applyQuickEdit(base, edits)
+      img = o.stripMetadata ? edited : await carryMetadata(base, edited)
+    } else if (!o.stripMetadata) img = img.keepMetadata()
     if (o.format === 'png') await img.png().toFile(tmp)
     else if (o.format === 'webp') await img.webp({ quality: o.quality }).toFile(tmp)
     else await img.flatten({ background: '#ffffff' }).jpeg({ quality: o.quality }).toFile(tmp)
