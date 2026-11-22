@@ -10,6 +10,7 @@ import { IDENTITY_ADJUSTMENTS, identityGrade, isIdentityAdjustments, type GradeA
 import { bwContrast, gradeGains, greyMatrix, sepiaMatrix } from './montage/filters'
 import { cleanLocalAdjustments, localAdjustmentsActive, type LocalAdjustment } from './imageMasks'
 import { cleanImageFilters, imageFiltersActive, type ImageFilterEntry } from './imageFilters'
+import { cleanRetouch, imageRetouchActive, type RetouchOp } from './imageRetouch'
 
 export const QUICK_EDIT_VERSION = 1 as const
 
@@ -43,6 +44,8 @@ export interface QuickEditStack {
   local?: LocalAdjustment[]
   /** IMG-filters: ordered blur/sharpen/noise/distort/render filters applied after colour and local adjustments. Additive; absent = none. */
   filters?: ImageFilterEntry[]
+  /** IMG-retouch: ordered clone/heal/dodge/burn/blur/sharpen/smudge strokes, applied after local adjustments and before the filters. Additive; absent = none. */
+  retouch?: RetouchOp[]
 }
 
 export const identityQuickEdit = (): QuickEditStack => ({ version: QUICK_EDIT_VERSION, turn: 0, adjust: { ...IDENTITY_ADJUSTMENTS } })
@@ -85,12 +88,14 @@ export function cleanQuickEdit(raw: unknown): QuickEditStack {
   if (local) out.local = local
   const filters = cleanImageFilters(o.filters)
   if (filters) out.filters = filters
+  const retouch = cleanRetouch(o.retouch)
+  if (retouch) out.retouch = retouch
   return out
 }
 
 export const isIdentityQuickEdit = (s: QuickEditStack): boolean => {
   const c = cleanQuickEdit(s)
-  return c.turn === 0 && !c.crop && !c.filter && isIdentityAdjustments(c.adjust) && !localAdjustmentsActive(c.local) && !imageFiltersActive(c.filters)
+  return c.turn === 0 && !c.crop && !c.filter && isIdentityAdjustments(c.adjust) && !localAdjustmentsActive(c.local) && !imageFiltersActive(c.filters) && !imageRetouchActive(c.retouch)
 }
 
 /** Pixel rectangle of a crop on a `w` x `h` (already turned) picture; at least 1 x 1, always inside. */

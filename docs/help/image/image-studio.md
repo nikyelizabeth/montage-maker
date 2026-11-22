@@ -18,6 +18,7 @@ Image Studio is off unless it is enabled for this build. When it is on, an **Ima
 - **Quick edit:** Crop (turn + shape), Adjust (shared colour grade) and Filter beside the picture. The preview sits centred in the stage; on the Crop tab a guide shows the crop on the original while you adjust. The caption reports the **edited** pixel size (and the source size when they differ). **Show original** / **Reset edits**. Export applies the stack to a **new** file.
 - **Effects:** the Filter tab also has an ordered list of blur, sharpen, noise, distort and render effects (see [Image effects](filters.md)).
 - **Local adjustments:** the Local tab limits an adjustment to a shape, a brush-painted area or a gradient (see [Local adjustments and masks](masks.md)).
+- **Retouch:** the Retouch tab paints clone, heal, spot heal, dodge, burn, blur, sharpen and smudge strokes (see [Retouch](retouch.md)).
 - **Copy settings** / **Sync edits…:** copy the stack from one picture and apply a per-setting checklist to many others through **Jobs** (see [Sync edits](sync-edits.md)). Both stay disabled until there are edits to copy.
 - A picture kept in a protected area is not exported to a plain file here (no plaintext copy, EXIF dump or sidecar).
 - Nothing leaves your computer. There is no online step.

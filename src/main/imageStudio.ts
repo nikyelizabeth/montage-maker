@@ -10,6 +10,7 @@ import os from 'node:os'
 import sharp, { type Sharp } from 'sharp'
 import { checkImageBudget, exportTimeBudgetMs, IMAGE_SLICE_PIXELS, runInSlices } from '../shared/imageBudget'
 import { applyImageFilters, imageFiltersActive } from '../shared/imageFilters'
+import { applyImageRetouch, imageRetouchActive } from '../shared/imageRetouch'
 import { localAdjustmentRenderer, localAdjustmentsActive } from '../shared/imageMasks'
 import { isProtectedPath } from '../shared/library'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, isIdentityQuickEdit } from '../shared/imageQuickEdit'
@@ -71,6 +72,8 @@ export async function applyQuickEdit(img: Sharp, stackRaw: unknown): Promise<Sha
       await new Promise<void>((r) => setImmediate(r))
     }
   }
+  // Retouch strokes (IMG-retouch): after colour and local adjustments, before the filters; normalised coordinates, so preview and export agree.
+  if (imageRetouchActive(stack.retouch)) await applyImageRetouch(out.data, out.info.width, out.info.height, stack.retouch)
   // Filters (IMG-filters): ratios of the shorter side, so preview and export agree; band-sliced with yields.
   if (imageFiltersActive(stack.filters)) await applyImageFilters(out.data, out.info.width, out.info.height, stack.filters)
   return sharp(out.data, { raw: { width: out.info.width, height: out.info.height, channels: 4 } })
@@ -121,7 +124,7 @@ export async function exportStill(src: unknown, dest: unknown, options: unknown,
     // openImage applied the EXIF turn. Budget gate before heavy work (IMG-large-budget).
     let img = (await openImage(src)).clone()
     const meta = await img.metadata()
-    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined, edits !== undefined && imageFiltersActive(cleanQuickEdit(edits).filters))
+    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined, edits !== undefined && (imageFiltersActive(cleanQuickEdit(edits).filters) || imageRetouchActive(cleanQuickEdit(edits).retouch)))
     if (!gate.ok) return { ok: false, reason: gate.reason }
     const started = performance.now()
     // Quick-edit rematerialises RGBA8. Keep path copies EXIF/IPTC/XMP via keepMetadata when there are no
