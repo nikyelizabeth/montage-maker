@@ -63,6 +63,9 @@ Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the inst
 
 Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / empty hash / path-escape downloads stay refused by the existing model manager.
 
+## Live virtual camera (LIVE-virtual-cam, 2026-11-21)
+No third-party virtual-camera adapter, driver or SDK is bundled or linked. `src/shared/live/virtualCamera.ts` is first-party TypeScript (sink interface, null sink, safety coupling). No licence rows are added because no dependency is added; a future adapter needs its row here and owner approval first (no GPL; LGPL only dynamically linked; no signed-driver purchase in-session).
+
 ## Refresh log
 | Date | Change |
 |---|---|

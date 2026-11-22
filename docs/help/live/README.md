@@ -50,6 +50,12 @@ Browser sources show a web overlay (for example an alert widget) inside the Live
 
 If the overlay crashes or overloads, Live paints a safe fallback frame so a local program recording can continue. Browser sources never send the program over the network.
 
+## Virtual camera
+
+Virtual camera output lets another app pick Live as a camera. It is off until you start it, shows an output indicator while on, and stops when you press Stop, lock, or the device is lost. With the privacy curtain up, only the privacy slate is sent: no camera frame reaches the virtual camera.
+
+**Availability today:** no virtual camera adapter is bundled on Windows, macOS or Linux, so Live reports it as unavailable and says why. Each platform needs a signed driver or extension, which is an owner decision and is never installed or signed automatically. Nothing is measured in a receiving app yet.
+
 ## Current limits
 
 - The microphone drives the level meter. It is not yet mixed into the recorded file, and system audio is not offered yet.
