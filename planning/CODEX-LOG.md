@@ -1,3 +1,4 @@
+2026-11-21 | R12b-G4-VCA-macros-finish | Agent: claude-opus | 783f1a9db (on HEAD) | done | stale re-promotion: cp1-3 already committed, vca*.test.ts 18/18 on HEAD; no code change, no new queue file
 2026-11-21 | FIX-R12b-G4-VCA-macros-review | Agent: claude-opus | b93fc0efb (fix, on HEAD) | done | stale re-promotion: fix + final review 5e9882b3d PASS already on HEAD, mixer.css surface rules present, vca*.test.ts 18/18; no code change, no new queue file
 2026-11-21 | LIVE-tracker-track-reply-timeout | Agent: Claude | see git log | done | fixed respawn-per-frame in TrackService, stale-timer kill, YuNet 640 input + letterbox; harness hits 150/150 at 45 ms; follow shot in help (hardware unverified)
 2026-11-21 | LIVE-blur-frame-path-harness-shot | Agent: Claude | see git log | partial | live-auto-framing harness check, opt-in model download works, help shot added; found tracker worker never replies to track op (0 hits, 2 s timeouts), fix queued as 1200ccb

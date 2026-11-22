@@ -1,40 +1,34 @@
 ﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: b93fc0efb FIX-R12b-G4-VCA-macros-review (the fix itself); final review 5e9882b3d PASS; later finish 783f1a9db
-Done: cp1, cp2, cp3 (all in b93fc0efb, on HEAD); re-promotion closed with no code change
-Next action: none - task done; leftover polish already in queue-hold/3712c1bc, review cap reached
-Failing: none (vca*.test.ts 18/18 re-run 2026-11-21)
-Files in progress (uncommitted): none
+Last commit: 783f1a9db R12b-G4-VCA-macros-finish (all 3 checkpoints; ancestor of HEAD 174cd690e)
+Done: cp1, cp2, cp3 (stale re-promotion verified: vca*.test.ts 18/18 on HEAD, no code change)
+Next action: none; task done
+Failing: none
+Files in progress (uncommitted): none (pre-existing dirty paths from other sessions left untouched)
 
 # Task
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-G4-VCA-macros-review
+Id: R12b-G4-VCA-macros-finish
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: UIREVIEW-R12b-G4-VCA-macros
-Owns: src/renderer/**/music/**/mixer*, planning/app/checks/mixer-vca*.mjs, planning/app/shots/mixer-vca-*, docs/help/music/mixer-vca.md, planning/reports/FIX-R12b-G4-VCA-macros-review.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/**; src/renderer/src/styles.css (put the fix in components/music/mixer.css)
+Size: medium
+Depends: R12b-G4-VCA-macros
+Owns: src/renderer/**/music/**/mixer*, src/renderer/**/music/**/Automation*, src/shared/**/vca*, src/shared/**/macro*, test/**/vca*, docs/help/music/mixer-vca.md, planning/app/checks/mixer-vca*.mjs, planning/reports/R12b-G4-VCA-macros-finish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (automation API exposure needs the SECREVIEW)
 Patent: none known
-Tests: npm run typecheck; test/vca*.test.ts; full npm test + npm run build before the last commit (CSS change, manager rule 2026-11-10 00:50); harness planning/app/checks/mixer-vca.mjs (desktop mode)
+Tests: npm run typecheck; test/vca*.test.ts; full npm test + npm run build before the last commit (CSS changes)
 
 # Goal
-Fix the high/medium findings of planning/reports/UIREVIEW-R12b-G4-VCA-macros.md (read its difference table first). Board: planning/designs/concept/MixerV2.png; house style for strip â‹¯ panels = the existing `.mm-details-menu-panel > .mx-tools` popover (styles.css:883-884).
+Finish the G-4 VCA work from R12b-G4-VCA-macros (report planning/reports/R12b-G4-VCA-macros.md, "Not done").
 
 ## Checkpoints
-1. VCA settings panel gets a real popover surface (review #1, #3). Root cause: mixerVca.tsx DetailsMenu body is `.mx-vca-tools`, but the panel surface rules (background `--surface-mixer`, 1px `--border`, radius 6px, fixed pixel width) only target `.mx-tools`. Give `.mm-details-menu-panel > .mx-vca-tools` (and the in-tree docked case `.mixer.docked .mx-vca-menu[open] .mx-vca-tools`) the same surface, a pixel width (about 220px) and text-align left, inside mixer.css using tokens. The panel must stay inside the work area (taskbar-safe rule) and must not spill past the mixer edge; "Controlled by" select at panel width. Fold to faders and its disabled reason sit on their own row. Done when the menu shots in all 7 themes x 1366x768 + 1440x900 show an opaque panel with no text over strip controls, and you Read mirage, light, hc, pink at both sizes and list them in the report.
-2. VCA strip reachable at 1366x768 (review #2). With the Activity panel open, the docked mixer cuts off the VCA dB, M/S, Spill and â‹¯ (and the track strips' dB/Read/M/S). Make the docked strips fit: the fader shrinks to the free height (min about 60px) so the bottom controls stay visible, or the strip area scrolls vertically with the controls kept visible. Keep the 1440x900 layout. Done when strip-*-1366x768 shots (Activity open, as the harness does) show VCA dB, M, S, Spill, â‹¯ fully, read in mirage + hc.
-3. Evidence + keyboard (review #4, #5). Make the harness actually open the panel in every theme (light 1366 caught only the tooltip: wait for `[data-testid=mixer-vca-menu][open]` / the portaled panel before the shot). Add a keyboard walk to mixer-vca.mjs: Tab reaches VCA fader, M, S, Spill, â‹¯ in order with a visible focus ring; ArrowUp/Down moves the VCA fader; Enter on â‹¯ opens the panel, Esc closes it and returns focus to â‹¯; Esc ends Spill. Done when the check prints pass for each step (quote the output) at both sizes.
+1. VCA volume lane in the arrangement: a VCA gets an automation lane entry (Automate VCA level) using the existing `automationAddPoint` with `create.target = <vca id>`, `prop: 'volume'` (model already accepts it; applyVcas sums it into members). Done when a jsdom/unit test adds a point through the UI path and the harness export shows the member level following the lane.
+2. Macro target range editor in the macro strip menu (per target: kind, min, max via shared Select / number fields; editMacroCommand). Done when a unit test edits a range in one undo step and the harness moves the macro to the new range.
+3. Polish: VCA dB readout on one line in the narrow strip; visible border for the â‹¯ settings button in high contrast; a small "VCA Â±x dB" chip on member strips. Done when shots in 7 themes x 2 sizes are read and listed in the report.
 
-## Done when (whole task)
-Re-shoot, Read the board and the new app shots yourself, and put a difference table (element | board | app | fixed/remaining) in the report. Typecheck + test/vca*.test.ts + full npm test + build are green (quote the counts).
-
-## Follow-up review
-A new review `planning/queue/3712c1b-UIREVIEW-R12b-G4-VCA-macros-fix.md` is already queued (same structure as the parent UIREVIEW). Per the review cap, it is the last round; leftover polish goes to queue-hold.
-
-## Manager decisions (reviewer)
-- The panel fix goes in components/music/mixer.css (Owned), not styles.css.
-- The VCA strip stays where it is (dashed control strip before Master): the board's bottom VCA row is a recorded Flexible deviation, not a finding.
-- dB readout wrap and the HC â‹¯ border stay in 3712ca cp3 (not this task).
-- "Flip" stays "Fold to faders"; Spill is a view filter only.
+## Manager decisions (from the parent task)
+- VCAs fold into members in TS (`applyVcas`) at playbackSync and audio:render:start; bounce/freeze stay pre-VCA.
+- "Flip" = Fold to faders (neutral name). Spill is a view filter only.
+- music.addVca / music.addMacro stay HELD from the automation API until the SECREVIEW passes.
+- Macro moves write absolute target values (one batch); a locked target refuses the whole move.
