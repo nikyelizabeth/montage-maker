@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-22 | UIREVIEW-CA-text-edit-fix | claude | (see git log) | done | Agent: claude; PASS: H1, M1-M5 fixed, lows L1/L3/L4/L5 remain in queue-hold; transcriptTextCut 8/8
 2026-11-22 | FIX-CF-conform-review | Claude | (see git log) | done | mismatch/empty/error shots + Mirage/Light/HC; fixed raw IPC prefix in apply alert and "1 items"; harness ALL PASS, qa/ui tests 113/113
 2026-11-22 | CF-conform-help | Claude | (see git log) | done | Conform to originals help page (docs/help/library/conform-to-originals.md), Tutorial topic `conform`, 2 harness shots; help tests 15/15, typecheck clean
 2026-11-22 | IN-proxies-c | Claude | (see git log) | done | reel/start TC captured by probe, stored on Asset, forwarded to proxy binding; parseReelTc test
