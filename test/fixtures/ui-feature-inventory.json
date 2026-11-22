@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 459,
+    "commands": 482,
     "menuEntries": 245,
-    "withShortcut": 131,
-    "localShortcuts": 131,
-    "commandSearchOnly": 222,
+    "withShortcut": 137,
+    "localShortcuts": 151,
+    "commandSearchOnly": 245,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -1215,6 +1215,892 @@
           "via": "direct"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "library.rateNone",
+      "label": "Library: Clear rating",
+      "shortLabel": "Rate 0",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "0",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.rateOne",
+      "label": "Library: Rate 1 star",
+      "shortLabel": "Rate 1",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "1",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.rateTwo",
+      "label": "Library: Rate 2 stars",
+      "shortLabel": "Rate 2",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "2",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.rateThree",
+      "label": "Library: Rate 3 stars",
+      "shortLabel": "Rate 3",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "3",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.rateFour",
+      "label": "Library: Rate 4 stars",
+      "shortLabel": "Rate 4",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "4",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.rateFive",
+      "label": "Library: Rate 5 stars",
+      "shortLabel": "Rate 5",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "5",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(rate)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(rate) (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.flagPick",
+      "label": "Library: Flag as pick",
+      "shortLabel": "Pick",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(flag)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(flag) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.flagReject",
+      "label": "Library: Flag as reject",
+      "shortLabel": "Reject",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(flag)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(flag) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.flagClear",
+      "label": "Library: Clear flag",
+      "shortLabel": "Unflag",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(flag)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(flag) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorNone",
+      "label": "Library: Clear colour label",
+      "shortLabel": "No colour",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorRed",
+      "label": "Library: Colour label red",
+      "shortLabel": "Red",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorYellow",
+      "label": "Library: Colour label yellow",
+      "shortLabel": "Yellow",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorGreen",
+      "label": "Library: Colour label green",
+      "shortLabel": "Green",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorBlue",
+      "label": "Library: Colour label blue",
+      "shortLabel": "Blue",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorOrange",
+      "label": "Library: Colour label orange",
+      "shortLabel": "Orange",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.colorPurple",
+      "label": "Library: Colour label purple",
+      "shortLabel": "Purple",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(color)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(color) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.compareTwo",
+      "label": "Library: Compare 2-up",
+      "shortLabel": "Compare 2",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(compare)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(compare) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.compareFour",
+      "label": "Library: Compare 4-up",
+      "shortLabel": "Compare 4",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(compare)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(compare) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.compareOff",
+      "label": "Library: Exit compare",
+      "shortLabel": "Exit compare",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(compare)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(compare) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.hideRejects",
+      "label": "Library: Hide rejects",
+      "shortLabel": "Hide rejects",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(hideRejects)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "LibraryView registerCommands(hideRejects) (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
@@ -5044,6 +5930,93 @@
       "nativeMenu": false,
       "handler": "App.setView(image)",
       "owner": "tools",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.rotateLeft",
+      "label": "Image: Rotate left",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(rotateLeft)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.rotateRight",
+      "label": "Image: Rotate right",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(rotateRight)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.resetEdits",
+      "label": "Image: Reset edits",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(resetEdits)",
+      "owner": "shared",
       "tiers": {},
       "availableIn": [],
       "offeredOutsideOwner": [],

@@ -1,7 +1,18 @@
 /** Image Studio IPC for the Image page (the view never calls window.api itself). Every call is refused by main while `imageStudio` is dark. */
 export const imageStudioClient = {
   pick: (): Promise<string | null> => window.api.imageStudio.pick(),
+  /** Multi-select for sync targets (IMG-sync-edits). */
+  pickMany: (): Promise<string[]> => window.api.imageStudio.pickMany(),
   open: (file: string, edits?: unknown): ReturnType<typeof window.api.imageStudio.open> => window.api.imageStudio.open(file, edits),
-  export: (src: string, options: { format: 'png' | 'jpeg' | 'webp'; quality: number }, edits?: unknown): ReturnType<typeof window.api.imageStudio.export> =>
-    window.api.imageStudio.export(src, options, edits)
+  export: (
+    src: string,
+    options: { format: 'png' | 'jpeg' | 'webp'; quality: number; stripMetadata?: boolean },
+    edits?: unknown
+  ): ReturnType<typeof window.api.imageStudio.export> => window.api.imageStudio.export(src, options, edits),
+  /** Batch sync quick-edit settings via the existing job queue (progress/cancel in Jobs). */
+  sync: (
+    source: unknown,
+    groups: string[],
+    targets: { path: string; stack?: unknown }[]
+  ): ReturnType<typeof window.api.imageStudio.sync> => window.api.imageStudio.sync(source, groups, targets)
 }

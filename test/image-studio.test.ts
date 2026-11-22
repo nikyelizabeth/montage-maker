@@ -12,12 +12,13 @@ import { PAGE_DESTINATIONS, pageDestinationsFor } from '../src/shared/pageDestin
 import { navFor } from '../src/shared/navModel'
 import { commandById, commandState } from '../src/shared/commands'
 import { decoyAllows } from '../src/main/decoy'
+import { IMAGE_STUDIO_CHANNELS } from '../src/main/imageStudio'
 import { devImageStudioFlag } from '../src/shared/testHooks'
 
 test('dark by default: no Image page, no nav tab, no decoy access', () => {
   assert.equal(pageDestinationsFor({}), PAGE_DESTINATIONS)
   assert.ok(!navFor({ studio: 'video', flags: { musicStudio: false } }).tabs.includes('image'))
-  for (const ch of ['image:studio-pick', 'image:studio-open', 'image:studio-export']) assert.equal(decoyAllows(ch), false)
+  for (const ch of IMAGE_STUDIO_CHANNELS) assert.equal(decoyAllows(ch), false, ch)
   assert.equal(devImageStudioFlag({ MM_FLAG_IMAGE_STUDIO: '1' }, true), false)
 })
 
@@ -43,10 +44,12 @@ test('export never targets the source and needs a matching still extension', () 
   assert.equal(checkImageExportTarget('C:\\a\\p.png', '', 'png').ok, false)
 })
 
-test('export options are cleaned; unknown formats fall back', () => {
-  assert.deepEqual(cleanImageExportOptions({ format: 'gif', quality: 500 }), { format: 'jpeg', quality: 100 })
-  assert.deepEqual(cleanImageExportOptions({ format: 'webp', quality: 0 }), { format: 'webp', quality: 1 })
-  assert.deepEqual(cleanImageExportOptions(null), { format: 'jpeg', quality: 90 })
+test('export options are cleaned; unknown formats fall back; strip is opt-in only', () => {
+  assert.deepEqual(cleanImageExportOptions({ format: 'gif', quality: 500 }), { format: 'jpeg', quality: 100, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions({ format: 'webp', quality: 0 }), { format: 'webp', quality: 1, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions(null), { format: 'jpeg', quality: 90, stripMetadata: false })
+  assert.deepEqual(cleanImageExportOptions({ format: 'jpeg', quality: 90, stripMetadata: true }), { format: 'jpeg', quality: 90, stripMetadata: true })
+  assert.deepEqual(cleanImageExportOptions({ format: 'jpeg', quality: 90, stripMetadata: 'yes' }), { format: 'jpeg', quality: 90, stripMetadata: false })
   assert.equal(imageExportExt('jpeg'), '.jpg')
 })
 

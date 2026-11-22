@@ -133,6 +133,9 @@ export function browserFiltered(opts: {
   protection: string
   tag: string | null | undefined
   favorites: boolean
+  ratingMin?: number
+  flag?: string
+  colorLabel?: string | null
   sideExtra: SideExtra
   dateChip: DateChip
   resChip: ResChip
@@ -144,6 +147,9 @@ export function browserFiltered(opts: {
     opts.protection !== 'all' ||
     !!opts.tag ||
     opts.favorites ||
+    (opts.ratingMin ?? 0) > 0 ||
+    (!!opts.flag && opts.flag !== 'all') ||
+    !!opts.colorLabel ||
     !!opts.sideExtra ||
     opts.dateChip !== 'all' ||
     opts.resChip !== 'all'

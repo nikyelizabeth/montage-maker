@@ -8,6 +8,7 @@ import { exportStill, openStill } from '../src/main/imageStudio'
 import { applyGradeRgba8 } from '../src/shared/colour/bake'
 import { identityGrade } from '../src/shared/colour/gradeSpec'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, identityQuickEdit, isIdentityQuickEdit } from '../src/shared/imageQuickEdit'
+import { editedOutputSize } from '../src/renderer/src/components/image/editedOutputSize'
 
 sharp.cache(false)
 const open = async (f: string) => sharp(f)
@@ -93,4 +94,19 @@ test('preview shows the edit stack; identity stack gives a normal preview', asyn
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('editedOutputSize: caption uses turn + crop, not the source alone', () => {
+  const src = { width: 448, height: 312 }
+  assert.deepEqual(editedOutputSize(src, identityQuickEdit()), { width: 448, height: 312 })
+  // Turn right 90: 448x312 -> 312x448; full crop keeps that.
+  assert.deepEqual(editedOutputSize(src, { ...identityQuickEdit(), turn: 90 }), { width: 312, height: 448 })
+  // Turn + half-height crop (same as export test geometry on 8x4 → 4x4).
+  assert.deepEqual(
+    editedOutputSize(
+      { width: 8, height: 4 },
+      { ...identityQuickEdit(), turn: 90, crop: { x: 0, y: 0, w: 1, h: 0.5 } }
+    ),
+    { width: 4, height: 4 }
+  )
 })

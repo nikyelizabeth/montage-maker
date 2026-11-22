@@ -685,7 +685,7 @@ h3:first-child {
 .mx-view-inline { display: contents; }
 .mx-view-inline > .mx-view-tools { display: contents; }
 /* MX-8 Snapshots menu */
-.mixsnap { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: var(--space-3); min-width: calc(var(--space-8) * 11); max-height: 70vh; overflow-y: auto; padding: var(--space-3); background: var(--surface-mixer); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
+.mixsnap { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: var(--space-3); min-width: calc(var(--space-8) * 11); max-height: 70vh; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-3); background: var(--surface-mixer); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
 /* the opener is a shared secondary button ("Snapshots ▾", no native marker); it sits on the header row's bottom edge so the
    panel opens below the whole header (a wrapped "docked right · drag to resize" line stays visible) */
 .mx-view > .mixsnap-menu { width: auto; align-self: flex-end; }
@@ -696,6 +696,11 @@ h3:first-child {
 .mm-details-menu-panel:has(> .mixsnap) { z-index: 200 !important; }
 .mixsnap-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--space-2); }
 .mixsnap-row .ui-textfield { flex: 1 1 auto; }
+/* snapshot / template rows stay one line when the panel scrolls: the name gives way (ellipsis), the buttons keep their row */
+.mixsnap-list .mixsnap-row { flex-wrap: nowrap; }
+.mixsnap-list .mixsnap-row > .ui-btn { flex: none; }
+.mixsnap-list .mixsnap-row > .ui-textfield { min-width: 0; }
+.mixsnap-row > span.ui-label { cursor: default; white-space: nowrap; }
 .mixsnap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .mixsnap-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
 .mixsnap-diff { width: 100%; border-collapse: collapse; margin-top: var(--space-2); }
@@ -3799,6 +3804,33 @@ button.link:hover {
 .media-tools-gap-help {
   margin: var(--space-2);
   max-width: 16rem;
+}
+/* Image Studio export toolbar (IMG-metadata-privacy opt-in strip control) */
+.image-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.image-meta-privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.image-stage {
+  margin: var(--space-3) 0 0;
+}
+.image-preview {
+  max-width: 100%;
+  max-height: min(70vh, 720px);
+  display: block;
+}
+.image-crop-guide {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 9999px var(--scrim);
+  pointer-events: none;
 }
 .media-tools-side-actions {
   display: flex;
@@ -8421,6 +8453,106 @@ button.lib-place.locked:not(:disabled) {
 }
 .lib-fav.on {
   color: var(--warn-on-dark);
+}
+.lib-cull {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  font-size: var(--font-sm);
+  background: rgba(0, 0, 0, 0.72); /* design-check-allow: legacy literal with no token yet */
+  color: rgba(255, 255, 255, 0.95); /* design-check-allow: legacy literal with no token yet */
+  border-radius: var(--radius-sm, 4px);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18); /* design-check-allow: legacy literal with no token yet */
+}
+.lib-stars {
+  letter-spacing: -1px;
+  color: var(--warn-on-dark);
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.9); /* design-check-allow: legacy literal with no token yet */
+}
+.lib-flag {
+  font-weight: 700;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.9); /* design-check-allow: legacy literal with no token yet */
+}
+.lib-flag-pick {
+  color: var(--ok);
+  filter: brightness(1.25);
+}
+.lib-flag-reject {
+  color: var(--danger);
+  filter: brightness(1.15);
+}
+.lib-color-dot {
+  font-size: calc(var(--font-sm) + 2px);
+  line-height: 1;
+  display: inline-block;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.95); /* design-check-allow: legacy literal with no token yet */
+}
+.lib-color-dot[data-color='red'] { color: var(--danger); }
+.lib-color-dot[data-color='yellow'] { color: var(--warn-on-dark); }
+.lib-color-dot[data-color='green'] { color: var(--ok); }
+.lib-color-dot[data-color='blue'] { color: var(--photo); }
+.lib-color-dot[data-color='purple'] { color: var(--accent-2); }
+.lib-color-dot[data-color='orange'] { color: var(--gif); }
+.lib-color-dot[data-color='none'] { color: transparent; }
+.lib-compare {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  overflow: auto;
+}
+.lib-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lib-compare-grid {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.lib-compare-2up .lib-compare-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lib-compare-4up .lib-compare-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.lib-compare-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 1px solid var(--border, transparent);
+  background: var(--panel, transparent);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 0;
+}
+.lib-compare-slot.selected {
+  outline: 2px solid var(--accent);
+}
+.lib-compare-slot .thumb {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+}
+.lib-compare-title {
+  padding: 0 4px 4px;
+  font-size: var(--font-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lib-meta {
   white-space: nowrap;

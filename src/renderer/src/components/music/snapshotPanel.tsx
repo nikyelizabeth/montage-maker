@@ -15,6 +15,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { getState } from '../../store/project'
 import { Button, TextField } from '../../ui'
 import { DetailsMenu } from '../../ui/DetailsMenu'
+import { zoomOf } from '../../../../shared/popover'
 
 const isProtected = (): boolean => getState().protection !== null
 
@@ -54,6 +55,51 @@ function focusInto(el: HTMLDivElement | null): void {
     el.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')?.focus()
   }
   requestAnimationFrame(step)
+}
+
+/** Smallest scroll room worth opening below; under it the panel opens above when there is more room there. */
+const MIN_ROOM = 160
+/** Gap kept between the panel and the status strip / studio bar (CSS px). */
+const GAP = 4
+
+/**
+ * DetailsMenu keeps the panel inside the window, but the window also holds the menu row, top bar and status strip. Before
+ * DetailsMenu measures the panel (child refs run before its layout effect, and this resize listener is added first), the
+ * scroll area gets the room between the opener and the status strip, or between the studio bar and the opener when below
+ * is too small, capped at 70vh. Below, the panel drops to the mixer header's bottom edge (the opener sits a few px above it).
+ */
+function fitRoom(el: HTMLDivElement): () => void {
+  const panel = el.closest<HTMLElement>('.mm-details-menu-panel')
+  if (!panel) return () => {}
+  const fit = (): void => {
+    const opener = document.querySelector('[data-testid="mixer-snapshots"] > summary')
+    if (!opener) return
+    const z = zoomOf(document.documentElement.style.zoom)
+    const a = opener.getBoundingClientRect()
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    const strip = document.querySelector('[data-status-strip]')?.getBoundingClientRect()
+    const bar = document.querySelector('[data-testid="studio-bar"]')?.getBoundingClientRect()
+    const header = opener.closest('.mx-view')?.getBoundingClientRect()
+    const drop = header ? Math.max(0, header.bottom - a.bottom) : 0
+    const floor = strip && strip.height > 0 ? Math.min(strip.top, vh) : vh - 8 * z
+    const ceil = bar && bar.height > 0 ? bar.bottom : 8 * z
+    const below = floor - a.bottom - drop - GAP * z
+    const above = a.top - ceil - GAP * z
+    const useBelow = below >= MIN_ROOM * z || below >= above
+    panel.style.marginTop = useBelow ? `${drop / z}px` : '0px'
+    el.style.maxHeight = `${Math.max(0, Math.min(useBelow ? below : above, vh * 0.7)) / z}px`
+  }
+  fit()
+  window.addEventListener('resize', fit)
+  return () => window.removeEventListener('resize', fit)
+}
+
+/** Ref of the panel's scroll area: fit the room, then move focus in (stable identity so it runs once per mount). */
+function panelRef(el: HTMLDivElement | null): (() => void) | undefined {
+  if (!el) return undefined
+  const stop = fitRoom(el)
+  focusInto(el)
+  return stop
 }
 
 /**
@@ -115,9 +161,9 @@ export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<s
 
   return (
     <DetailsMenu className="mx-menu mixsnap-menu" data-testid="mixer-snapshots" summaryClassName="ui-btn ui-btn-secondary mixsnap-sum" summary={<>Snapshots <span aria-hidden="true">▾</span></>} summaryLabel="Mix snapshots" summaryTitle="Mix A/B, saved mixes and mix templates" onClose={() => { setMsg(null); setRenaming(null); setReplaceAsk(false) }}>
-      <div className="mixsnap" ref={focusInto} onFocus={tpl.reload} onMouseEnter={tpl.reload}>
+      <div className="mixsnap" ref={panelRef} onFocus={tpl.reload} onMouseEnter={tpl.reload}>
         <div className="mixsnap-row" role="group" aria-label="Mix A/B">
-          <span className="small">Mix</span>
+          <span className="ui-label">Mix</span>
           {(['a', 'b'] as const).map((x) => (
             <Button key={x} data-testid={`mixsnap-ab-${x}`} selected={side === x} disabled={readOnly} title={side === x ? `Mix ${x.toUpperCase()} is playing` : `Keep this mix as ${side.toUpperCase()} and switch to mix ${x.toUpperCase()}`} onClick={() => { if (side !== x) setMsg(runResult(abToggleCommand(s))) }}>
               {x.toUpperCase()}
@@ -126,7 +172,7 @@ export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<s
         </div>
         {strip ? (
           <div className="mixsnap-row" role="group" aria-label={`${strip.name} A/B`}>
-            <span className="small">{strip.name}</span>
+            <span className="ui-label">{strip.name}</span>
             {(['a', 'b'] as const).map((x) => (
               <Button key={x} data-testid={`mixsnap-strip-ab-${x}`} selected={stripSide === x} disabled={readOnly || strip.locked === true} title={strip.locked ? `${strip.name} is locked` : `A/B of ${strip.name} only: fader, pan, switches, output, sends and inserts`} onClick={() => { if (stripSide !== x) setMsg(runResult(stripAbToggleCommand(s, strip.id))) }}>
                 {x.toUpperCase()}

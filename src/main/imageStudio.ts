@@ -6,12 +6,20 @@
  */
 import { access, rename, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import os from 'node:os'
 import sharp, { type Sharp } from 'sharp'
+import { checkImageBudget, exportTimeBudgetMs, runInSlices } from '../shared/imageBudget'
 import { isProtectedPath } from '../shared/library'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, isIdentityQuickEdit } from '../shared/imageQuickEdit'
 import { checkImageExportTarget, cleanImageExportOptions, isImageStudioStill, type ImageExportOptions } from '../shared/imageStudio'
 
-export const IMAGE_STUDIO_CHANNELS = ['image:studio-open', 'image:studio-export'] as const
+export const IMAGE_STUDIO_CHANNELS = [
+  'image:studio-pick',
+  'image:studio-pick-many',
+  'image:studio-open',
+  'image:studio-export',
+  'image:studio-sync'
+] as const
 
 /** The biggest side of the preview; the original is never resized by opening it. */
 export const PREVIEW_MAX_SIDE = 1600
@@ -23,7 +31,12 @@ export type ImageStudioResult<T> = ({ ok: true } & T) | { ok: false; reason: str
 export type StillOpener = (file: string) => Promise<Sharp>
 const defaultOpener: StillOpener = async (file) => (await import('./images')).openImage(file)
 
-const exists = (p: string): Promise<boolean> => access(p).then(() => true, () => false)
+/** Memory the budget may count on: the shared perf budget's memoryMB when set via setImageMemoryMB, else this computer's RAM. */
+let memoryMBOverride: number | null = null
+export const setImageMemoryMB = (mb: number | null): void => { memoryMBOverride = mb }
+const imageMemoryMB = (): number => memoryMBOverride ?? Math.floor(os.totalmem() / (1024 * 1024))
+
+const exists =(p: string): Promise<boolean> => access(p).then(() => true, () => false)
 
 /**
  * Quick-edit render (IMG-quick-edit): turn, crop, then the shared colour maths over RGBA8. The decoded picture is the only input;
@@ -41,8 +54,23 @@ export async function applyQuickEdit(img: Sharp, stackRaw: unknown): Promise<Sha
     cur = cur.extract(r)
   }
   const out = await cur.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  applyQuickEditColourRgba8(out.data, stack)
+  // Sliced with event-loop yields: a 100 MP still must not freeze the main process (IMG-large-budget).
+  await runInSlices(out.data, (s) => applyQuickEditColourRgba8(s, stack))
   return sharp(out.data, { raw: { width: out.info.width, height: out.info.height, channels: 4 } })
+}
+
+/**
+ * The edited picture is rebuilt from raw RGBA, which has no EXIF/ICC/XMP. To keep them (strip is opt-in), the edited pixels are
+ * composited ('source') onto the original resized to the edited size: the pipeline keeps the ORIGINAL's metadata block. openImage
+ * already applied the EXIF turn, so Orientation is forced to 1 (never turned twice). Nothing is written to disk here.
+ */
+async function carryMetadata(base: Sharp, edited: Sharp): Promise<Sharp> {
+  const px = await edited.clone().ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width, height } = px.info
+  return base.clone()
+    .resize(width, height, { fit: 'fill' })
+    .composite([{ input: px.data, raw: { width, height, channels: 4 }, left: 0, top: 0, blend: 'source' }])
+    .withMetadata({ orientation: 1 })
 }
 
 export async function openStill(file: unknown, openImage: StillOpener = defaultOpener, edits?: unknown): Promise<ImageStudioResult<ImageStudioOpened>> {
@@ -50,6 +78,8 @@ export async function openStill(file: unknown, openImage: StillOpener = defaultO
   try {
     const img = await openImage(file)
     const meta = await img.metadata()
+    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined)
+    if (!gate.ok) return { ok: false, reason: gate.reason }
     // The preview is edited at preview size (cheap); the crop and colour maths are resolution independent.
     const small = img.clone().resize({ width: PREVIEW_MAX_SIDE, height: PREVIEW_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
     const shown = edits === undefined ? small : await applyQuickEdit(sharp(await small.png().toBuffer()), edits)
@@ -71,12 +101,27 @@ export async function exportStill(src: unknown, dest: unknown, options: unknown,
   const tmp = `${out}.part`
   try {
     await mkdir(path.dirname(out), { recursive: true })
-    const base = (await openImage(src)).clone() // openImage applied the EXIF turn; no metadata is copied to the new file
-    const img = edits === undefined ? base : await applyQuickEdit(base, edits)
+    // openImage applied the EXIF turn. Budget gate before heavy work (IMG-large-budget).
+    let img = (await openImage(src)).clone()
+    const meta = await img.metadata()
+    const gate = checkImageBudget(meta.width ?? 0, meta.height ?? 0, imageMemoryMB(), edits !== undefined)
+    if (!gate.ok) return { ok: false, reason: gate.reason }
+    const started = performance.now()
+    // Quick-edit rematerialises RGBA8. Keep path copies EXIF/IPTC/XMP via keepMetadata when there are no
+    // colour/geometry edits; strip is opt-in (IMG-metadata-privacy). Never writes EXIF dumps or sidecars; never touches the source.
+    const hasEdits = edits !== undefined && !isIdentityQuickEdit(cleanQuickEdit(edits))
+    if (hasEdits) {
+      const base = img
+      const edited = await applyQuickEdit(base, edits)
+      img = o.stripMetadata ? edited : await carryMetadata(base, edited)
+    } else if (!o.stripMetadata) img = img.keepMetadata()
     if (o.format === 'png') await img.png().toFile(tmp)
     else if (o.format === 'webp') await img.webp({ quality: o.quality }).toFile(tmp)
     else await img.flatten({ background: '#ffffff' }).jpeg({ quality: o.quality }).toFile(tmp)
     await rename(tmp, out)
+    const ms = performance.now() - started
+    const budgetMs = exportTimeBudgetMs((meta.width ?? 0) * (meta.height ?? 0))
+    if (ms > budgetMs) console.warn(`[image-budget] export took ${Math.round(ms)} ms, over the ${budgetMs} ms budget`)
     return { ok: true, path: out }
   } catch {
     await rm(tmp, { force: true }).catch(() => undefined)

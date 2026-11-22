@@ -8,8 +8,8 @@
 
 import { applyGradeRgb01, scaleAdjustments } from './gradeMath'
 import { applyFullGradeRgb01, cleanGradeSpec, identityGrade, isIdentityGrade, type GradeSpec } from './gradeSpec'
-import { isIdentityCurves } from './gradeCurves'
-import { isIdentityWheels } from './gradeWheels'
+import { applyToneCurvesRgb01, identityCurves, isIdentityCurves, scaleGradeCurves } from './gradeCurves'
+import { applyWheelsRgb01, identityWheels, isIdentityWheels, scaleGradeWheels } from './gradeWheels'
 
 export { applyGradeRgb01, scaleAdjustments } from './gradeMath'
 export { applyFullGradeRgb01 } from './gradeSpec'
@@ -32,10 +32,17 @@ export function applyGradeRgba8(
     if (dest !== rgba) dest.set(rgba)
     return dest
   }
+  // Hoisted per-call setup: identical maths to applyFullGradeRgb01, minus the per-pixel
+  // clean/identity/scale work (exact-parity speedup; pinned by test/image-large-budget).
+  const adj = scaleAdjustments(g.adjustments, intensity)
+  const wheels = scaleGradeWheels(g.wheels ?? identityWheels(), intensity)
+  const curves = scaleGradeCurves(g.curves ?? identityCurves(), intensity)
   const n = (rgba.length / 4) | 0
   for (let i = 0; i < n; i++) {
     const o = i * 4
-    const [r, gg, b] = applyFullGradeRgb01(rgba[o]! / 255, rgba[o + 1]! / 255, rgba[o + 2]! / 255, g, intensity)
+    let [r, gg, b] = applyGradeRgb01(rgba[o]! / 255, rgba[o + 1]! / 255, rgba[o + 2]! / 255, adj)
+    ;[r, gg, b] = applyWheelsRgb01(r, gg, b, wheels)
+    ;[r, gg, b] = applyToneCurvesRgb01(r, gg, b, curves)
     dest[o] = Math.round(r * 255)
     dest[o + 1] = Math.round(gg * 255)
     dest[o + 2] = Math.round(b * 255)

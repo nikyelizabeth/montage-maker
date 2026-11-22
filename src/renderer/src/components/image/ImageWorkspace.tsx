@@ -1,13 +1,14 @@
 /**
- * Image page (IMG-core + IMG-quick-edit, dark behind `imageStudio`). Open a still through the shared decoder, quick-edit it
- * (turn, crop, adjust, filter) and export a NEW file (PNG / JPEG / WebP). The edits are a small non-destructive stack kept beside
- * the picture (this browser profile, keyed by path); the original is never changed. Layers, retouch and AI stay out of this slice.
+ * Image page (IMG-core + IMG-quick-edit + IMG-metadata-privacy + IMG-sync-edits, dark behind `imageStudio`).
+ * Open a still, quick-edit it, copy/sync settings to many via the existing job queue, export a NEW file.
+ * Edit stacks stay beside the picture (this profile, keyed by path); originals are never changed.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Button, ErrorNotice, Notice, SegmentedControl, Select, Slider } from '../../ui'
+import { Button, Checkbox, Dialog, ErrorNotice, Notice, Popover, SegmentedControl, Select, Slider } from '../../ui'
 import { imageStudioClient } from '../../store/imageStudioClient'
 import { t } from '../../store/i18n'
 import { takeImageHandoff, usePendingImageHandoff } from '../../store/imageHandoff'
+import { takeImageCommand, usePendingImageCommand } from '../../store/imageCommands'
 import { DEFAULT_IMAGE_EXPORT, IMAGE_STUDIO_EXPORT_FORMATS, type ImageExportFormat } from '../../../../shared/imageStudio'
 import {
   QUICK_EDIT_FILTERS,
@@ -19,7 +20,14 @@ import {
   type QuickEditStack,
   type QuickEditTurn
 } from '../../../../shared/imageQuickEdit'
+import {
+  presentSyncGroups,
+  type SyncSettingId
+} from '../../../../shared/imageSyncEdits'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
+import { editedOutputSize } from './editedOutputSize'
+
+export { editedOutputSize } from './editedOutputSize'
 
 interface Opened { path: string; width: number; height: number; preview: string }
 
@@ -57,6 +65,27 @@ function saveStack(path: string, s: QuickEditStack): void {
   } catch { /* storage unavailable: edits stay for this session only */ }
 }
 
+/** Crop for an aspect choice: a rect, `undefined` to clear the crop ("free"), or `null` to leave it alone. */
+function aspectCrop(a: Aspect, opened: Opened | null, turn: number): { x: number; y: number; w: number; h: number } | undefined | null {
+  const r = ASPECTS.find((x) => x.value === a)?.r
+  if (!r || !opened) return a === 'free' ? undefined : null
+  const sideways = turn === 90 || turn === 270
+  const W = sideways ? opened.height : opened.width, H = sideways ? opened.width : opened.height
+  const w = Math.min(1, (H * r) / W), h = Math.min(1, W / r / H)
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
+}
+
+function isPartialCrop(c: { x: number; y: number; w: number; h: number }): boolean {
+  return c.x > 0 || c.y > 0 || c.w < 1 || c.h < 1
+}
+
+function sizeCaption(opened: Opened, outSize: { width: number; height: number } | null, identity: boolean): string {
+  const tail = 'The original stays untouched; export makes a new file.'
+  if (outSize && (outSize.width !== opened.width || outSize.height !== opened.height || !identity))
+    return `Edited ${outSize.width} × ${outSize.height} px (source ${opened.width} × ${opened.height}). ${tail}`
+  return `${opened.width} × ${opened.height} px. ${tail}`
+}
+
 export function ImageWorkspace(): React.JSX.Element {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [edited, setEdited] = useState<string | null>(null)
@@ -66,14 +95,20 @@ export function ImageWorkspace(): React.JSX.Element {
   const [showBefore, setShowBefore] = useState(false)
   const [format, setFormat] = useState<ImageExportFormat>(DEFAULT_IMAGE_EXPORT.format)
   const [quality, setQuality] = useState<number>(DEFAULT_IMAGE_EXPORT.quality)
+  const [stripMetadata, setStripMetadata] = useState(DEFAULT_IMAGE_EXPORT.stripMetadata)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
+  const [copied, setCopied] = useState<QuickEditStack | null>(null)
+  const [syncOpen, setSyncOpen] = useState(false)
+  const [syncGroups, setSyncGroups] = useState<SyncSettingId[]>([])
+  const [syncNote, setSyncNote] = useState<string | null>(null)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const asked = usePendingImageHandoff()
   const seq = useRef(0)
 
   const load = async (file: string): Promise<void> => {
-    setBusy(true); setError(null); setSaved(null)
+    setBusy(true); setError(null); setSaved(null); setSyncNote(null)
     const r = await imageStudioClient.open(file)
     setBusy(false)
     if (r.ok) {
@@ -82,14 +117,24 @@ export function ImageWorkspace(): React.JSX.Element {
     } else setError(r.reason)
   }
 
-  // Edit in Image Studio (from Library / Player / Capture): open what was asked for, once.
   useEffect(() => {
     if (!asked) return
     const p = takeImageHandoff()
     if (p) void load(p)
   }, [asked])
 
-  // Re-render the edited preview shortly after the stack changes (stale answers are dropped).
+  // IMG-keymaps: registry commands (rotate, reset) arrive here; they act only on a picture that is open.
+  const askedCommand = usePendingImageCommand()
+  useEffect(() => {
+    if (!askedCommand) return
+    const k = takeImageCommand()
+    if (!k || !opened) return
+    if (k === 'rotateLeft') turn(270)
+    else if (k === 'rotateRight') turn(90)
+    else { setStack(identityQuickEdit()); setAspect('free'); setShowBefore(false) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- turn/opened read the current render; the take is one-shot
+  }, [askedCommand, opened])
+
   useEffect(() => {
     if (!opened) return
     saveStack(opened.path, stack)
@@ -111,10 +156,52 @@ export function ImageWorkspace(): React.JSX.Element {
   const exportNew = async (): Promise<void> => {
     if (!opened) return
     setBusy(true); setError(null); setSaved(null)
-    const r = await imageStudioClient.export(opened.path, { format, quality }, stack)
+    const r = await imageStudioClient.export(opened.path, { format, quality, stripMetadata }, stack)
     setBusy(false)
     if (r.ok) setSaved(r.path)
     else if (r.reason !== 'Export cancelled.') setError(r.reason)
+  }
+
+  const copySettings = (): void => {
+    if (isIdentityQuickEdit(stack)) {
+      setSyncNote('Nothing to copy — adjust the picture first.')
+      return
+    }
+    setCopied(cleanQuickEdit(stack))
+    setSyncNote('Settings copied. Open Sync edits… to apply them to other pictures.')
+  }
+
+  const openSync = (): void => {
+    const src = copied ?? stack
+    const present = presentSyncGroups(src).map((g) => g.id)
+    setSyncGroups(present)
+    setSyncError(null)
+    setSyncOpen(true)
+  }
+
+  const runSync = async (): Promise<void> => {
+    if (!syncGroups.length) return
+    setBusy(true); setError(null); setSyncNote(null); setSyncError(null)
+    const paths = await imageStudioClient.pickMany()
+    const sourcePath = opened?.path
+    const targets = paths
+      .filter((p) => p && p !== sourcePath)
+      .map((p) => ({ path: p, stack: loadStack(p) }))
+    if (!targets.length) {
+      setBusy(false)
+      setSyncError('Choose at least one other picture to sync onto.')
+      return
+    }
+    const source = copied ?? stack
+    const r = await imageStudioClient.sync(source, syncGroups, targets)
+    setBusy(false)
+    setSyncOpen(false)
+    if (!r.ok) { setError(r.reason); return }
+    for (const row of r.results) saveStack(row.path, cleanQuickEdit(row.stack))
+    if (opened && r.results.some((row) => row.path === opened.path)) {
+      setStack(loadStack(opened.path))
+    }
+    setSyncNote(`Synced edits to ${r.count} picture${r.count === 1 ? '' : 's'}. Progress is in Jobs (cancel there if needed). Originals were not changed.`)
   }
 
   const edit = (patch: Partial<QuickEditStack>): void => setStack((s) => cleanQuickEdit({ ...s, ...patch }))
@@ -123,15 +210,18 @@ export function ImageWorkspace(): React.JSX.Element {
   const setCrop = (c: Partial<typeof crop>): void => edit({ crop: { ...crop, ...c } })
   const applyAspect = (a: Aspect): void => {
     setAspect(a)
-    const r = ASPECTS.find((x) => x.value === a)?.r
-    if (!r || !opened) { if (a === 'free') edit({ crop: undefined }); return }
-    const sideways = stack.turn === 90 || stack.turn === 270
-    const W = sideways ? opened.height : opened.width, H = sideways ? opened.width : opened.height
-    const w = Math.min(1, (H * r) / W), h = Math.min(1, W / r / H)
-    edit({ crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h } })
+    const next = aspectCrop(a, opened, stack.turn)
+    if (next !== null) edit({ crop: next })
   }
   const identity = isIdentityQuickEdit(stack)
   const shown = opened ? (showBefore || !edited ? opened.preview : edited) : null
+  const syncSource = copied ?? stack
+  const syncList = presentSyncGroups(syncSource)
+  const canCopy = Boolean(opened) && !busy && !identity
+  const canSync = !busy && presentSyncGroups(syncSource).length > 0
+  const outSize = opened ? editedOutputSize(opened, stack) : null
+  const showingSource = Boolean(opened && (showBefore || !edited))
+  const cropGuide = panel === 'crop' && showingSource && isPartialCrop(crop)
 
   return (
     <section className="image-workspace" aria-label="Image" data-testid="image-workspace">
@@ -145,15 +235,91 @@ export function ImageWorkspace(): React.JSX.Element {
           testId="image-format"
         />
         {format !== 'png' ? <Slider label="Quality" value={quality} min={1} max={100} reset={DEFAULT_IMAGE_EXPORT.quality} onChange={setQuality} /> : null}
+        <span className="image-meta-privacy" data-testid="image-meta-privacy">
+          <Checkbox
+            label="Remove camera and location data"
+            checked={stripMetadata}
+            onChange={setStripMetadata}
+            testId="image-strip-metadata"
+          />
+          <Popover label="About export metadata" trigger="?">
+            <p className="ui-hint">
+              By default the new file keeps the picture&apos;s camera, GPS and other EXIF/IPTC/XMP tags. Tick this only when you
+              want those removed from the export. The original file is never changed. Editing individual tags is not in this build.
+            </p>
+          </Popover>
+        </span>
         <Button onClick={() => void exportNew()} disabled={!opened || busy} data-testid="image-export">Export as new file</Button>
+        <Button
+          onClick={copySettings}
+          disabled={!canCopy}
+          data-testid="image-copy-settings"
+          title={identity ? 'Nothing to copy — adjust the picture first.' : 'Copy the current edit stack'}
+        >
+          Copy settings
+        </Button>
+        <Button
+          onClick={openSync}
+          disabled={!canSync}
+          data-testid="image-sync-edits"
+          title={canSync ? 'Choose which settings to sync onto other pictures' : 'Nothing to sync — adjust the picture or copy settings first.'}
+        >
+          Sync edits…
+        </Button>
       </div>
       {error ? <ErrorNotice title="Image">{error}</ErrorNotice> : null}
       {saved ? <Notice tone="accent" testId="image-saved">Saved a new file: {saved}. The original was not changed.</Notice> : null}
+      {syncNote ? <Notice tone="accent" testId="image-sync-note">{syncNote}</Notice> : null}
       {opened ? (
-        <div className="image-edit" data-testid="image-quick-edit" style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-          <figure className="image-stage" style={{ flex: '1 1 320px', margin: 0 }}>
-            <img src={shown ?? opened.preview} alt={showBefore ? 'The original picture' : 'The open picture with your edits'} className="image-preview" data-testid="image-preview" style={{ maxWidth: '100%' }} />
-            <figcaption className="ui-hint">{opened.width} × {opened.height} px. The original stays untouched; export makes a new file.</figcaption>
+        <div
+          className="image-edit"
+          data-testid="image-quick-edit"
+          style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap', minHeight: 'min(70vh, 560px)' }}
+        >
+          <figure
+            className="image-stage"
+            style={{
+              flex: '1 1 360px',
+              margin: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: 'min(60vh, 480px)',
+              background: 'var(--surface-2, transparent)',
+              borderRadius: 'var(--radius-2, 4px)',
+              padding: 12,
+              boxSizing: 'border-box'
+            }}
+          >
+            <div
+              data-testid="image-preview-frame"
+              style={{ position: 'relative', maxWidth: '100%', maxHeight: 'min(60vh, 520px)', lineHeight: 0 }}
+            >
+              <img
+                src={shown ?? opened.preview}
+                alt={showBefore ? 'The original picture' : 'The open picture with your edits'}
+                className="image-preview"
+                data-testid="image-preview"
+                style={{ maxWidth: '100%', maxHeight: 'min(60vh, 520px)', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', objectFit: 'contain' }}
+              />
+              {cropGuide ? (
+                <div
+                  data-testid="qe-crop-guide"
+                  aria-hidden
+                  className="image-crop-guide"
+                  style={{
+                    left: `${crop.x * 100}%`,
+                    top: `${crop.y * 100}%`,
+                    width: `${crop.w * 100}%`,
+                    height: `${crop.h * 100}%`
+                  }}
+                />
+              ) : null}
+            </div>
+            <figcaption className="ui-hint" data-testid="image-size-caption" style={{ marginTop: 8, textAlign: 'center' }}>
+              {sizeCaption(opened, outSize, identity)}
+            </figcaption>
           </figure>
           <div className="image-edit-panel" style={{ flex: '0 1 300px', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <SegmentedControl<Panel>
@@ -215,6 +381,50 @@ export function ImageWorkspace(): React.JSX.Element {
       ) : (
         <p className="ui-hint" data-testid="image-empty">{t('image.empty')}</p>
       )}
+      {syncOpen ? (
+        <Dialog
+          title="Sync edits"
+          onClose={() => { setSyncOpen(false); setSyncError(null) }}
+          actions={
+            <>
+              <Button onClick={() => { setSyncOpen(false); setSyncError(null) }}>Cancel</Button>
+              <Button
+                kind="primary"
+                disabled={!syncGroups.length || busy}
+                onClick={() => void runSync()}
+                data-testid="image-sync-apply"
+                title="Apply the ticked settings to pictures you choose next. Progress appears in Jobs."
+              >
+                Choose pictures…
+              </Button>
+            </>
+          }
+        >
+          <>
+            <p className="ui-hint">
+              Tick which settings to copy. Only settings the source picture has are listed. Originals stay untouched; progress and cancel are in Jobs.
+            </p>
+            {syncError ? <ErrorNotice title="Sync">{syncError}</ErrorNotice> : null}
+            <div style={{ display: 'grid', gap: 6, margin: '8px 0' }} data-testid="image-sync-checklist">
+              {syncList.length === 0 ? (
+                <p className="ui-hint">The source has no edits to sync. Adjust the open picture (or copy settings from one that has edits) first.</p>
+              ) : (
+                syncList.map((g) => (
+                  <Checkbox
+                    key={g.id}
+                    label={`${g.label} · ${g.hint}`}
+                    checked={syncGroups.includes(g.id)}
+                    onChange={() =>
+                      setSyncGroups((cur) => (cur.includes(g.id) ? cur.filter((x) => x !== g.id) : [...cur, g.id]))
+                    }
+                    testId={`image-sync-${g.id}`}
+                  />
+                ))
+              )}
+            </div>
+          </>
+        </Dialog>
+      ) : null}
     </section>
   )
 }

@@ -84,6 +84,32 @@ const EXTRA_KEYMAP_PRESETS: readonly KeymapPreset[] = [
       'music.locateBack': { shortcut: 'Mod+Left' },
       'music.locateForward': { shortcut: 'Mod+Right' }
     }
+  },
+  // IMG-keymaps: Mirage-authored Image Studio tables (not copied from any product). The UI names are neutral; the
+  // inspiration is documented only in docs/help/settings/keyboard-shortcuts.md (trademark rule, see shortcuts.ts).
+  {
+    id: 'image-pixel',
+    name: 'Pixel editing',
+    description: 'Image Studio, pixel-first: open on Mod+Alt+I, Image editing on Mod+Alt+E, rotate on Mod+[ and Mod+], reset on Mod+Alt+Z.',
+    overlay: {
+      'workspace.image': { shortcut: 'Mod+Alt+I' },
+      'image.editIn': { shortcut: 'Mod+Alt+E' },
+      'image.rotateLeft': { shortcut: 'Mod+[' },
+      'image.rotateRight': { shortcut: 'Mod+]' },
+      'image.resetEdits': { shortcut: 'Mod+Alt+Z' }
+    }
+  },
+  {
+    id: 'image-layout',
+    name: 'Layout and vector',
+    description: 'Image Studio, layout-first: open on Mod+Shift+I, Image editing on Mod+E, rotate on Mod+Shift+Left and Mod+Shift+Right, reset on Mod+Shift+R.',
+    overlay: {
+      'workspace.image': { shortcut: 'Mod+Shift+I' },
+      'image.editIn': { shortcut: 'Mod+E' },
+      'image.rotateLeft': { shortcut: 'Mod+Shift+Left' },
+      'image.rotateRight': { shortcut: 'Mod+Shift+Right' },
+      'image.resetEdits': { shortcut: 'Mod+Shift+R' }
+    }
   }
 ]
 

@@ -255,18 +255,28 @@ try {
   out.many = await app.ev(`const t = document.querySelector('${PANEL} .mixsnap'); const h = document.querySelector('[data-testid="mixer"] .mx-view'); const pr = document.querySelector('${PANEL}').getBoundingClientRect(); const hr = h.getBoundingClientRect();
     const cs = getComputedStyle(t); const pz = Number(getComputedStyle(document.querySelector('${PANEL}')).zIndex); const toasts = document.querySelector('.ui-toasts');
     return { items: document.querySelectorAll('${PANEL} [data-testid="mixsnap-item"]').length, scrollH: t.scrollHeight, clientH: t.clientHeight, max: cs.maxHeight, vh: innerHeight,
-      shadow: cs.boxShadow, panelTop: Math.round(pr.top), headerBottom: Math.round(hr.bottom), panelZ: pz, toastZ: toasts ? Number(getComputedStyle(toasts).zIndex) : 300, inWindow: pr.bottom <= innerHeight && pr.right <= innerWidth && pr.left >= 0 }`)
+      shadow: cs.boxShadow, panelTop: Math.round(pr.top), panelBottom: Math.round(pr.bottom), headerBottom: Math.round(hr.bottom), panelZ: pz, toastZ: toasts ? Number(getComputedStyle(toasts).zIndex) : 300, inWindow: pr.bottom <= innerHeight && pr.right <= innerWidth && pr.left >= 0,
+      openerTop: Math.round(document.querySelector('${MENU} > summary').getBoundingClientRect().top), statusTop: Math.round(document.querySelector('[data-status-strip]')?.getBoundingClientRect().top ?? innerHeight), barBottom: Math.round(document.querySelector('[data-testid="studio-bar"]')?.getBoundingClientRect().bottom ?? 0) }`)
   check('8 snapshots listed; the panel scrolls inside 70vh and stays in the window', out.many?.items === 8 && out.many.scrollH > out.many.clientH && out.many.clientH <= Math.ceil(out.many.vh * 0.7) + 1 && out.many.inWindow, out.many)
   check('S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it', out.many?.shadow && out.many.shadow !== 'none' && out.many.panelTop >= out.many.headerBottom - 1 && out.many.panelZ < out.many.toastZ, out.many)
+  check('C1 8-snapshot panel stays between the studio bar and the status strip (menu row, top bar and status text uncovered)', out.many && out.many.panelBottom <= out.many.statusTop && out.many.panelTop >= out.many.barBottom, out.many)
+  // (the Music Activity list shows itself after the mix exports above, so this is the reviewer's 1366 layout: opener ~y 442)
+  // C2: every row on one line (all buttons of a row share one top) while the panel scrolls
+  const rowsOneLine = `const rows = [...document.querySelectorAll('${PANEL} .mixsnap-list .mixsnap-row')]; const name = document.querySelector('${PANEL} [data-testid="mixsnap-save"]')?.closest('.mixsnap-row'); if (name) rows.push(name);
+    const bad = rows.map((r, i) => { const tops = [...r.querySelectorAll(':scope > .ui-btn, :scope > button')].map((b) => Math.round(b.getBoundingClientRect().top)); return Math.max(...tops) - Math.min(...tops) > 1 ? i : -1 }).filter((i) => i >= 0);
+    const t = document.querySelector('${PANEL} .mixsnap'); return { rows: rows.length, bad, scrolls: t.scrollHeight > t.clientHeight }`
+  out.rowsByTheme = {}
   for (const t of THEMES) {
     await app.ev(look(t))
     await app.ev(openMenu)
     if (!(await app.ev(panelInfo))) await app.ev(openMenu)
     out.manyByTheme = { ...out.manyByTheme, [t.id]: !!(await app.ev(panelInfo)) }
+    out.rowsByTheme[t.id] = await app.ev(rowsOneLine)
     await app.shot(path.join(shotsDir, `mixer-snapshots-many-${t.id}-${size}.png`))
   }
   await app.ev(look(THEMES[0]))
   check('8-snapshot panel open in every theme shot', Object.values(out.manyByTheme ?? {}).length === 7 && Object.values(out.manyByTheme).every(Boolean), out.manyByTheme)
+  check('C2 scrolling panel: every snapshot/template row and the Name row on one line (every theme)', Object.values(out.rowsByTheme).length === 7 && Object.values(out.rowsByTheme).every((x) => x && x.rows >= 9 && x.scrolls && x.bad.length === 0), out.rowsByTheme)
   // Real-key walk: Enter on the focused opener, then Tab through the panel; every stop shows a focus ring
   await app.ev(closeMenu)
   await app.ev(`const s = document.querySelector('${MENU} > summary'); s.focus(); return document.activeElement === s`)

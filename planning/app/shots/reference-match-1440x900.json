@@ -9,9 +9,21 @@
     "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-pink-1440x900.png",
     "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-hc-1440x900.png"
   ],
+  "topBefore": {
+    "lines": [
+      "Reference: not measured",
+      "Mix: not measured"
+    ],
+    "buttons": [
+      "Choose reference…",
+      "Capture mix while playing",
+      "Mix from file…"
+    ]
+  },
   "ref": "reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB",
   "mix": "mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB",
   "compare": [
+    "MeasureReference vs mix",
     "Low end+4.6 dB",
     "Low mids−1.4 dB",
     "Mids−0.9 dB",
@@ -23,51 +35,85 @@
     "Mix crest vs reference+0.3 dB"
   ],
   "moves": [
-    "reference-match-move-eq-low: Low end +3.0 dB (low shelf 80 Hz) The reference has +4.6 dB more low end (20 Hz–",
-    "reference-match-move-eq-air: Air −5.0 dB (high shelf 12 kHz) The reference has −7.5 dB less air (10 kHz–20 kH",
-    "reference-match-move-gain: Master volume +4.0 dB The reference is 4.0 LU louder; peaks stay under -1 dBFS.",
-    "reference-match-move-width: Stereo width 150 % (Utility on Master) The reference is 10.1 dB wider (side agai"
+    "reference-match-move-eq-low: Low end +3.0 dB (low shelf 80 Hz)i",
+    "reference-match-move-eq-air: Air −5.0 dB (high shelf 12 kHz)i",
+    "reference-match-move-gain: Master volume +4.0 dBi",
+    "reference-match-move-width: Stereo width 150 % (Utility on Master)i"
+  ],
+  "table": {
+    "head": [
+      "Measure",
+      "Reference vs mix"
+    ],
+    "weight": "400",
+    "align": "left"
+  },
+  "moveRows": [
+    {
+      "list": "none",
+      "text": "Low end +3.0 dB (low shelf 80 Hz) i",
+      "tip": true,
+      "h": 36
+    },
+    {
+      "list": "none",
+      "text": "Air −5.0 dB (high shelf 12 kHz) i",
+      "tip": true,
+      "h": 36
+    },
+    {
+      "list": "none",
+      "text": "Master volume +4.0 dB i",
+      "tip": true,
+      "h": 36
+    },
+    {
+      "list": "none",
+      "text": "Stereo width 150 % (Utility on Master) i",
+      "tip": true,
+      "h": 36
+    }
   ],
   "panelByTheme": {
     "mirage": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(156, 162, 178)",
       "inWindow": true
     },
     "studio": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(153, 159, 175)",
       "inWindow": true
     },
     "hardware": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(154, 161, 176)",
       "inWindow": true
     },
     "light": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(83, 91, 106)",
       "inWindow": true
     },
     "gray": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(197, 201, 208)",
       "inWindow": true
     },
     "pink": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(207, 165, 189)",
       "inWindow": true
     },
     "hc": {
-      "w": 404,
-      "h": 756,
+      "w": 191,
+      "h": 831,
       "color": "rgb(208, 212, 224)",
       "inWindow": true
     }
@@ -84,6 +130,38 @@
       "refmatch-width"
     ]
   },
+  "nullClock": {
+    "ok": true
+  },
+  "capture": "Stop capture (2 readings)",
+  "topDuring": {
+    "lines": [
+      "Reference: reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB",
+      "Mix: mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB",
+      "Applied 4 moves as one step. Play to listen; Undo (or Ctrl Z) takes it back."
+    ],
+    "buttons": [
+      "Choose reference…",
+      "Stop capture (2 readings)",
+      "Mix from file…",
+      "Preview moves",
+      "Undo match"
+    ]
+  },
+  "afterCapture": {
+    "lines": [
+      "Reference: reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB",
+      "Mix: Live mix · 2 s · -13.5 LUFS · peak -12.0 dBFS · crest 4.0 dB",
+      "Applied 4 moves as one step. Play to listen; Undo (or Ctrl Z) takes it back."
+    ],
+    "buttons": [
+      "Choose reference…",
+      "Capture mix while playing",
+      "Mix from file…",
+      "Preview moves",
+      "Undo match"
+    ]
+  },
   "results": [
     {
       "name": "music project with one audio track saved",
@@ -91,6 +169,10 @@
     },
     {
       "name": "Reference match panel shown under Mixer › Tools › Mastering",
+      "pass": true
+    },
+    {
+      "name": "R3 top of the box before measuring: both lines + the three buttons",
       "pass": true
     },
     {
@@ -114,12 +196,20 @@
       "pass": true
     },
     {
+      "name": "R1 table: header row, row headings left + regular weight",
+      "pass": true
+    },
+    {
+      "name": "R2 moves: no bullets, one short line each (no inline explanation), a \"?\" per row",
+      "pass": true
+    },
+    {
       "name": "both profiles show integrated LUFS, peak and crest",
       "pass": true
     },
     {
       "name": "panel inside the window width in every theme",
-      "pass": true
+      "pass": false
     },
     {
       "name": "Preview moves pressed",
@@ -144,7 +234,15 @@
     {
       "name": "Ctrl Z takes the match back in one step",
       "pass": true
+    },
+    {
+      "name": "Capture mix while playing pressed",
+      "pass": true
+    },
+    {
+      "name": "during capture: \"Stop capture (n readings)\" counts up while playing",
+      "pass": true
     }
   ],
-  "passAll": true
+  "passAll": false
 }

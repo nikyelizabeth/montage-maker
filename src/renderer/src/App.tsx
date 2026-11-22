@@ -148,6 +148,7 @@ import type { BarMenu } from './components/MenuBar'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
 import { getLibrarySelection } from './store/librarySelection'
+import { requestImageCommand } from './store/imageCommands'
 import { openSourceMonitor } from './store/sourceMonitor'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
@@ -2475,6 +2476,9 @@ export default function App(): React.JSX.Element {
     'workspace.live': { run: () => openPage('live') },
     'workspace.image': { run: () => openPage('image') },
     'image.editIn': { run: () => openPage('image') },
+    'image.rotateLeft': { run: () => { openPage('image'); requestImageCommand('rotateLeft') } },
+    'image.rotateRight': { run: () => { openPage('image'); requestImageCommand('rotateRight') } },
+    'image.resetEdits': { run: () => { openPage('image'); requestImageCommand('resetEdits') } },
     'documents.newTxt': {
       run: () => {
         openPage('documents')

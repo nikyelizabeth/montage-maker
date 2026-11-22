@@ -1182,9 +1182,25 @@ const api = {
   /** Image Studio shell (IMG-core, dark behind the imageStudio dev flag). Export always writes a new file chosen in a save dialog. */
   imageStudio: {
     pick: (): Promise<string | null> => ipcRenderer.invoke('image:studio-pick'),
+    /** Multi-select targets for sync edits (IMG-sync-edits). */
+    pickMany: (): Promise<string[]> => ipcRenderer.invoke('image:studio-pick-many'),
     /** `edits` = optional quick-edit stack (IMG-quick-edit); the preview then shows it. The file is never changed. */
-    open: (file: string, edits?: unknown): Promise<{ ok: true; width: number; height: number; preview: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-open', file, edits),
-    export: (src: string, options: { format: 'png' | 'jpeg' | 'webp'; quality: number }, edits?: unknown): Promise<{ ok: true; path: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-export', src, options, edits)
+    open: (file: string, edits?: unknown): Promise<{ ok: true; width: number; height: number; preview: string } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('image:studio-open', file, edits),
+    export: (
+      src: string,
+      options: { format: 'png' | 'jpeg' | 'webp'; quality: number; stripMetadata?: boolean },
+      edits?: unknown
+    ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> => ipcRenderer.invoke('image:studio-export', src, options, edits),
+    /** Queue a sync-edits job (existing Jobs panel); returns applied stacks for local persistence. Originals untouched. */
+    sync: (
+      source: unknown,
+      groups: string[],
+      targets: { path: string; stack?: unknown }[]
+    ): Promise<
+      | { ok: true; id: string; count: number; results: { path: string; stack: unknown; unchanged: boolean }[] }
+      | { ok: false; reason: string }
+    > => ipcRenderer.invoke('image:studio-sync', source, groups, targets)
   },
   /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
   live: {
