@@ -5346,19 +5346,7 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
   font-weight: 600;
 }
 .tl-seq-crumb-up {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: inherit;
   padding: 1px 8px;
-  cursor: pointer;
-}
-.tl-seq-crumb-up:hover {
-  background: var(--panel-2);
-}
-.tl-seq-crumb-up:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 .tl-seq-tab,
 .tl-seq-add {

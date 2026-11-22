@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
 import { setActiveSequence, useProjectState } from '../store/project'
-import { crumbs, hasParent, registerCompoundCommands, returnToParent } from '../store/compoundNav'
+import { Button } from '../ui/Button'
+import { crumbs,hasParent, registerCompoundCommands, returnToParent } from '../store/compoundNav'
 import { addSequence, openableSequences, registerSequenceCommands, stepSequenceId } from '../store/sequenceNav'
 
 /**
@@ -22,9 +23,9 @@ export function SequenceTabs(): React.JSX.Element | null {
     <>
       {trail.length > 1 && (
         <nav className="tl-seq-crumbs" aria-label="Compound clip path">
-          <button type="button" className="tl-seq-crumb-up" title="Back to the parent sequence (selects the compound clip)" onClick={() => void returnToParent()}>
+          <Button kind="ghost" className="tl-seq-crumb-up" title="Back to the parent sequence (selects the compound clip)" onClick={() => void returnToParent()}>
             ◂ Parent
-          </button>
+          </Button>
           {trail.map((c, i) => (
             <span key={c.id} className="tl-seq-crumb" aria-current={i === trail.length - 1 ? 'location' : undefined}>
               {i > 0 && <span aria-hidden="true"> › </span>}

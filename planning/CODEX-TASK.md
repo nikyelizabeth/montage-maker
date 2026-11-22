@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-compound-b cp1-2)
-Done: cp1 (commands timeline.groupCompound/ungroupCompound/openCompound/parentSequence in commands.ts, store/compoundNav.ts, clip context-menu entries, held from automation in commandMeta.ts, fixtures + command map doc), cp2 (Parent crumb in SequenceTabs.tsx + styles.css)
-Next action: cp3 harness (group, open crumb, edit child, return, trim parent, undo, ungroup, save-reopen, preview vs export parity) in planning/app/checks/, then cp4 full npm test + docs/MAP.md regenerate + report planning/reports/TL-compound-b.md + CODEX-LOG line
-Failing: none (typecheck + commands/automation/shortcutSnapshot/uiReachability/compound tests pass)
-Files in progress (uncommitted): none after the cp1-2 commit
+Last commit: see git log (TL-compound-b cp3-4)
+Done: cp1, cp2, cp3 harness (tl-compound-ui.mjs, 9 PASS), cp4 (full suite, MAP, report, log). Result partial: nested preview-vs-export parity moved to queue/TL-compound-c-nested-export-parity.md
+Next action: none for this task (Status done); TL-compound-c is queued
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: TL-compound-b
 Release: 1.8.1
 Lane: A
