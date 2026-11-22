@@ -1,0 +1,15 @@
+{
+  "name": "Proto",
+  "sources": [
+    {
+      "uuid": "55555555-5555-5555-5555-555555555555",
+      "id": "scene",
+      "versioned_id": "scene",
+      "name": "S",
+      "settings": {
+        "items": []
+      }
+    }
+  ],
+  "__proto__": { "polluted": true }
+}

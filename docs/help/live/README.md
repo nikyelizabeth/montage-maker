@@ -14,6 +14,10 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 ![Privacy curtain while recording (Mirage)](images/live-privacy-recording-mirage-1366x768.png)
 
+## Import from OBS
+
+You can import an OBS Studio scene-collection JSON you exported yourself. See [Import OBS scenes](obs-import.md). Plugins and remote URLs from the file are never loaded.
+
 ## How to use it
 
 1. Open the Live page. Add a scene, then add sources (camera, display, window, image, text or browser) and tick **Add to scene** for the ones you want.

@@ -48,6 +48,7 @@ import {
   defaultLiveBrandStyle,
   type LiveTemplateId
 } from '../../../../shared/live/templates'
+import { ObsImportPanel } from './ObsImportPanel'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -114,6 +115,7 @@ export function LiveWorkspace(): React.JSX.Element {
   const [curtain, setCurtain] = useState<LivePrivacyCurtainState>(() => idlePrivacyCurtain())
   const [curtainNote, setCurtainNote] = useState<string | null>(null)
   const [notifyWarn, setNotifyWarn] = useState<string | null>(null)
+  const [obsImportOpen, setObsImportOpen] = useState(false)
   /** Live program record (CaptureController via live IPC). Kept local so Stop stays one-click even if the screen-capture UI session lags. */
   const [programRecording, setProgramRecording] = useState(false)
   const [, setTick] = useState(0)
@@ -461,20 +463,39 @@ export function LiveWorkspace(): React.JSX.Element {
           >{curtain.active ? 'Lift curtain' : 'Privacy curtain'}</Button>
           {curtain.active ? <span data-testid="live-privacy-badge"><Badge tone="warn">Curtain on</Badge></span> : null}
           <Button data-testid="live-save" disabled={saved} onClick={() => void save()}>{saved ? 'Saved' : 'Save scenes'}</Button>
+          <Button
+            data-testid="live-obs-import-open"
+            title="Import an OBS scene-collection JSON file"
+            onClick={() => setObsImportOpen(true)}
+          >Import OBS…</Button>
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
+        {obsImportOpen && set ? (
+          <ObsImportPanel
+            current={set}
+            onClose={() => setObsImportOpen(false)}
+            onApply={(next) => {
+              apply({ set: next, error: null }, set)
+              setSceneId(next.scenes[next.scenes.length - 1]?.id ?? sceneId)
+            }}
+          />
+        ) : null}
         {error ? <ErrorNotice>{error}</ErrorNotice> : null}
         {curtainNote ? (
           <Notice tone="neutral" testId="live-privacy-note" onDismiss={() => setCurtainNote(null)}>
             {curtainNote}
           </Notice>
         ) : null}
-        {notifyWarn ? <div data-testid="live-notify-warn"><ErrorNotice>{notifyWarn}</ErrorNotice></div> : null}
+        {notifyWarn ? (
+          <Notice tone="warn" testId="live-notify-warn">
+            {notifyWarn}
+          </Notice>
+        ) : null}
         <div
           data-testid="live-preview"
           role="img"
           aria-label={curtain.active ? `${LIVE_PRIVACY_SLATE_TITLE}. ${LIVE_PRIVACY_SLATE_SUBTITLE}` : scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
-          style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: curtain.active ? `rgb(${LIVE_PRIVACY_SAFE_SLATE_RGB.join(',')})` : 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }}
+          style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: curtain.active ? `rgb(${LIVE_PRIVACY_SAFE_SLATE_RGB.join(',')})` : 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }} /* design-check-allow: privacy slate RGB from shared contract */
         >
           {frames.length > 0 || curtain.active ? (
             <canvas
@@ -502,8 +523,8 @@ export function LiveWorkspace(): React.JSX.Element {
                 zIndex: 1
               }}
             >
-              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{LIVE_PRIVACY_SLATE_TITLE}</div>
-              <div style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.2, opacity: 0.92 }}>{LIVE_PRIVACY_SLATE_SUBTITLE}</div>
+              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{LIVE_PRIVACY_SLATE_TITLE}</div>{/* design-check-allow: privacy slate display size */}
+              <div style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.2, opacity: 0.92 }}>{LIVE_PRIVACY_SLATE_SUBTITLE}</div>{/* design-check-allow: privacy slate subtitle size */}
             </div>
           ) : (
             rects.map((r, i) => (

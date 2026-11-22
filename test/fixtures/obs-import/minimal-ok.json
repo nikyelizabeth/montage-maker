@@ -1,0 +1,42 @@
+{
+  "name": "MirageSanitized",
+  "current_scene": "Main",
+  "sources": [
+    {
+      "uuid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "id": "scene",
+      "versioned_id": "scene",
+      "name": "Main",
+      "settings": {
+        "items": [
+          {
+            "name": "Cam",
+            "source_uuid": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "visible": true,
+            "scale": { "x": 1, "y": 1 }
+          },
+          {
+            "name": "Title",
+            "source_uuid": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "visible": true,
+            "scale": { "x": 0.3, "y": 0.3 }
+          }
+        ]
+      }
+    },
+    {
+      "uuid": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      "id": "dshow_input",
+      "versioned_id": "dshow_input",
+      "name": "Cam",
+      "settings": {}
+    },
+    {
+      "uuid": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+      "id": "text_gdiplus_v2",
+      "versioned_id": "text_gdiplus_v2",
+      "name": "Title",
+      "settings": { "text": "Hello Live" }
+    }
+  ]
+}

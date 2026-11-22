@@ -1,0 +1,30 @@
+{
+  "name": "BrowserOverlay",
+  "sources": [
+    {
+      "uuid": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+      "id": "scene",
+      "versioned_id": "scene",
+      "name": "Alerts",
+      "settings": {
+        "items": [
+          {
+            "name": "AlertWidget",
+            "source_uuid": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+            "visible": true,
+            "scale": { "x": 1, "y": 1 }
+          }
+        ]
+      }
+    },
+    {
+      "uuid": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      "id": "browser_source",
+      "versioned_id": "browser_source",
+      "name": "AlertWidget",
+      "settings": {
+        "url": "https://example.invalid/overlay?token=SECRET_SHOULD_NOT_APPEAR"
+      }
+    }
+  ]
+}
