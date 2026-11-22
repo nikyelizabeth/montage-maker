@@ -20,6 +20,28 @@ test('budget numbers are named and consistent', () => {
   assert.ok(exportTimeBudgetMs(100e6) > exportTimeBudgetMs(24e6))
 })
 
+test('applyGradeRgba8 hoisted maths is byte-identical to per-pixel applyFullGradeRgb01 (1 MP)', async () => {
+  const { applyGradeRgba8 } = await import('../src/shared/colour/bake')
+  const { applyFullGradeRgb01, cleanGradeSpec, identityGrade } = await import('../src/shared/colour/gradeSpec')
+  const base = identityGrade()
+  const grade = cleanGradeSpec({ ...base, adjustments: { ...base.adjustments, exposure: 0.4, contrast: 20, saturation: 15, temperature: 12 } })
+  const n = 1_000_000
+  const src = new Uint8ClampedArray(n * 4)
+  let s = 12345
+  for (let i = 0; i < src.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; src[i] = s >>> 24 }
+  const want = new Uint8ClampedArray(src)
+  for (let i = 0; i < n; i++) {
+    const o = i * 4
+    const [r, g, b] = applyFullGradeRgb01(src[o]! / 255, src[o + 1]! / 255, src[o + 2]! / 255, grade, 1)
+    want[o] = Math.round(r * 255); want[o + 1] = Math.round(g * 255); want[o + 2] = Math.round(b * 255)
+  }
+  const got = new Uint8ClampedArray(src)
+  const t0 = performance.now()
+  applyGradeRgba8(got, grade)
+  console.log(`applyGradeRgba8 1 MP: ${(performance.now() - t0).toFixed(0)} ms/MP`)
+  assert.ok(Buffer.from(got).equals(Buffer.from(want)))
+})
+
 test('checkImageBudget: pixel cap and memory share fail loud', () => {
   assert.equal(checkImageBudget(6000, 4000, 16384, true).ok, true) // 24 MP
   const over = checkImageBudget(12000, 9000, 65536, false) // 108 MP
