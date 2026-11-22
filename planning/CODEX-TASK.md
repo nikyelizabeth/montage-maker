@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) 1.8.3 captions: 4925b fix lint:boundaries (stale check moved to store/texts.ts isCaptionStale; typecheck + lint:boundaries pass)
-Done: cp1 (staleCaptionIds + libraryAnalysisSources + IPC text:captionSources + window.api.text.captionSources; test/captions.test.ts 7/7, typecheck clean); "Transcript changed" badge in TextPanel (data-testid captions-stale), typecheck clean
-Next action: cp2 in-app harness check (Add captions + Export .srt read-back, copy fixtures to %TEMP%, via planning/hw.ps1), then cp3 frame diff.
+Last commit: (this commit) 1.8.3 captions: 4925b cp2 harness check
+Done: cp1 (stale flag + badge); cp2 (planning/app/checks/captions-4925b.mjs ALL PASS 9/9: Library More > Add captions, caption script in project, Text > Export .srt read back = cues; new test hooks MM_TEST_TRANSCRIPT / MM_TEST_SUBTITLE_PATH in src/shared/testHooks.ts). Finding: self-built vendor ffmpeg fails the Tier-1 analysis on videos/clip01.mp4 (exit -22), so the check runs with an empty cwd (ffmpeg-static); needs its own follow-up.
+Next action: cp3 preview-vs-export frame diff with a burned-in caption (app.compare from lib/fresh.mjs); language-selection UI only if cheap; then report + set Status done.
 Failing: none
 Files in progress (uncommitted): none
 

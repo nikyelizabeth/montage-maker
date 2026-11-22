@@ -81,7 +81,8 @@ import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSoc
 import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
 import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
-import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { registerTranscriber } from '../shared/mediaIndex'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -2201,6 +2202,8 @@ function registerIpc(): void {
   handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {
     if (typeof text !== 'string' || !text || text.length > 5 * 1024 * 1024) throw new Error('There are no captions to save.')
     const vtt = kind === 'vtt'
+    const hooked = testSubtitleSavePath(process.env, app.isPackaged)
+    if (hooked) { await writeFile(hooked, text, 'utf8'); return { ok: true as const, name: path.basename(hooked) } }
     const res = await dialog.showSaveDialog(win!, {
       title: vtt ? 'Export subtitles (WebVTT)' : 'Export subtitles (SRT)',
       defaultPath: path.join(app.getPath('documents'), (str(suggested) || 'Subtitles').replace(/[\\/:*?"<>|]/g, '_') + (vtt ? '.vtt' : '.srt')),
@@ -4233,6 +4236,9 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   installTestWindowBehaviour()
+  // 4925b test hook: a stub speech engine with fixed cues (unpackaged, MM_TEST_HOOKS=1 + isolated data only).
+  if (testTranscriptOn(process.env, app.isPackaged))
+    registerTranscriber({ id: 'test-stub', transcribe: async () => ({ lang: 'en', segments: [{ start: 0, end: 1.5, text: 'Hello from the test' }, { start: 1.5, end: 3, text: 'Second caption line' }] }) })
   installAppPermissionPolicy(process.env['ELECTRON_RENDERER_URL'] || undefined)
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
