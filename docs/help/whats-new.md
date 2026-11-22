@@ -17,6 +17,15 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.7.2: Image Studio first slice
+- **Non-destructive edits**: your original pictures are never modified; edits are saved alongside and exported as new files.
+- **Culling in the Library**: star ratings, flags, colour labels and 2-up / 4-up compare.
+- **Metadata privacy**: stripping or keeping EXIF/GPS on export is an explicit choice. Edited exports that keep metadata carry EXIF, colour profile and XMP over with Orientation reset to 1.
+- **Copy and sync edits** across a checklist of images through the Jobs list.
+- **Large images** use named memory and time budgets, fail with a clear message instead of freezing, and graded export no longer blocks the window.
+- **Keymap presets** for pixel editing and for layout and vector work, plus rotate and reset commands in Ctrl K.
+- No network calls; no RAW lens-correction database is included.
+
 ## Release 1.7.1: Live Studio broadcasting (off by default)
 - **Still switched off in installed apps.** Live Studio stays behind its development flag, so you will not see Go Live yet. The notes below describe what is built and tested for later.
 - **Go Live**: stream to a destination you type yourself, only after you choose Go Live. There are no default endpoints and nothing is sent before that. A visible on-air indicator and one-click Stop are always shown, and the privacy curtain also covers the broadcast.
