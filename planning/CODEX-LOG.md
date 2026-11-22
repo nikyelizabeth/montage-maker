@@ -1,3 +1,4 @@
+2026-11-22 | STAB-health-complexity-b | Agent: Claude | 8a7a458e1,bd20dd40a | partial | JobRow + SplitView split, health:check OK (56 -> 50), full npm test 6940 pass/0 fail; renderBatch + rest of SplitView queued as 1600a24
 2026-11-22 | STAB-health-complexity | Agent: Claude | see git log | partial | requiredVersion + applyOp split, typecheck, 73 targeted tests, health:check OK, full npm test 6939 pass/0 fail; SplitView/JobRow/renderBatch queued as 1500z2bb
 2026-11-22 | STAB-music-daw-polish | Agent: Claude | see git log | partial | 3589i1c N2 fixed (Note value inactive while sync off, test added, 19/19 pass); rest of subset left in hold (no harness available this session)
 2026-11-22 | STAB-live-residue | Agent: Claude | d7e1558d3 | done | templates hint to ? popover, browser badge honest (Authorized · placeholder); privacy notify-warn and chat help link already fixed; protected-denial shot and packaged Go Live code exclusion deferred

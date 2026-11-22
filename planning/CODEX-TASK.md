@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (pending) STAB-health-complexity-b: JobRow split into JobDetails/JobActions/JobControlButtons/JobOutputButtons
-Done: JobRow (checkpoint 1); health:check OK (51 -> 50 high-complexity)
-Next action: split renderBatch (src/main/render.ts), then SplitView; then health:check + full npm test + report
+Last commit: bd20dd40a STAB-health-complexity-b: split SplitView empty state, equal/every bodies and transport
+Done: JobRow, SplitView (partial); health:check OK (56 -> 50); full npm test 6940 pass 0 fail
+Next action: none here; renderBatch + rest of SplitView are in queue/1600a24-STAB-health-complexity-c.md
 Failing: none
 Files in progress (uncommitted): none after commit
 
 # Task
 
-Status: ready
+Status: done
 Id: STAB-health-complexity-b
 Release: 1.7.4
 Lane: A
