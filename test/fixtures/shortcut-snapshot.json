@@ -967,6 +967,20 @@
     "local": false,
     "menu": []
   },
+  "image.thumbnail": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "image.socialTemplates": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "workspace.live": {
     "shortcut": null,
     "also": [],

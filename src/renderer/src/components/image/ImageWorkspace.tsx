@@ -28,11 +28,15 @@ import {
   IMAGE_MERGE_MODE_INFO,
   type ImageMergeMode
 } from '../../../../shared/imageMerges'
+import type { ImageThumbnailSpec } from '../../../../shared/imageThumbnail'
+import type { SocialTemplateEditDoc } from '../../../../shared/imageSocialTemplates'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
 import { editedOutputSize } from './editedOutputSize'
 import { ImageFiltersPanel } from './imageFiltersUi'
-import { MaskOverlay,MasksPanel, useImageMasks } from './imageMasksUi'
+import { MaskOutline, MaskOverlay, MasksPanel, useImageMasks } from './imageMasksUi'
 import { RetouchOverlay, RetouchPanel, useImageRetouch } from './imageRetouchUi'
+import { ThumbnailMakerDialog } from './imageThumbnailUi'
+import { SocialTemplatesGallery } from './imageSocialTemplatesUi'
 
 export { editedOutputSize } from './editedOutputSize'
 
@@ -115,6 +119,10 @@ export function ImageWorkspace(): React.JSX.Element {
   const [mergeMode, setMergeMode] = useState<ImageMergeMode>('hdr')
   const [mergeError, setMergeError] = useState<string | null>(null)
   const [mergeNote, setMergeNote] = useState<string | null>(null)
+  const [thumbOpen, setThumbOpen] = useState(false)
+  const [thumbNote, setThumbNote] = useState<string | null>(null)
+  const [socialOpen, setSocialOpen] = useState(false)
+  const [socialNote, setSocialNote] = useState<string | null>(null)
   const asked = usePendingImageHandoff()
   const seq = useRef(0)
 
@@ -134,15 +142,19 @@ export function ImageWorkspace(): React.JSX.Element {
     if (p) void load(p)
   }, [asked])
 
-  // IMG-keymaps: registry commands (rotate, reset) arrive here; they act only on a picture that is open.
+  // IMG-keymaps: registry commands (rotate, reset) arrive here; most act only on a picture that is open.
+  // Social templates gallery may open with no picture (blank starter draft).
   const askedCommand = usePendingImageCommand()
   useEffect(() => {
     if (!askedCommand) return
     const k = takeImageCommand()
-    if (!k || !opened) return
+    if (!k) return
+    if (k === 'openSocialTemplates') { setSocialOpen(true); setSocialNote(null); return }
+    if (!opened) return
     if (k === 'rotateLeft') turn(270)
     else if (k === 'rotateRight') turn(90)
     else if (k === 'openMerges') { setMergeError(null); setMergeOpen(true) }
+    else if (k === 'openThumbnail') { setThumbOpen(true); setThumbNote(null) }
     else { setStack(identityQuickEdit()); setAspect('free'); setShowBefore(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- turn/opened read the current render; the take is one-shot
   }, [askedCommand, opened])
@@ -319,11 +331,29 @@ export function ImageWorkspace(): React.JSX.Element {
         <Button onClick={openMerge} disabled={busy} data-testid="image-merges">
           Merge photos…
         </Button>
+        <Button
+          onClick={() => { setThumbOpen(true); setThumbNote(null) }}
+          disabled={busy || !opened}
+          data-testid="image-thumbnail"
+          title={opened ? 'Make a social / video thumbnail from this picture' : 'Open a picture first'}
+        >
+          Thumbnail…
+        </Button>
+        <Button
+          onClick={() => { setSocialOpen(true); setSocialNote(null) }}
+          disabled={busy}
+          data-testid="image-social-templates"
+          title="Bundled cover, banner, story and post starters — opens a new draft in Image Studio"
+        >
+          Templates…
+        </Button>
       </div>
       {error ? <ErrorNotice title="Image">{error}</ErrorNotice> : null}
       {saved ? <Notice tone="accent" testId="image-saved">Saved a new file: {saved}. The original was not changed.</Notice> : null}
       {syncNote ? <Notice tone="accent" testId="image-sync-note">{syncNote}</Notice> : null}
       {mergeNote ? <Notice tone="accent" testId="image-merge-note">{mergeNote}</Notice> : null}
+      {thumbNote ? <Notice tone="accent" testId="image-thumbnail-saved">{thumbNote}</Notice> : null}
+      {socialNote ? <Notice tone="accent" testId="image-social-saved">{socialNote}</Notice> : null}
       {opened ? (
         <div
           className="image-edit"
@@ -357,6 +387,7 @@ export function ImageWorkspace(): React.JSX.Element {
                 data-testid="image-preview"
                 style={{ maxWidth: '100%', maxHeight: 'min(60vh, 520px)', width: 'auto', height: 'auto', display: 'block', margin: '0 auto', objectFit: 'contain' }}
               />
+              {panel === 'local' && !showBefore ? <MaskOutline m={masks} /> : null}
               {panel === 'local' && !showBefore ? <MaskOverlay m={masks} /> : null}
               {panel === 'retouch' && !showBefore ? <RetouchOverlay r={retouch} /> : null}
               {cropGuide ? (
@@ -509,6 +540,7 @@ export function ImageWorkspace(): React.JSX.Element {
               <Popover label="About photo merges" trigger="?">
                 <p className="ui-hint">
                   Panorama stitches left-to-right overlaps. HDR blends exposure brackets. Focus stack keeps the sharpest regions.
+                  Selected: {IMAGE_MERGE_MODE_INFO.find((m) => m.id === mergeMode)?.hint}{' '}
                   Every merge writes a new file; sources are never changed. Progress and cancel live in Jobs.
                 </p>
               </Popover>
@@ -526,11 +558,95 @@ export function ImageWorkspace(): React.JSX.Element {
                   testId: `image-merge-${m.id}`
                 }))}
               />
-              <p className="ui-hint" data-testid="image-merge-hint">
-                {IMAGE_MERGE_MODE_INFO.find((m) => m.id === mergeMode)?.hint}
-              </p>
             </div>
           </>
+        </Dialog>
+      ) : null}
+      {thumbOpen && opened ? (
+        <Dialog title="Thumbnail maker" width={920} className="image-tool-dialog" onClose={() => setThumbOpen(false)}>
+          <ThumbnailMakerDialog
+            previewSrc={edited ?? opened.preview}
+            busy={busy}
+            onClose={() => setThumbOpen(false)}
+            onExport={async (spec) => {
+              setBusy(true)
+              setError(null)
+              setThumbNote(null)
+              const dest = await imageStudioClient.thumbnailSave(spec)
+              if (!dest) {
+                setBusy(false)
+                return
+              }
+              const r = await imageStudioClient.thumbnail(opened.path, dest, spec, stack)
+              setBusy(false)
+              if (!r.ok) throw new Error(r.reason)
+              setThumbNote(`Saved thumbnail: ${r.path}`)
+              setSaved(r.path)
+            }}
+            onExportAb={async (pair) => {
+              setBusy(true)
+              setError(null)
+              setThumbNote(null)
+              const paths: string[] = []
+              for (const variant of [pair.A, pair.B] as ImageThumbnailSpec[]) {
+                const dest = await imageStudioClient.thumbnailSave(variant)
+                if (!dest) {
+                  setBusy(false)
+                  return
+                }
+                const r = await imageStudioClient.thumbnail(opened.path, dest, variant, stack)
+                if (!r.ok) {
+                  setBusy(false)
+                  throw new Error(r.reason)
+                }
+                paths.push(r.path)
+              }
+              setBusy(false)
+              setThumbNote(`Saved A + B: ${paths.join(' · ')}`)
+              setSaved(paths[paths.length - 1] ?? null)
+            }}
+          />
+        </Dialog>
+      ) : null}
+      {socialOpen ? (
+        <Dialog title="Social templates" width={920} className="image-tool-dialog" onClose={() => setSocialOpen(false)}>
+          <SocialTemplatesGallery
+            coverSrc={opened?.path}
+            coverPreview={opened ? edited ?? opened.preview : null}
+            busy={busy}
+            onClose={() => setSocialOpen(false)}
+            onOpenDraft={async (doc: SocialTemplateEditDoc) => {
+              setBusy(true)
+              setError(null)
+              setSocialNote(null)
+              const dest = await imageStudioClient.socialSave(doc)
+              if (!dest) {
+                setBusy(false)
+                return
+              }
+              const r = await imageStudioClient.socialOpen(doc, dest)
+              setBusy(false)
+              if (!r.ok) throw new Error(r.reason)
+              setSocialOpen(false)
+              setSocialNote(`Opened template draft: ${r.path}`)
+              await load(r.path)
+            }}
+            onExport={async (doc: SocialTemplateEditDoc) => {
+              setBusy(true)
+              setError(null)
+              setSocialNote(null)
+              const dest = await imageStudioClient.socialSave(doc)
+              if (!dest) {
+                setBusy(false)
+                return
+              }
+              const r = await imageStudioClient.socialExport(doc, dest, opened ? stack : undefined)
+              setBusy(false)
+              if (!r.ok) throw new Error(r.reason)
+              setSocialNote(`Saved social template: ${r.path}`)
+              setSaved(r.path)
+            }}
+          />
         </Dialog>
       ) : null}
     </section>

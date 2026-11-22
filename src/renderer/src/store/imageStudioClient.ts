@@ -23,5 +23,20 @@ export const imageStudioClient = {
     sources: string[]
     dest: string
     format: 'png' | 'jpeg' | 'webp'
-  }): ReturnType<typeof window.api.imageStudio.merge> => window.api.imageStudio.merge(req)
+  }): ReturnType<typeof window.api.imageStudio.merge> => window.api.imageStudio.merge(req),
+  thumbnailSave: (spec: unknown): Promise<string | null> => window.api.imageStudio.thumbnailSave(spec),
+  thumbnail: (
+    src: string,
+    dest: string,
+    spec: unknown,
+    edits?: unknown
+  ): ReturnType<typeof window.api.imageStudio.thumbnail> => window.api.imageStudio.thumbnail(src, dest, spec, edits),
+  socialSave: (doc: unknown): Promise<string | null> => window.api.imageStudio.socialSave(doc),
+  socialOpen: (doc: unknown, dest: string): ReturnType<typeof window.api.imageStudio.socialOpen> =>
+    window.api.imageStudio.socialOpen(doc, dest),
+  socialExport: (
+    doc: unknown,
+    dest: string,
+    edits?: unknown
+  ): ReturnType<typeof window.api.imageStudio.socialExport> => window.api.imageStudio.socialExport(doc, dest, edits)
 }

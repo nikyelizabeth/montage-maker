@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 483,
+    "commands": 485,
     "menuEntries": 245,
     "withShortcut": 137,
     "localShortcuts": 151,
-    "commandSearchOnly": 246,
+    "commandSearchOnly": 248,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -6045,6 +6045,64 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "store/imageCommands requestImageCommand(openMerges)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.thumbnail",
+      "label": "Thumbnail maker…",
+      "shortLabel": "Thumbnail maker",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(openThumbnail)",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "image.socialTemplates",
+      "label": "Social templates…",
+      "shortLabel": "Social templates",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "image-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/imageCommands requestImageCommand(openSocialTemplates)",
       "owner": "shared",
       "tiers": {},
       "availableIn": [],

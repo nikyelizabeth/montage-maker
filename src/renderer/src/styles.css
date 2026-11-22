@@ -3836,6 +3836,124 @@ button.link:hover {
   box-shadow: 0 0 0 9999px var(--scrim);
   pointer-events: none;
 }
+/* IMG-thumbnail preview chrome (tokens only; no platform logos). */
+.image-thumbnail-frame--watch {
+  box-shadow: 0 0 0 1px var(--border);
+}
+.image-thumbnail-frame--mobile {
+  box-shadow: 0 0 0 8px var(--panel-2), 0 0 0 10px var(--border);
+}
+.image-thumbnail-band {
+  background: var(--scrim);
+}
+.image-thumbnail-title {
+  color: var(--on-scrim);
+  paint-order: stroke fill;
+}
+.image-thumbnail-title--outline {
+  -webkit-text-stroke: 1px var(--bg);
+}
+.image-thumbnail-title--shadow {
+  -webkit-text-stroke: 1px var(--bg);
+  text-shadow: 0 2px 6px var(--scrim);
+}
+/* IMG-social-templates gallery (tokens only; no platform logos). */
+.image-social-list {
+  display: grid;
+  gap: var(--space-1);
+}
+.image-social-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: auto;
+  min-height: calc(var(--space-8) * 1.5);
+  padding-block: var(--space-2);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.25;
+}
+/* UIREVIEW-IMG-creators: wide tool dialog, ONE scroll area (form + sticky preview), actions pinned below. */
+.ui-dialog.image-tool-dialog > .ui-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.image-tool-dialog .image-social-gallery {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.image-tool-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(240px, 340px);
+  gap: var(--space-4);
+  align-items: start;
+}
+.image-tool-form {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.image-tool-preview {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  min-width: 0;
+  overflow: hidden;
+}
+.image-tool-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border);
+}
+.image-social-card-title {
+  font-weight: 600;
+}
+.image-social-frame {
+  box-shadow: 0 0 0 1px var(--border);
+  border-radius: var(--radius-1);
+  background: var(--panel-2);
+}
+.image-social-frame--slate {
+  background: var(--panel-2);
+}
+.image-social-frame--dawn {
+  background: color-mix(in srgb, var(--accent) 28%, var(--panel-2));
+}
+.image-social-frame--mint {
+  background: color-mix(in srgb, var(--ok, var(--accent)) 22%, var(--panel-2));
+}
+.image-social-frame--ink {
+  background: var(--bg);
+}
+.image-social-band {
+  background: var(--scrim);
+}
+.image-social-title {
+  color: var(--on-scrim);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1px var(--bg);
+  pointer-events: none;
+}
 .media-tools-side-actions {
   display: flex;
   flex-direction: column;

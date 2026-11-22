@@ -43,6 +43,7 @@ export interface MaskTools {
   patch: (p: Partial<LocalAdjustment>) => void
   remove: () => void
   commitPart: (source: ImageMaskPart['source']) => void
+  undoStroke: () => void
   updateFirst: (fn: (s: ImageMaskPart['source']) => ImageMaskPart['source']) => void
 }
 
@@ -86,6 +87,14 @@ export function useImageMasks(stack: QuickEditStack, edit: (patch: Partial<Quick
         }
       }
       put({ ...active, parts: [...active.parts, part].slice(0, 8) })
+    },
+    // Named undo for the newest brush/eraser stroke of the selected adjustment (an emptied paint part is dropped).
+    undoStroke: () => {
+      if (!active) return
+      const i = active.parts.findIndex((p) => p.source.kind === 'paint')
+      if (i < 0) return
+      const strokes = (active.parts[i]!.source as { kind: 'paint'; strokes: PaintStroke[] }).strokes.slice(0, -1)
+      put({ ...active, parts: strokes.length ? active.parts.map((p, j) => (j === i ? { ...p, source: { kind: 'paint', strokes } } : p)) : active.parts.filter((_, j) => j !== i) })
     },
     updateFirst: (fn) => { if (active) put({ ...active, parts: active.parts.map((p, i) => (i === 0 ? { ...p, source: fn(p.source) } : p)) }) }
   }
@@ -133,6 +142,41 @@ export function MaskOverlay({ m }: { m: MaskTools }): React.JSX.Element | null {
         </svg>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * Persistent outline of the selected local adjustment (marching-ants style dashed line, never part of the output): rectangle,
+ * ellipse, lasso polygon, radial extent, linear gradient start/end, and the painted strokes' path. Pure display; no pointer events.
+ */
+export function MaskOutline({ m }: { m: MaskTools }): React.JSX.Element | null {
+  const a = m.active
+  if (!a) return null
+  const line = { fill: 'none', stroke: 'var(--accent, currentColor)', strokeWidth: 1.5, strokeDasharray: '5 4', vectorEffect: 'non-scaling-stroke' as const }
+  const els: React.JSX.Element[] = []
+  a.parts.forEach((p, i) => {
+    const s = p.source
+    if (s.kind === 'shape') {
+      const sh = s.shape
+      if (sh.shape === 'rect') els.push(<rect key={i} x={sh.x ?? 0} y={sh.y ?? 0} width={sh.w ?? 0.6} height={sh.h ?? 0.6} {...line} />)
+      else if (sh.shape === 'ellipse') els.push(<ellipse key={i} cx={(sh.x ?? 0) + (sh.w ?? 0.6) / 2} cy={(sh.y ?? 0) + (sh.h ?? 0.6) / 2} rx={(sh.w ?? 0.6) / 2} ry={(sh.h ?? 0.6) / 2} {...line} />)
+      else if (sh.shape === 'polygon' && sh.points?.length) els.push(<polygon key={i} points={sh.points.map((q) => `${q.x},${q.y}`).join(' ')} {...line} />)
+    } else if (s.kind === 'radial') {
+      els.push(<ellipse key={i} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} {...line} />)
+    } else if (s.kind === 'linear') {
+      els.push(<line key={i} x1={s.x0} y1={s.y0} x2={s.x1} y2={s.y1} {...line} />)
+    } else if (s.kind === 'paint') {
+      s.strokes.forEach((st, j) => {
+        if (st.points.length > 1) els.push(<polyline key={`${i}-${j}`} points={st.points.map((q) => `${q.x},${q.y}`).join(' ')} {...line} strokeDasharray={st.erase ? '2 4' : '5 4'} />)
+      })
+    }
+  })
+  if (!els.length) return null
+  return (
+    <svg data-testid="mask-outline" className="image-mask-outline" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+      {els}
+    </svg>
   )
 }
 
@@ -206,6 +250,7 @@ export function MasksPanel({ m }: { m: MaskTools }): React.JSX.Element {
           ) : null}
           <Slider label="Strength" value={Math.round((a.opacity ?? 1) * 100)} min={0} max={100} reset={100} format={(v) => `${v}%`} onChange={(v) => m.patch({ opacity: v / 100 })} />
           <Checkbox label="Invert selection" checked={a.invert === true} onChange={(c) => m.patch({ invert: c })} testId="mask-invert" />
+          {a.parts.some((p) => p.source.kind === 'paint') ? <Button onClick={m.undoStroke} data-testid="mask-undo-stroke" title="Remove the newest brush or eraser stroke">Undo last brush stroke</Button> : null}
           <Button onClick={m.remove} data-testid="mask-remove">Remove this adjustment</Button>
         </div>
       ) : null}

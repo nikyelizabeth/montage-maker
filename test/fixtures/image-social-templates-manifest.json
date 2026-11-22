@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "asOf": "2026-11-22",
+  "note": "Fixture mirror of bundled IMAGE_SOCIAL_TEMPLATES for schema tests. Licence-clean; no logos/network.",
+  "templates": [
+    {
+      "id": "cover-vertical-center",
+      "version": 1,
+      "title": "Vertical cover",
+      "category": "cover",
+      "sizeId": "short-cover-1080x1920",
+      "layout": "subject-center",
+      "starterBg": "ink",
+      "defaultTitle": "Cover title",
+      "defaultSubtitle": "Your subtitle",
+      "font": "Space Grotesk",
+      "hint": "Full-bleed vertical cover with a lower title band."
+    },
+    {
+      "id": "cover-landscape-watch",
+      "version": 1,
+      "title": "Landscape cover",
+      "category": "cover",
+      "sizeId": "video-thumb-1280x720",
+      "layout": "subject-center",
+      "starterBg": "slate",
+      "defaultTitle": "Watch title",
+      "defaultSubtitle": "",
+      "font": "Inter",
+      "hint": "Landscape watch-page style cover with a lower band."
+    },
+    {
+      "id": "banner-wide",
+      "version": 1,
+      "title": "Wide banner",
+      "category": "banner",
+      "sizeId": "wide-post-1600x900",
+      "layout": "text-heavy",
+      "starterBg": "dawn",
+      "defaultTitle": "Banner headline",
+      "defaultSubtitle": "Supporting line",
+      "font": "Space Grotesk",
+      "hint": "Wide landscape banner with centred type."
+    },
+    {
+      "id": "banner-link-card",
+      "version": 1,
+      "title": "Link card",
+      "category": "banner",
+      "sizeId": "link-card-1200x630",
+      "layout": "subject-left",
+      "starterBg": "mint",
+      "defaultTitle": "Link title",
+      "defaultSubtitle": "Short description",
+      "font": "Inter",
+      "hint": "Landscape link-preview card with subject left and type on the right."
+    },
+    {
+      "id": "story-safe-frame",
+      "version": 1,
+      "title": "Story safe frame",
+      "category": "story",
+      "sizeId": "short-cover-1080x1920",
+      "layout": "text-heavy",
+      "starterBg": "ink",
+      "defaultTitle": "Story",
+      "defaultSubtitle": "Safe margins",
+      "font": "Inter",
+      "hint": "Vertical story frame with inset safe margins for UI chrome."
+    },
+    {
+      "id": "story-bottom-band",
+      "version": 1,
+      "title": "Story bottom band",
+      "category": "story",
+      "sizeId": "short-cover-1080x1920",
+      "layout": "subject-center",
+      "starterBg": "slate",
+      "defaultTitle": "Story title",
+      "defaultSubtitle": "",
+      "font": "Space Grotesk",
+      "hint": "Vertical story with a strong lower title band."
+    },
+    {
+      "id": "post-square",
+      "version": 1,
+      "title": "Square post",
+      "category": "post",
+      "sizeId": "square-post-1080x1080",
+      "layout": "subject-center",
+      "starterBg": "dawn",
+      "defaultTitle": "Post title",
+      "defaultSubtitle": "",
+      "font": "Inter",
+      "hint": "Square feed still with a lower band."
+    },
+    {
+      "id": "post-portrait",
+      "version": 1,
+      "title": "Portrait post",
+      "category": "post",
+      "sizeId": "portrait-post-1080x1350",
+      "layout": "subject-right",
+      "starterBg": "mint",
+      "defaultTitle": "Post title",
+      "defaultSubtitle": "Caption",
+      "font": "Inter",
+      "hint": "Tall feed still with subject on the right and type on the left."
+    }
+  ],
+  "licenceChecklist": [
+    { "asset": "Inter", "licence": "SIL OFL 1.1", "verdict": "shipped" },
+    { "asset": "Space Grotesk", "licence": "SIL OFL 1.1", "verdict": "shipped" },
+    { "asset": "First-party geometric starter fills", "licence": "MIT (ours)", "verdict": "shipped" },
+    { "asset": "Trademarked platform logos", "verdict": "forbidden" },
+    { "asset": "Network downloads", "verdict": "forbidden" },
+    { "asset": "Posting APIs", "verdict": "forbidden" }
+  ]
+}

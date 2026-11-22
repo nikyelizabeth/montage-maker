@@ -76,6 +76,10 @@ import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
 import { exportStill, openStill } from './imageStudio'
 import { enqueueImageSync, initImageSyncEdits } from './imageSyncEdits'
 import { enqueueImageMerge, initImageMerges } from './imageMerges'
+import { exportThumbnail, thumbnailDefaultFileName } from './imageThumbnail'
+import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSocialTemplates'
+import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
+import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
 import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
@@ -2570,6 +2574,42 @@ function registerIpc(): void {
       filters: [{ name: o.format.toUpperCase(), extensions: [imageExportExt(o.format).slice(1)] }]
     })
     return res.canceled || !res.filePath ? null : res.filePath
+  })
+  // IMG-thumbnail: template thumbnail export (new file only; decoy default-deny; no network / no logos).
+  handle('image:studio-thumbnail-save', async (_e, specRaw: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return null
+    const cleaned = cleanImageThumbnailSpec(specRaw)
+    if (!cleaned.ok) return null
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save thumbnail as a new file',
+      defaultPath: thumbnailDefaultFileName(cleaned.value),
+      filters: [{ name: cleaned.value.format.toUpperCase(), extensions: [imageExportExt(cleaned.value.format).slice(1)] }]
+    })
+    return res.canceled || !res.filePath ? null : res.filePath
+  })
+  handle('image:studio-thumbnail', async (_e, src: unknown, dest: unknown, specRaw: unknown, edits?: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    return exportThumbnail(src, dest, specRaw, undefined, edits)
+  })
+  // IMG-social-templates: gallery open/export (new draft/file only; decoy default-deny; no network / no logos).
+  handle('image:studio-social-save', async (_e, docRaw: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return null
+    const cleaned = cleanSocialTemplateEditDoc(docRaw)
+    if (!cleaned.ok) return null
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save social template as a new file',
+      defaultPath: socialTemplateDefaultFileName(cleaned.value),
+      filters: [{ name: cleaned.value.format.toUpperCase(), extensions: [imageExportExt(cleaned.value.format).slice(1)] }]
+    })
+    return res.canceled || !res.filePath ? null : res.filePath
+  })
+  handle('image:studio-social-open', async (_e, docRaw: unknown, dest: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    return materializeSocialTemplateDraft(docRaw, dest)
+  })
+  handle('image:studio-social-export', async (_e, docRaw: unknown, dest: unknown, edits?: unknown) => {
+    if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
+    return exportSocialTemplate(docRaw, dest, undefined, edits)
   })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {

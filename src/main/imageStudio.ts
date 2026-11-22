@@ -24,7 +24,12 @@ export const IMAGE_STUDIO_CHANNELS = [
   'image:studio-sync',
   'image:studio-merge',
   'image:studio-merge-pick',
-  'image:studio-merge-save'
+  'image:studio-merge-save',
+  'image:studio-thumbnail',
+  'image:studio-thumbnail-save',
+  'image:studio-social-save',
+  'image:studio-social-open',
+  'image:studio-social-export'
 ] as const
 
 /** The biggest side of the preview; the original is never resized by opening it. */
