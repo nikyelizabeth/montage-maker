@@ -55,7 +55,36 @@ try {
   check('fixture-has-two-clips-in-a-lane', !!lane, lane)
   if (!lane) throw new Error('no lane')
 
+  // H1: refusals are shown, not swallowed (empty selection -> Group / Ungroup / Open / Parent each toast their reason).
+  const refusals = await app.ev(`
+    window.__mmSel.set([]);
+    for (const id of ['timeline.groupCompound', 'timeline.ungroupCompound', 'timeline.openCompound', 'timeline.parentSequence']) {
+      window.__mmCompound.run(id);
+      await new Promise((x) => setTimeout(x, 200));
+    }
+    return { all: window.__mmCompound.toasts() };
+  `)
+  check('refusal-group-visible', refusals.all.some((t) => /Select two or more clips/.test(t)), refusals.all)
+  check('refusal-ungroup-visible', refusals.all.some((t) => /Select one compound clip to ungroup/.test(t)), refusals.all)
+  check('refusal-open-visible', refusals.all.some((t) => /Select one compound clip to open/.test(t)), refusals.all)
+  check('refusal-parent-visible', refusals.all.some((t) => /main sequence/.test(t)), refusals.all)
+  await app.shot(path.join(shotsDir, `tl-compound-refusal-${size}.png`))
+
+  // Locked lane: the op refuses and the real reason is toasted.
+  const locked = await app.ev(`
+    const keys = ${JSON.stringify(lane.ids)}.map((c) => ${JSON.stringify(lane.scene + '/' + lane.panel + '/')} + c);
+    window.__mmSel.set(keys);
+    ${ops('Lock lane', 'lane.lock', { sceneId: lane.scene, panelId: lane.panel, locked: true })}
+    const lockOk = r?.ok !== false;
+    window.__mmCompound.run('timeline.groupCompound');
+    const t = window.__mmCompound.toasts();
+    await window.__mmOps.apply({ v: 1, label: 'Unlock lane', ops: [{ id: 'o', op: 'lane.lock', args: ${JSON.stringify({ sceneId: lane.scene, panelId: lane.panel, locked: false })} }] }, 'user');
+    return { lockOk, t };
+  `)
+  check('refusal-locked-lane-visible', locked.lockOk && locked.t.some((x) => /not done|locked/i.test(x)), locked)
+
   const g = await app.ev(`
+    window.__mmSel.set([]);
     ${ops('Group into compound clip', 'compound.group', { scene: lane.scene, panel: lane.panel, clips: lane.ids })}
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
     await new Promise((x) => setTimeout(x, 2500));
@@ -78,6 +107,14 @@ try {
   `)
   check('open-shows-parent-crumb', open.crumb && open.kids === 2, open)
   await app.shot(path.join(shotsDir, `tl-compound-open-${size}.png`))
+  // M1: the Parent crumb in Light and High contrast (then back to Mirage).
+  const setTheme = (t) => app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return !!document.querySelector('.tl-seq-crumb-up')`)
+  for (const t of [{ name: 'light', skin: 'light' }, { name: 'hc', skin: 'mirage', contrast: true }]) {
+    const seen = await setTheme(t)
+    check(`crumb-visible-${t.name}`, seen)
+    await app.shot(path.join(shotsDir, `tl-compound-open-${t.name}-${size}.png`))
+  }
+  await setTheme({ skin: 'mirage' })
 
   // Edit a child (marker in the compound) then return with the crumb: parent shown, host selected.
   const edit = await app.ev(`
