@@ -173,3 +173,4 @@
 2026-11-22 | TL-compound-b | Agent: Claude | see git log | partial | compound group/ungroup/open/parent commands + context menu + Parent crumb; harness tl-compound-ui 9 PASS; full suite 1 fail (raw button) fixed; nested export parity -> TL-compound-c
 2026-11-22 | PREP-1.8.0 | Agent: Claude | see git log | done | version 1.8.0 in package.json + lock, static checks (no dep changes since 1.7.3), report
 2026-11-22 | FIX-IN-offload-review | Agent: Claude | see git log | done | decoy gated from offload dialog (+test), setup/progress/protected shots, in-offload harness 19 PASS
+2026-11-22 | FIX-develop-controls-sequencetabs | Agent: claude | 135f69f80 (fix on develop; report commit below) | done | SequenceTabs raw-control fix already on develop (crumb uses shared Button), 2 raw vs allowed 2; typecheck ok, qaUi 13/13, full npm test run 2 7009 pass/0 fail; run 1 exit 1 unexplained (see report); report planning/reports/FIX-develop-controls-sequencetabs.md
