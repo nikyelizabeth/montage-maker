@@ -9,6 +9,11 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Generators](generators.md) — colour bars, solid/gradient mattes, countdown leader, credits roll (no media file)
 - [Credits roll and crawl](credits-roll.md) — rolling / crawling credits generator
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
+- [Offload a card](card-offload.md) — verified card copy (SHA-256); never deletes the card; eject only after verify
+- [Sync camera clips](ingest-sync.md) — dual-system sound analysis (timecode / BWF / waveform); not Music LTC/MTC
+- [Ingest proxies](ingest-proxies.md) — proxy binding during Library prepare (no separate proxies dialog)
+- [Conform offline Library items](ingest-conform.md) — journey pointer to Library [Conform to originals](../library/conform-to-originals.md)
+- [Timeline interchange](interchange.md) — OTIO / FCPXML / EDL / XML; AAF deferred (not available)
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
 - [Speed curves (ramps)](speed-ramps.md) — Inspector speed curve over time (presets, Apply = one undo; not optical flow)
 - [Sequence tabs](sequences.md) — more than one timeline in a project (strip when ≥2; Ctrl K New / Next / Previous)
