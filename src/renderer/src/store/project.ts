@@ -10,6 +10,8 @@ import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../.
 import type { DomainRecord } from '../../../shared/library'
 import type { HistoryLocation, HistorySnapshot, HistoryStepInfo } from '../../../shared/history'
 import { adoptExportDraft, switchExportDraft } from './exportRequest'
+import { editView, isEditableOther, rewritePatchPaths } from './sequenceView'
+import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
 
 enablePatches()
 
@@ -25,6 +27,8 @@ interface Step {
   scope?: StepScope
   at: number
   weight: number
+  /** The sequence that was active when the step was made; undo/redo switch back to it. Patches are canonical. */
+  sequence: string
   /** Studio/scene/track/clip the step touched; restored after a history jump (session-only). */
   location?: HistoryLocation
 }
@@ -37,6 +41,8 @@ export interface ProjectState {
   project: Project
   /** The real saved project (primary sequence in `arrangement`). Save, autosave, replication and markSaved use this. */
   canonical: Project
+  /** Renderer-only: the sequence the editors work on (MAIN_SEQUENCE_ID = the primary one). Never saved. */
+  activeSequence: string
   filePath: string | null
   /** The name an unsaved project was given (suggested when it is first saved); null: "Untitled". */
   name: string | null
@@ -88,6 +94,7 @@ const initialProject = emptyProject(DEFAULT_RENDER_SETTINGS)
 let state: ProjectState = {
   project: initialProject,
   canonical: initialProject,
+  activeSequence: MAIN_SEQUENCE_ID,
   filePath: null,
   name: null,
   protection: null,
@@ -116,14 +123,25 @@ function clearHistory(): void {
   savedId = 0
 }
 
-/** `patches` take the previous project to the new one; leave them out when `patch.project` replaces it wholesale. */
-function emit(patch: Partial<ProjectState>, patches?: Patch[], boundary = false): void {
+/** The active sequence, falling back to the primary one when it is gone (removed, or undone away). */
+function resolveActive(canonical: Project, wanted: string): string {
+  return wanted !== MAIN_SEQUENCE_ID && isEditableOther(canonical, wanted) ? wanted : MAIN_SEQUENCE_ID
+}
+
+/**
+ * `patches` take the previous canonical project to the new one (canonical space, whichever sequence is active);
+ * leave them out when `patch.canonical` replaces it wholesale. `state.project` is derived: the active sequence's view.
+ */
+function emit(patch: Partial<Omit<ProjectState, 'project'>>, patches?: Patch[], boundary = false): void {
   refreshHistorySnap()
+  const canonical = patch.canonical ?? state.canonical
+  const activeSequence = resolveActive(canonical, patch.activeSequence ?? state.activeSequence)
   state = {
     ...state,
     ...patch,
-    // Until a view is published the two are the same object; a wholesale project replace moves both.
-    canonical: patch.canonical ?? patch.project ?? state.canonical,
+    canonical,
+    activeSequence,
+    project: patch.canonical || activeSequence !== state.activeSequence ? editView(canonical, activeSequence) : state.project,
     dirty: looseDirty || topId() !== savedId,
     undoLabel: past.at(-1)?.label ?? null,
     redoLabel: future.at(-1)?.label ?? null,
@@ -131,7 +149,7 @@ function emit(patch: Partial<ProjectState>, patches?: Patch[], boundary = false)
   }
   if (boundary) documentBoundary() // State/serial are committed before any ordinary subscriber can act.
   for (const l of listeners) l()
-  for (const l of deltaListeners) l(state, patch.project ? (patches ?? null) : [])
+  for (const l of deltaListeners) l(state, patch.canonical ? (patches ?? null) : [])
 }
 
 function weigh(patches: Patch[]): number {
@@ -146,11 +164,12 @@ function trimHistory(): void {
 }
 
 /** Keeps panels in step with the layout and regenerates the arrangement when the recipe changed. */
-function settle(d: Draft<Project>): void {
+function settle(d: Draft<Project>, primary = true): void {
   const auto = d.render.autoLayout
   const need = Math.max(d.render.layout, auto?.enabled ? clampPanels(auto.maxPanels) : 0)
   if (d.panels.length < need) d.panels = normalizePanels(current(d.panels), need)
-  if (d.arrangement.edited) return
+  // The recipe generates only the primary sequence; another sequence's arrangement is never regenerated.
+  if (!primary || d.arrangement.edited) return
   const now = current(d) as Project
   if (recipeHash(now) !== now.arrangement.generatedFrom) d.arrangement = generateArrangement(now) as Draft<Project['arrangement']>
 }
@@ -218,7 +237,7 @@ export function mirror(s: {
 }): void {
   viewHistory = { undo: s.historyUndo ?? [], redo: s.historyRedo ?? [] }
   refreshHistorySnap()
-  state = { ...state, ...s, canonical: s.project, revision: state.revision + 1 }
+  state = { ...state, ...s, canonical: s.project, activeSequence: MAIN_SEQUENCE_ID, revision: state.revision + 1 }
   for (const l of listeners) l()
 }
 
@@ -280,9 +299,11 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
     if (opts.record !== false) router.edit(label, recipe, opts)
     return
   }
+  const active = state.activeSequence
+  const primary = active === MAIN_SEQUENCE_ID
   let [next, patches, inverse] = produceWithPatches(state.project, (d) => {
     recipe(d)
-    settle(d)
+    settle(d, primary)
   })
   if (!patches.length) return
   const picked = settlePicks(state.project, next)
@@ -291,17 +312,24 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
     patches = patches.concat(picked[1])
     inverse = picked[2].concat(inverse)
   }
+  // Patches were made on the view; record and emit them against the real project.
+  let canonical: Project = next
+  if (!primary) {
+    patches = rewritePatchPaths(patches, state.canonical, active)
+    inverse = rewritePatchPaths(inverse, state.canonical, active)
+    canonical = applyPatches(state.canonical, patches)
+  }
   if (opts.record === false) {
     // Stored steps may point into what just changed; keep them valid by dropping them.
     if (!opts.keepHistory && patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
     if (!opts.silent) looseDirty = true
-    emit({ project: next }, patches)
+    emit({ canonical }, patches)
     return
   }
   const now = Date.now()
   const last = past.at(-1)
   const location = opts.location ?? locationProvider?.()
-  if (opts.coalesce && last?.key === opts.coalesce && last.scope === opts.scope && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
+  if (opts.coalesce && last?.key === opts.coalesce && last.sequence === active && last.scope === opts.scope && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
     last.patches = last.patches.concat(patches)
     last.inverse = inverse.concat(last.inverse)
     last.at = now
@@ -318,12 +346,13 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
       ...(opts.scope ? { scope: opts.scope } : {}),
       ...(location ? { location } : {}),
       at: now,
-      weight: weigh(patches) + weigh(inverse)
+      weight: weigh(patches) + weigh(inverse),
+      sequence: active
     })
   }
   future = []
   trimHistory()
-  emit({ project: next }, patches)
+  emit({ canonical }, patches)
 }
 
 function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
@@ -331,9 +360,10 @@ function move(from: Step[], to: Step[], pick: (s: Step) => Patch[]): void {
   if (!step) return
   try {
     const applied = pick(step)
-    const project = applyPatches(state.project, applied)
+    const canonical = applyPatches(state.canonical, applied)
     to.push(step)
-    emit({ project }, applied)
+    // Undo/redo shows where the change happened.
+    emit({ canonical, activeSequence: step.sequence }, applied)
   } catch {
     // A patch no longer applies (shouldn't happen); start a clean history rather than corrupt the project.
     clearHistory()
@@ -351,7 +381,7 @@ export function cancelStep(key: string): boolean {
   if (!last || last.key !== key || future.length) return false
   past.pop()
   try {
-    emit({ project: applyPatches(state.project, last.inverse) }, last.inverse)
+    emit({ canonical: applyPatches(state.canonical, last.inverse) }, last.inverse)
   } catch {
     clearHistory()
     emit({})
@@ -384,10 +414,10 @@ export function undoScope(scope: StepScope): boolean {
   }
   const [step] = past.splice(i, 1)
   try {
-    const project = applyPatches(state.project, step.inverse)
+    const canonical = applyPatches(state.canonical, step.inverse)
     future.push(step)
     looseDirty = true
-    emit({ project }, step.inverse)
+    emit({ canonical }, step.inverse)
   } catch {
     clearHistory()
     emit({})
@@ -407,8 +437,8 @@ export function load(project: Project, filePath: string | null, dirty = false, p
   const picked = settlePicks({ ...project, arrangement: { ...project.arrangement, scenes: [] } }, project)
   switchExportDraft(filePath)
   documentSerial++
-  emit({ project: picked ? picked[0] : project, filePath, name: null, protection, ready: true }, undefined, true)
-  for (const l of loadListeners) l(state.project, filePath)
+  emit({ canonical: picked ? picked[0] : project, activeSequence: MAIN_SEQUENCE_ID, filePath, name: null, protection, ready: true }, undefined, true)
+  for (const l of loadListeners) l(state.canonical, filePath)
 }
 
 /** A new password record (protect, change, recovery) or null (removed). Not an undoable edit. */
@@ -433,6 +463,13 @@ export function markSaved(filePath: string, written: Project = state.canonical):
 /** An unsaved project's name (not an undoable edit); it is suggested as the file name when first saved. */
 export function setName(name: string | null): void {
   emit({ name: name?.trim() || null })
+}
+
+/** Switches the sequence the editors work on (not an edit: nothing is saved or undoable). Unknown ids fall back to the primary one. */
+export function setActiveSequence(id: string): void {
+  if (router) return
+  if (resolveActive(state.canonical, id) === state.activeSequence) return
+  emit({ activeSequence: id })
 }
 
 /** Builds a fresh arrangement from the recipe, discarding hand edits (callers confirm first). */

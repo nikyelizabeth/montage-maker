@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-22 by claude)
-Last commit: (this commit) TL-sequence-tabs: ProjectState.canonical, savers switched (Claude)
+Last commit: (this commit) TL-sequence-tabs: store activeSequence + view-space edit/undo (Claude)
 Done: checkpoint 1 (audit + design, senior-engineer reviewed; plan in planning/reports/TL-sequence-tabs.md); 2a: store/sequenceView.ts + test/sequenceView.test.ts; 2b: ProjectState.canonical (== project today; set in emit/mirror), App.tsx sessionOf/saveProject/rename/markSaved and replication.toShared use canonical; store.test.ts canonical test. typecheck green; store/replica/sequenceView tests 27 pass.
-Next action: 2c: add renderer-only activeSequence + per-sequence selection/playhead map in store/project.ts; edit() runs the recipe on editView(state.canonical, active), rewrites patches with rewritePatchPaths (patches/inverse recorded and emitted in canonical space), publishes state.project = editView(canonical, active); undo of a step switches active sequence; settlePicks on the view; load() resets active to MAIN; sequence.remove guard. Remaining canonical readers to switch: ExportSetup.tsx:317 and timelineInterchange.ts:85 (export target = explicit sequence). Then SequenceTabs.tsx, sequence nav commands, harness.
+2c store part DONE (commit above): ProjectState.activeSequence + setActiveSequence(id); edit() works on the view with patches/inverse rewritten to canonical space; Step.sequence so undo/redo switch back; no recipe regeneration for non-primary; load/mirror reset to main; removed/unknown sequence falls back to main; store.test.ts test; store/replica/sequenceView tests 28 pass, typecheck green.
+Next action: 2d: per-sequence selection/playhead map (grep where they live). Remaining canonical readers to switch: ExportSetup.tsx:317 and timelineInterchange.ts:85 (export target = explicit sequence). Then SequenceTabs.tsx, sequence nav commands, harness.
 Failing: none
 Files in progress (uncommitted): none from this task (test/fixtures/ui-feature-inventory.json was already dirty on entry; not mine)
 
