@@ -145,6 +145,8 @@ export interface ClipInstance {
   reverse?: boolean
   /** A freeze frame: the single frame at `in`, shown for the clip's whole length (silent). */
   freeze?: boolean
+  /** Boomerang: seconds of source in one forward-then-back leg (see `speed.ts` `Remap.boomerang`). Silent. Older builds play forward. */
+  boomerang?: number
   /** The clip's own sound is left out. */
   muteAudio?: boolean
   /**

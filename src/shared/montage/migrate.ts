@@ -103,7 +103,7 @@ export function deriveRequires(p: {
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
   const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
-  if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
+  if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.boomerang || c.muteAudio)) out.push('speed')
   if (clips.some((c) => c.alts?.length) || a.music?.some((m) => m.alts?.length)) out.push('alternates')
   if (p.sequences?.length) out.push('sequences')
   if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)

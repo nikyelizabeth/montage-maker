@@ -47,6 +47,12 @@ export interface Remap {
   reverse?: boolean
   /** Shows the single source frame at the clip's `in` for the whole clip. */
   freeze?: boolean
+  /**
+   * Boomerang (TL-freeze-reverse): seconds of source in ONE leg. The clip plays `in`..`in + leg` forward, then back to `in`,
+   * and repeats for the clip's whole length (silent; never with reverse, freeze or a ramp). The turn-around frame is shown
+   * once (half-frame sampling), so the seam has no doubled frame. Older builds ignore it (plain forward play).
+   */
+  boomerang?: number
   /** The clip's own sound is left out. */
   muteAudio?: boolean
   /** Disabled clips stay on the timeline but contribute neither picture nor sound. */
@@ -140,13 +146,13 @@ export function rampOutputAt(ramp: readonly SpeedKey[], source: number): number 
 }
 
 /** Whether the clip's picture needs more than plain playback. */
-export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || !!activeRamp(c) || clipSpeed(c) !== 1
+export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || !!c.boomerang || !!activeRamp(c) || clipSpeed(c) !== 1
 
 /**
  * Whether the clip's own sound is heard. Reversed, frozen and disabled clips are silent (stated in the inspector):
  * a reversed or still soundtrack is not offered, the pitch-kept stretch only applies to forward playback.
  */
-export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.muteAudio && !c.disabled && !activeRamp(c)
+export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.boomerang && !c.muteAudio && !c.disabled && !activeRamp(c)
 
 /** Whether the clip paints its source picture (disabled clips are black fillers; sourceId stays on the stored clip). */
 export const clipShowsPicture = (c: { disabled?: boolean }): boolean => !c.disabled
@@ -157,6 +163,7 @@ export const clipShowsPicture = (c: { disabled?: boolean }): boolean => !c.disab
  */
 export function sourceSpan(c: Remap & { in?: number }, playSeconds: number, natural: number | null): number {
   if (c.freeze) return 0
+  if (c.boomerang) return Math.min(c.boomerang, natural && natural > 0 ? Math.max(0, natural - (c.in ?? 0)) : Infinity, MAX_REVERSE_SOURCE)
   const ramp = activeRamp(c)
   const w = ramp ? rampSourceAt(ramp, playSeconds) : playSeconds * clipSpeed(c)
   if (!c.reverse) return w
@@ -176,7 +183,14 @@ export function remapTime(c: Remap & { in?: number }, k: number, playFrames: num
   const adv = ramp ? rampSourceAt(ramp, k / fps) * fps : k * s
   let t: number
   if (c.freeze) t = inPoint + 0.5 / fps
-  else if (c.reverse) {
+  else if (c.boomerang && c.boomerang > 0) {
+    // Ping-pong over whole source frames: 0..N-1 then back to 1 (period 2N-2), so the turn-around frames show once.
+    const leg = natural && natural > 0 ? Math.min(c.boomerang, Math.max(0, natural - inPoint)) : c.boomerang
+    const n = Math.max(1, Math.round(leg * fps))
+    const period = Math.max(1, 2 * n - 2)
+    const m = Math.floor(adv + 1e-9) % period
+    t = inPoint + ((m <= n - 1 ? m : period - m) + 0.5) / fps
+  } else if (c.reverse) {
     const w = sourceSpan(c, playFrames / fps, natural)
     t = Math.max(inPoint, inPoint + w - (adv + 0.5) / fps)
   } else {
@@ -202,6 +216,7 @@ export function atempoChain(rate: number): string[] {
 /** Short badge for the timeline ("2×", "0.5×", "◀", "❄", "Conform 0.2×"), or '' for normal playback. */
 export function speedBadge(c: Remap): string {
   if (c.freeze) return 'Freeze'
+  if (c.boomerang) return 'Boomerang'
   const ramp = activeRamp(c)
   if (ramp) {
     const lo = Math.min(...ramp.map((k) => k.speed))

@@ -446,6 +446,7 @@ export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem |
       return `Speed must be between ${SPEED_MIN}× and ${SPEED_MAX}×.`
     }
   }
+  if (c.boomerang && ch.reverse) return 'A boomerang already plays forward and back; remove it before reversing.'
   const reverse = ch.reverse ?? c.reverse
   const speed =
     ch.speed !== undefined
@@ -500,11 +501,36 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
   }
 }
 
+/** Why a boomerang can't be set (null: it can). `leg` null clears. `leg` is source seconds per forward (or back) leg. */
+export function boomerangRefusal(c: ClipInstance, leg: number | null, item: MediaItem | undefined): string | null {
+  if (leg === null) return null
+  if (!item || item.kind !== 'video') return 'Boomerang applies to videos.'
+  if (c.freeze) return 'A freeze frame cannot be a boomerang; remove the freeze first.'
+  if (c.reverse) return 'A reversed clip cannot be a boomerang; turn reverse off first.'
+  if (activeRamp(c)) return 'A clip with a speed ramp cannot be a boomerang; clear the ramp first.'
+  if (!Number.isFinite(leg) || leg < 0.1) return 'A boomerang leg needs at least 0.1 seconds of video.'
+  if (leg > MAX_REVERSE_SOURCE + 1e-6) return `A boomerang leg can use at most ${MAX_REVERSE_SOURCE} seconds of its video.`
+  const room = item.naturalDuration && item.naturalDuration > 0 ? item.naturalDuration - (c.in ?? 0) : Infinity
+  if (leg > room + 1e-6) return 'That leg runs past the end of the video; shorten it.'
+  return null
+}
+
+/**
+ * Sets (or with `null` clears) a clip's boomerang leg. The clip keeps its length and sound policy is silent (see
+ * `clipAudible`); the original media and `in` point are untouched, so clearing restores plain playback exactly.
+ */
+export function setClipBoomerang(c: ClipInstance, leg: number | null): void {
+  if (leg === null) delete c.boomerang
+  else c.boomerang = Math.round(leg * 1000) / 1000
+  clearClipLoudness(c)
+}
+
 /** Why a speed ramp can't be set (null: it can). `keys` null clears. */
 export function rampRefusal(c: ClipInstance, keys: SpeedKey[] | null, item: MediaItem | undefined): string | null {
   if (keys === null) return null
   if (!item || item.kind !== 'video') return 'Speed ramps apply to videos.'
   if (c.freeze) return 'A freeze frame has no speed; remove the freeze first.'
+  if (c.boomerang) return 'A boomerang cannot have a speed ramp; remove the boomerang first.'
   if (!cleanRamp(keys)) return 'A speed ramp needs 2 to 32 keys at different times with at least two different speeds (0.25× to 4×).'
   if (c.reverse) {
     const ramp = cleanRamp(keys)!

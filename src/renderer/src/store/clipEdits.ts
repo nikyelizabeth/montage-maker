@@ -9,12 +9,14 @@ import {
   insertClips,
   locate,
   moveClips,
+  boomerangRefusal,
   rampRefusal,
   refKey,
   removeClips,
   replaceClipSource,
   setClipDuration,
   setClipFields,
+  setClipBoomerang,
   setClipRamp,
   setClipSpeed,
   settleEdits,
@@ -338,6 +340,30 @@ export function applyRamp(scope: Scope, keys: SpeedKey[] | null, ripple: boolean
         continue
       }
       setClipRamp(l.clip, keys, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/**
+ * Sets (leg seconds) or clears (null) the boomerang of the video clips in a scope: one undo step. Clips that can't take it
+ * (a photo, a freeze, a reversed or ramped clip, a leg past the end of the video) are skipped and counted.
+ */
+export function applyBoomerang(scope: Scope, leg: number | null, label: string): { changed: number; skipped: number } {
+  const refs = scopeRefs(scope)
+  let changed = 0
+  let skipped = 0
+  if (!refs.length) return { changed, skipped }
+  editClips(`${label} (${plural(refs.length, 'clip')})`, (a, items) => {
+    for (const r of refs) {
+      const l = locate(a as Arrangement, r)
+      const item = l?.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      if (!l || boomerangRefusal(l.clip, leg, item)) {
+        skipped++
+        continue
+      }
+      setClipBoomerang(l.clip, leg)
       changed++
     }
   })

@@ -51,6 +51,7 @@ import {
   applyGrade,
   applyLens,
   applyUserLut,
+  applyBoomerang,
   applySpeed,
   applySpeedPerRef,
   applyToRefs,
@@ -1399,6 +1400,7 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
   const [ripple, setRipple] = useState(true)
   const [custom, setCustom] = useState('')
   const [freezeFor, setFreezeFor] = useState(2)
+  const [boomLeg, setBoomLeg] = useState(1)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [offerConform, setOfferConform] = useState(false)
@@ -1406,6 +1408,7 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
   const mediaById = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   const speed = common(videos, (c) => String(clipSpeed(c)))
   const rev = common(videos, (c) => String(!!c.reverse))
+  const boom = common(videos, (c) => String(!!c.boomerang))
   const muted = common(videos, (c) => String(!!c.muteAudio))
   const conformed = common(videos, (c) => String(!!c.conform))
   const frozen = videos.every((c) => c.freeze)
@@ -1566,6 +1569,24 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
       <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
         <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
         <span>Reverse</span>
+      </label>
+      <label className="field check" title="Plays the video forward then back, over and over, for the clip's whole length. Silent. The original video and in point are untouched; turn off to restore.">
+        <input
+          type="checkbox"
+          data-testid="boomerang-toggle"
+          checked={boom === 'true'}
+          disabled={frozen}
+          onChange={(e) => {
+            const r = applyBoomerang(scope, e.target.checked ? boomLeg : null, 'Boomerang')
+            setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a photo, a freeze frame, a reversed or ramped clip, or a leg longer than the video).` : null)
+          }}
+        />
+        <span>Boomerang (forward and back)</span>
+      </label>
+      <label className="field">
+        <span>Boomerang leg</span>
+        <input type="number" min={0.1} max={MAX_REVERSE_SOURCE} step={0.5} value={boomLeg} onChange={(e) => setBoomLeg(Math.min(MAX_REVERSE_SOURCE, Math.max(0.1, Number(e.target.value) || 1)))} />
+        <span className="value">s</span>
       </label>
       <label className="field check" title="Leaves this clip's own sound out of the montage">
         <input type="checkbox" checked={muted === 'true'} onChange={(e) => run({ muteAudio: e.target.checked }, 'Clip sound')} />

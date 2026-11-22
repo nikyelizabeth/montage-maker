@@ -1,33 +1,49 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-sequence-tabs-b: per-sequence zoom/scroll/playhead, harness reopen/export checks)
-Done: cp1 reopen-keeps-both, cp2 export-target-active, cp3 view-restored-on-switch, cp4 typecheck + full npm test (6984 pass, 0 fail)
-Next action: none (task done; report planning/reports/TL-sequence-tabs-b.md)
-Failing: none
-Files in progress (uncommitted): none
+Last commit: see git log (TL-freeze-reverse: boomerang recipe)
+Done: CP1 (audit + recipe: `boomerang` leg-seconds on Remap, evaluated in remapTime), CP2 code (speed.ts, model.ts, edit.ts boomerangRefusal/setClipBoomerang, clipEdits applyBoomerang, ClipInspector toggle + leg field, migrate requires 'speed'), unit tests
+Next action: harness shots + preview/export compare + MAP regen in queue/4821b-TL-freeze-reverse-harness.md
+Failing: none (typecheck clean; boomerang/speed/edit/speedRamp tests 28/28 pass)
+Files in progress (uncommitted): none after commit
+
+# Task
 
 Status: done
-Id: TL-sequence-tabs-b
-Release: 1.8.1
+Id: TL-freeze-reverse
+Release: 1.8.0
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: medium
 Overlap-ok: yes
-Depends: TL-sequence-tabs
-Owns: src/renderer/src/store/timelineView.ts per-sequence zoom/scroll; src/renderer/src/components/SequenceTabs.tsx; planning/app/checks/tl-sequence-tabs.mjs; test/ sequence fixtures; planning/reports/TL-sequence-tabs-b.md
-Must-not-touch: docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts
-Tests: npm run typecheck; targeted sequence/store tests; harness tl-sequence-tabs.mjs; full npm test before last commit
+Depends: TL-retime-render
+Owns: src/shared/montage/edit.ts / speed.ts boomerang recipe; src/shared/oplayer/ clip.freeze / reverse / new boomerang op; ClipInspector one-click commands; derived-asset recipe if boomerang materializes frames; tests; harness shots tl-freeze-* / tl-boomerang-*
+Must-not-touch: rewriting constant freeze/reverse that already pass K4 tests without cause; multicam; docs/automation/exposed-commands.json; stable data; runner; lane B help bodies (pointers ok)
+Tests: npm run typecheck; test/edit.test.ts + speed tests; freeze/reverse/boomerang preview-export compare; harness via hw.ps1; full npm test + build before final if last A of stage
 Patent: none
 
 # Goal
-Close the remaining TL-sequence-tabs acceptance: save/close/reopen keeps both sequences and the edit made in the second; the export target is the active sequence (verified through the real export request); per-sequence playhead + timeline zoom/scroll restored on switch.
+Complete **ST-3**: one-click freeze/reverse polish (extend existing fields) + **boomerang** as durable derived recipe with seam timing and explicit audio policy. Originals retained; compare/revert/relink; long reverse memory budget (MAX_REVERSE_SOURCE) honored; save/reopen/undo.
+
+# Acceptance
+- Boomerang round-trips; protected encryption for any derived media.
+- Existing freeze/reverse inspector paths still work; badges honest.
+- Harness shots; no plaintext protected staging.
+
+# Done when
+Quoted tests + harness PASS; UIREVIEW can Read shots.
 
 # Checkpoints
-1. Extend the harness: after the edit in sequence 2, save, reopen the file, assert 2 tabs, main unchanged, marker present only in sequence 2. Done when the check prints PASS for `reopen-keeps-both` and `edit-only-in-seq2`.
-2. Export target: harness builds the export request while sequence 2 is active and asserts it carries sequence 2's arrangement (no actual encode needed). Done when PASS `export-target-active`.
-3. Per-sequence playhead and timelineView zoom/scroll keyed by sequence id, cleared on remove. Done when a unit test plus a harness PASS `view-restored-on-switch`.
-4. Screenshots at 1280x800 in Quick/Standard/Pro. Typecheck, targeted tests, full npm test, commit.
+1. Audit K4 freeze/reverse + report gaps (boomerang missing). Done when recipe design written.
+2. Implement boomerang + one-click polish. Done when tests/harness quoted green.
+3. Commit; note help handoff to TL-help-tutorials.
+
+# Manager rules (1.8.0 Advanced timeline part 1)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.0.
 
 # Manager decisions
-- Active sequence is renderer-only; the saved project format is unchanged (design A', senior-engineer reviewed, planning/reports/TL-sequence-tabs.md).
-- Export reads state.project (the active sequence's view), so the export target is the active sequence by construction.
+- Constant freeze/reverse already shipped â€” do not rebuild; add boomerang + polish only.
+- Old 4821 â†’ this Id.
