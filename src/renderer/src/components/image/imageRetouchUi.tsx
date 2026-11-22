@@ -169,7 +169,7 @@ export function RetouchPanel({ r }: { r: RetouchTools }): React.JSX.Element {
         <Button onClick={r.undoLast} disabled={r.list.length === 0} data-testid="rt-undo">Undo last stroke</Button>
       </div>
       {r.list.map((o, i) => (
-        <div key={o.id} data-testid="rt-entry" style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--border, #444)', paddingTop: 6 }}>
+        <div key={o.id} data-testid="rt-entry" style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 6 }}>
           <Checkbox label={`${RETOUCH_TOOL_LABEL[o.tool]} ${i + 1}`} checked={o.enabled} onChange={(v) => r.patch(o.id, { enabled: v })} testId={`rt-enabled-${i}`} />
           <Button onClick={() => r.remove(o.id)} data-testid={`rt-remove-${i}`}>Remove</Button>
         </div>

@@ -1,37 +1,35 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (REVIEW-1.7.4 report commit)
-Done: REVIEW-1.7.4 (0 critical/high/medium, 1 low; report planning/reports/REVIEW-1.7.4.md)
-Next action: QA-1.7.4 (full npm test, build, health:check, qa:ui, journeys).
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: REVIEW-1.7.4
+Id: QA-1.7.4
 Release: 1.7.4
 Lane: A
 Model: sonnet
 Agents: claude
 Size: large
 Overlap-ok: yes
-Depends: STAB-image-residue, STAB-live-residue, STAB-documents-residue, STAB-capture-residue, STAB-music-daw-polish, STAB-qa-ui-determinism, STAB-flaky-native-journeys, STAB-health-complexity, STAB-crosscut-recovery-help, STAB-runner-integ-retry, UIREVIEW-STAB-image, UIREVIEW-STAB-live, UIREVIEW-STAB-documents, UIREVIEW-STAB-music-daw, STAB-health-complexity-c
-Owns: planning/reports/REVIEW-1.7.4.md; FIX-REVIEW-1.7.4-ml follow-up file only if needed (manager places)
-Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/protected-media/health/qa:ui gates; applying runner patch without manager
-Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
-Patent: confirm no new network surfaces; no plaintext protected leaks; no baseline weakenings; runner proposal does not auto-publish
+Depends: REVIEW-1.7.4, FIX-REVIEW-1.7.4-ml
+Owns: planning/reports/QA-1.7.4.md; docs/FLAKY.md entries only for fail-then-pass (never quarantine protected/encryption)
+Must-not-touch: stable checkout/data; publishing; weakening gates; live install/uninstall; purchases
+Tests: npm run typecheck; full npm test; npm run build; build:native + test:native if native touched; npm run health:check; npm run audit:release; npm run bench:budgets; npm run journeys; npm run docs:map:check; design:check / qa:ui PR matrix as applicable
+Patent: distribution notices only
 
 # Goal
-Independent review of **1.7.4 Stabilization**: no new features snuck in; residue/polish/flaky/health/qa:ui/recovery/help/runner-proposal only; gates intact.
+QA gate for Stabilization 1.7.4: all runnable checks green; no critical/high open; hardware you lack = â€œuntestedâ€, not a blocker unless it hides critical/high risk. Confirm no new features; confirm gates/baselines not weakened.
 
 # Acceptance
-- Critical/high findings fixed or FIX tasks filed before QA; medium capped per review-loop rule.
-- Confirm SW-4/SW-6 and other 90-DEFERRED items were not implemented as features.
-- Confirm no quarantine of protected/security/recovery tests; no unexplained baseline mass-refresh.
-- Runner proposal is proposal-only unless a separate manager-approved apply landed.
+- Result: done only with no critical/high open.
+- Quote real command output for typecheck, npm test, build, health, audit:release, bench:budgets, journeys, qa:ui.
+- Failing-then-passing tests recorded in FLAKY.md; protected/security failures are bugs.
+- Explicit confirmation: no SW-4/SW-6 feature landings; no exposed-commands.json growth; decoy deny; baselines not mass-weakened.
 
 # Done when
-REVIEW report committed; critical/high cleared or FIX Ids filed; Status done when acceptance met.
+QA report quotes green suite (or files FIX for critical/high); Status done only when clean.
+
+# Checkpoints
+1. Run automated suite + health + audit + benches + journeys + qa:ui; record verbatim.
+2. Triage failures; file FIX tasks for critical/high before claiming done.
+3. Write QA report; Status done only when clean.
 
 # Manager rules (1.7.4 Stabilization)
 - No new features, no new dependencies, no data-format changes (unless additive fix), no network calls.
