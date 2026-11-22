@@ -62,7 +62,9 @@ import {
   type CompareAudio,
   type CompareLayout
 } from '../../../shared/playerCompare'
-import { registerCommands } from '../store/commands'
+import { getBinding, registerCommands } from '../store/commands'
+import { requestEditInImageStudio } from '../store/imageHandoff'
+import { useImageStudioFlag } from '../store/imageStudioFlag'
 import { mediaUrl } from '../util'
 import { NormalizeGraph } from './playerNormalize'
 import { Thumb } from './Thumb'
@@ -186,6 +188,7 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
   const stage = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
   const img = useRef<HTMLImageElement | null>(null)
+  const imageStudioOn = useImageStudioFlag()
   const [playing, setPlaying] = useState(false)
   const [stopped, setStopped] = useState(false)
   const [time, setTime] = useState(0)
@@ -974,6 +977,22 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
               </button>
             )
           })}
+          {imageStudioOn && !detached && item.kind === 'image' && (
+            <button
+              role="menuitem"
+              data-action="editInImageStudio"
+              disabled={isProtectedPath(item.path)}
+              title={isProtectedPath(item.path) ? 'Protected pictures are not opened in Image Studio' : 'Open this picture on the Image page; the original is not changed'}
+              onClick={() => {
+                setMenuOpen(false)
+                const why = requestEditInImageStudio(item.path)
+                if (why) setNote({ ok: false, text: why })
+                else getBinding('image.editIn')?.run()
+              }}
+            >
+              Edit in Image Studio
+            </button>
+          )}
           {detached && (
             <button
               role="menuitem"

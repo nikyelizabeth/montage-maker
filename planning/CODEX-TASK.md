@@ -1,34 +1,32 @@
-﻿## STATE (updated 2026-11-21 by claude)
-Last commit: see git log (IMG-core-b cp1-2)
-Done: cp1 (image.editIn command + Library menu item), cp2 (real-sharp export test)
-Next action: Player/Capture entry points and cp3 harness shots are in planning/queue/1400a10c-IMG-core-c.md
-Failing: none (npm test 6812; the one failure, command map doc, was fixed and commands.test.ts passes 29/29)
+﻿## STATE (updated 2026-11-21 by Claude)
+Last commit: (see git log) IMG-core-c cp1 Player entry
+Done: cp1 (Player "Edit in Image Studio" in the Actions menu, flag-gated; Capture records video/audio only so it has no still result, no entry added)
+Next action: cp2 harness check planning/app/checks/image-studio-ui.mjs with MM_FLAG_IMAGE_STUDIO=1, help shots, image-studio.md, offline help.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Id: IMG-core-b
+Status: ready
+Id: IMG-core-c
 Release: 1.7.2
 Lane: A
 Model: sonnet
 Agents: claude
 Size: small
 Overlap-ok: yes
-Depends: IMG-core
-Owns: Image Studio entry points (Library/Player/Capture "Edit in Image Studio" menu items + command), docs/help/image/*, help screenshots, test/image-studio*.test.ts, planning/app/checks/image-studio*.mjs
-Must-not-touch: stable checkout/data; runner/release scripts; queues; second image pipeline; docs/automation/exposed-commands.json; decoy allowlists
+Depends: IMG-core-b
+Owns: Player/Capture "Edit in Image Studio" entry points, docs/help/image/*, help screenshots, planning/app/checks/image-studio*.mjs
+Must-not-touch: stable checkout/data; runner/release scripts; queues; second image pipeline; docs/automation/exposed-commands.json
 Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-studio*.test.ts; full npm test + build before final
 Patent: none
 
 # Goal
-Finish what IMG-core left: real entry points for the existing hand-off (`requestEditInImageStudio` in `src/renderer/src/store/imageHandoff.ts`), a real-sharp export test, and harness screenshots.
+Finish IMG-core-b: Player and Capture entry points and the harness screenshots.
 
 # Checkpoints
-1. Register `image.editIn` (needs `unlocked`, `image-studio`; hidden while dark) and add it to the Library asset context menu, Player and Capture result for still files; it calls `requestEditInImageStudio` then opens the Image page. Done when a unit test shows the command hidden with the flag off and visible with it on, and the inventory/shortcut snapshot tests are updated.
-2. Real export test: an isolated test (temp dir, tiny generated PNG) that exports to JPEG/WebP/PNG through `exportStill`, proves the source bytes are unchanged, a second export to the same name is refused, and a protected path is refused. If `src/main/images.ts` cannot be imported by the test runner (nodeWorker import), inject the opener into `exportStill`. Done when the test output is quoted.
-3. Harness check on desktops 2/3/4 with `MM_FLAG_IMAGE_STUDIO=1` (via `planning/hw.ps1 check`): Image page empty state, opened picture, saved notice, in 2 themes; copy shots to `docs/help/image/images/` with `npm run help:shot`; reference them from `docs/help/image/image-studio.md`; regenerate offline help.
+1. Player and Capture result: add "Edit in Image Studio" for still files, flag-gated like the Library item (`useImageStudioFlag`, `requestEditInImageStudio`, then `getBinding('image.editIn')?.run()`). Done when it is hidden with the flag off and a unit test or harness check shows it with the flag on.
+2. Harness check `planning/app/checks/image-studio-ui.mjs` with `MM_FLAG_IMAGE_STUDIO=1` (`startFresh`, `makeLibrary`, Library right-click > Edit in Image Studio): Image page empty state, opened picture, in 2 themes; the native save dialog cannot be driven, so skip the saved notice unless a test hook exists. Copy shots with `npm run help:shot` to `docs/help/image/images/`, reference them from `image-studio.md`, regenerate offline help.
 
 # Manager decisions
-- Export drops all metadata (sharp default); the opt-in metadata choice stays IMG-metadata-privacy.
-- Slim shell only; no layers.
+- Export drops all metadata; slim shell only; no layers.

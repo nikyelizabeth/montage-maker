@@ -57,3 +57,12 @@ test('hand-off is path-only and lives in handoff.ts', () => {
   assert.equal(requestImageHandoff(null).ok, false)
   assert.equal(isImageStudioStill('a.psd'), false)
 })
+
+test('Player "Edit in Image Studio" entry is flag-gated, pictures only, not detached, uses the shared hand-off', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/renderer/src/components/MediaPlayer.tsx', import.meta.url), 'utf8')
+  assert.match(src, /imageStudioOn && !detached && item\.kind === 'image'/)
+  assert.match(src, /requestEditInImageStudio\(item\.path\)/)
+  assert.match(src, /getBinding\('image\.editIn'\)\?\.run\(\)/)
+  assert.match(src, /disabled=\{isProtectedPath\(item\.path\)\}/)
+})
