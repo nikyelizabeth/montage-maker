@@ -112,7 +112,7 @@ export interface SinkArgsOptions {
 /**
  * ffmpeg argv for one publish attempt: raw RGBA frames on stdin (already privacy-authorized by main) → x264 → FLV on stdout.
  * ffmpeg never sees the server address or the stream key: main's RTMP publisher (`rtmpPublisher`) forwards the FLV tags, so
- * nothing secret is ever in a child's argv. No audio track here (audio joins in a later stage).
+ * nothing secret is ever in a child's argv. Audio is a silent AAC track for now.
  */
 export function buildSinkArgs(o: SinkArgsOptions): string[] {
   const p = o.profile
@@ -120,10 +120,14 @@ export function buildSinkArgs(o: SinkArgsOptions): string[] {
   const input = o.testSource
     ? ['-re', '-f', 'lavfi', '-i', `testsrc=size=${p.width}x${p.height}:rate=${p.fps}`]
     : ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${p.width}x${p.height}`, '-r', String(p.fps), '-i', 'pipe:0']
+  // Audio: a silent stereo AAC track so every ingest accepts the stream (a live mic feed joins in a later stage).
   return [
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats',
     ...input,
-    '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', p.preset, '-tune', 'zerolatency',
+    '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+    '-map', '0:v:0', '-map', '1:a:0',
+    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', p.preset, '-tune', 'zerolatency',
     '-b:v', `${p.videoKbps}k`, '-maxrate', `${p.videoKbps}k`, '-bufsize', `${p.videoKbps * 2}k`,
     '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
     '-flvflags', 'no_duration_filesize', '-f', 'flv', 'pipe:1'

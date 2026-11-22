@@ -54,6 +54,11 @@ test('sink args: neither the key nor the server address is ever in argv', () => 
   assert.equal(joined.includes('rtmp'), false)
   assert.equal(a[a.length - 1], 'pipe:1')
   assert.ok(a.includes('pipe:0'))
+  // Audio track: AAC from a silent source, mapped after the video; no `-an`.
+  assert.equal(a.includes('-an'), false)
+  assert.ok(a.some((x) => x.startsWith('anullsrc=')))
+  assert.equal(a[a.indexOf('-c:a') + 1], 'aac')
+  assert.ok(a.indexOf('-map') >= 0 && a.join(' ').includes('-map 0:v:0 -map 1:a:0'))
 })
 
 test('AMF0 round trip and FLV demux', () => {
@@ -232,7 +237,7 @@ const freePort = (): Promise<number> => new Promise((res, rej) => {
 
 test('loopback: Go Live to a local RTMP listener and Stop', { skip: !caps() && 'ffmpeg here has no rtmp/libx264', timeout: 60000 }, async () => {
   const port = await freePort()
-  const server = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-rtmp_listen', '1', '-i', `rtmp://127.0.0.1:${port}/live/${KEY}`, '-f', 'null', '-progress', 'pipe:1', '-nostats', '-'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  const server = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'info', '-rtmp_listen', '1', '-i', `rtmp://127.0.0.1:${port}/live/${KEY}`, '-f', 'null', '-progress', 'pipe:1', '-nostats', '-'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let serverErr = ''
   let serverOut = ''
   server.stderr.on('data', (b: Buffer) => { serverErr += b.toString() })
@@ -249,6 +254,8 @@ test('loopback: Go Live to a local RTMP listener and Stop', { skip: !caps() && '
     const t1 = Date.now()
     while (!/frame=([1-9]\d*)/.test(serverOut) && Date.now() - t1 < 15000) await new Promise((r) => setTimeout(r, 200))
     assert.match(serverOut, /frame=([1-9]\d*)/, `server decoded no frames; err: ${serverErr}`)
+    // The listener sees both a video and an audio (AAC) stream from our publisher.
+    assert.match(serverErr, /Stream #0:\d.*Audio: aac/, `listener reported no audio stream; err: ${serverErr.slice(-1500)}`)
   } finally {
     await s.stop()
     server.kill()

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: (cp1 commit, see git log) BC-stream-core-b cp1 RTMPS TLS loopback
-Done: cp1 (ca option in openRtmp; test/live-broadcast-tls.test.ts 2/2 pass, typecheck clean)
-Next action: cp2 audio track: add AAC to buildSinkArgs (silence via lavfi anullsrc), forward type 8 tags, test args + loopback audio stream
+Done: cp1 (cd05d67e6), cp2 (silent AAC via anullsrc in buildSinkArgs; loopback listener reports Audio: aac; 14/14 tests; live mic feed deferred, none exists in sink)
+Next action: cp3 backup server box + Reconnect text in BroadcastPanel, unit test of failover after 3 failures through LiveNetworkSink with fake publisher, harness shot
 Failing: none
 Files in progress (uncommitted): none (unrelated dirty planning/app files pre-existed; do not commit)
 
