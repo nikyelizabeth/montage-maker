@@ -179,3 +179,5 @@
 2026-11-22 | MC-sync | Agent: Claude | see git log | done | multicam sync helpers (timecode + waveform correlation, explicit partial/failed) in oplayer/multicamSync.ts; 8 new tests pass, typecheck clean
 2026-11-22 | FIX-TL-compound-review | Agent: Claude | 5d4f1043e | partial | compound refusals now toast on every path (H1) + Light/HC crumb shots (M1); decoy/protected evidence (M2c) not produced; harness tl-compound-ui ok, compound tests 10/10
 2026-11-22 | IN-sync-b | Agent: Claude | see git log | done | clip sync worker (TC/BWF/waveform) + IPC + File>Import panel + media.ingestSync; apply-offset not built (follow-up); worker tests 3/3, harness 8 PASS, full suite green
+2026-11-22 | CA-caption-polish | Agent: Claude | 940c3a368 | partial | built-in caption presets + VTT/SRT parseSubtitles into text blocks, 6 new tests pass, typecheck clean; burn-in reuses text pipeline; real-export parity fixture + harness shots remain
+2026-11-22 | CA-caption-polish-proof | Agent: Claude | (see git log) | done | real-export harness ca-caption-polish.mjs ALL PASS 16: styled caption only in cue frames, inside safe area at 3 aspects; preset + VTT import shots read
