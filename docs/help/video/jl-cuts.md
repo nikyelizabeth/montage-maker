@@ -30,8 +30,8 @@ A project that uses J or L cuts is marked so that an older Montage Mirage opens 
 ## Interface levels
 Available in Video and Music Video when a montage is open. Quick / Standard / Pro do not hide the keys; the Inspector group is in the Advanced Inspector.
 
-## Not yet
-Dragging the sound's edge directly on the timeline clip is planned; today the keys and the Inspector set the offsets.
+## Drag the sound's edge
+Select a clip (or use one that already has a J/L cut): a thin strip along the bottom of the clip shows where its sound starts and ends. Drag the strip's left or right end to move that edge; the whole drag is one undo step, the picture length does not change, and the edge stops at what the source file has left. No snapping yet.
 
 ## Evidence
-`test/jl.test.ts` (9 tests: no offsets = identical events, J, L, handle limits, silent clips, requires, speed, ops) and the in-app check `planning/app/checks/CE-jl-cuts.mjs` (Shift+J, undo, Shift+L, Inspector values, both keys again; Mirage and Light at 100%, Mirage at 150%): images `ce-jl-cuts-*` in `images/`.
+`test/jl.test.ts` (9 tests: no offsets = identical events, J, L, handle limits, silent clips, requires, speed, ops) and the in-app check `planning/app/checks/CE-jl-cuts.mjs` (Shift+J, undo, Shift+L, Inspector values, both keys again; Mirage and Light at 100%, Mirage at 150%): images `ce-jl-cuts-*` in `images/`. Edge drag: `planning/app/checks/TL-jl-drag.mjs` (real mouse, +60 px on the end edge grows `audioOut`, picture duration unchanged, one undo restores).

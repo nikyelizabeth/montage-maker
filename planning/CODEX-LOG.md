@@ -152,3 +152,4 @@
 2026-11-22 | 4925-CA-K9-timed-track | Agent: Claude | 39560dc21 | partial | full npm test 6966/6978 pass 0 fail, build OK; harness/shots/frame diff/stale badge queued as 4925b
 2026-11-22 | 4925b-CA-K9-timed-track-harness | Agent: Claude | see git log | done | cp1-3: stale badge, harness check 11/11 (srt read-back, preview vs export with caption); language UI deferred
 2026-11-22 | TL-retime-ui | Agent: Claude | see git log | done | speed curve editor in Clip Inspector (presets, drag/numeric keys, consequence line, Apply = one undo); 16 targeted tests pass, typecheck/design:check clean, harness tl-retime-ui ok at 1366x768 (desktops 2/3/4 not shot); report planning/reports/TL-retime-ui.md
+2026-11-22 | TL-jl-dragb | Agent: Claude | see git log | done | real-mouse J/L edge drag check passes (audioOut +0.303 s, duration unchanged, one undo); shots Mirage+Light; help sentence updated
