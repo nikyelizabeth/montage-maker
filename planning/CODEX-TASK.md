@@ -1,42 +1,49 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: d7e1558d3 STAB-live-residue: templates hint behind ? popover; browser badge 'Authorized · placeholder'; report (Claude)
-Done: checkpoints 1-3 (M1/M2/theme evidence already landed in 13a058018 + cap-schedule-fire shots; report written)
-Next action: none, task done.
+Last commit: see git log (STAB-music-daw-polish N2)
+Done: checkpoint 1 (checklist in planning/reports/STAB-music-daw-polish.md), 3589i1c N2
+Next action: with harness access (hw.ps1), do 3589i1c N1 + L-a..L-g, then 3554n1b1c mixer items, 3511c1c, 3554eb1c, help-panel bottom; re-shoot touched surfaces.
 Failing: none
-Files in progress (uncommitted): none of mine
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Id: STAB-capture-residue
+Status: ready
+Id: STAB-music-daw-polish
 Release: 1.7.4
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: medium
 Overlap-ok: yes
 Depends: none
-Owns: Capture paths from REVIEW-1.6.23 / UIREVIEW-CAP-* (exact symbols at activation); planning/reports/STAB-capture-residue.md; docs/help/capture/ honesty only if wrong
-Must-not-touch: new Capture features; GPL; docs/automation/exposed-commands.json; stable checkout/data; queues; weakening baselines
-Tests: npm run typecheck; targeted capture* tests; structural preload bridge test if added; CAP harness via hw.ps1
+Owns: Music/DAW UI paths for the **bounded polish subset** named below (exact symbols at activation); planning/reports/STAB-music-daw-polish.md; help shots only if already owned by those surfaces
+Must-not-touch: new DAW features; plugin host redesign; docs/automation/exposed-commands.json; stable checkout/data; queues (manager moves hold files); weakening baselines; real-plugin scans without MM_REAL_PLUGIN_TESTS + owner
+Tests: npm run typecheck; targeted music/mixer tests; relevant harness checks via hw.ps1
 Patent: none
 
 # Goal
-Clear **Capture residue**: REVIEW-1.6.23 M1 schedule fire with no editor/indicator attached; M2 structural test that preload exposes exactly one `capture` bridge; UIREVIEW theme/fire-path evidence gaps. **No new Capture features.**
+Land a **bounded highest-impact Music/DAW polish batch** from `planning/queue-hold/*POLISH*` â€” not the whole hold pile. Target subset (adjust only if already fixed at activation):
+- Mixer review / fader alignment leftovers (`3554n1b1c-POLISH-mixer-review`)
+- Builtin FX dynamics/time editor polish (`3589i1c`)
+- R12b VCA spill @1366 (`3712c1bc`)
+- Export Normal+Advanced polish (`3511c1c`)
+- Shared curve editor polish (`3554eb1c`)
+- In-app help panel bottom leftovers (`3554c1c` / notification-centre help)
+
+**No new Music features.** Remaining POLISH stays in queue-hold (see 90-DEFERRED).
 
 # Acceptance
-- Schedule fire without attached editor/indicator is refused or safely no-ops with honest UI (no silent fire).
-- One structural test asserts single capture bridge on preload (or documents why already covered).
-- Theme evidence for touched CAP screens beyond Mirage-only.
-- Typecheck + targeted tests pass (quote output).
+- Each pulled item either fixed with harness evidence or explicitly left in hold with reason.
+- No new commands in exposed-commands.json; decoy unchanged.
+- Typecheck + targeted tests/harness pass (quote output).
 
 # Done when
-Report committed; Status done. (No separate UIREVIEW unless visible chrome changes â€” then manager may add one.)
+Report lists pulled vs left-in-hold; UIREVIEW-STAB-music-daw unblocked; Status done.
 
 # Checkpoints
-1. Residue checklist from REVIEW-1.6.23 + UIREVIEW-CAP-*. Done when in report.
-2. Fix M1/M2 + evidence shots. Done when typecheck + tests pass.
-3. Write report.
+1. Confirm which subset items still open; write checklist. Done when in report.
+2. Fix open items in Owns. Done when typecheck + tests pass.
+3. Harness for touched surfaces; write report.
 
 # Manager rules (1.7.4 Stabilization)
 - No new features, no new dependencies, no data-format changes (unless additive fix), no network calls.
@@ -46,4 +53,4 @@ Report committed; Status done. (No separate UIREVIEW unless visible chrome chang
 - PREP task MUST bump package.json/package-lock.json to 1.7.4.
 
 # Manager decisions
-- Prefer refuse/no-op over inventing a detached fire UI.
+- Cap at the six named hold items; do not expand into the full ~37 POLISH pile in this task.

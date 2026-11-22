@@ -111,7 +111,8 @@ const dbtp = (v: number): string => `${v.toFixed(1)} dBTP`
 const PEAK_MODE_SHORT = { stepLabels: ['Sample', 'True peak'], stepTitles: ['Sample peak', 'True peak (4x oversampled detector)'] }
 /** Synced delay / chorus / flanger: the time knob the note value replaces while sync is on. */
 const SYNC_REPLACES: Partial<Record<string, string>> = { delay: 'time', chorus: 'rate', flanger: 'rate' }
-const syncInactiveTip = (key: string): string =>
+const NOTE_INACTIVE_TIP = 'Used only while Tempo/Rate sync is on'
+const syncInactiveTip =(key: string): string =>
   `Not used while ${key === 'time' ? 'Tempo' : 'Rate'} sync is on (only when the project has no tempo); set it for when sync is off`
 
 /**
@@ -311,6 +312,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
   }
   // delay / chorus / flanger with sync on: the readout (children) sits right after Note value instead of above the knobs
   const synced = SYNC_REPLACES[ins.type] !== undefined && at('sync') === 1
+  // sync off: Note value has no effect yet; dimmed with a reason, still a Tab stop and settable
+  const syncOff = SYNC_REPLACES[ins.type] !== undefined && at('sync') === 0
   const control =(k: number, shortLabel?: string): React.JSX.Element => {
     const s = specs[k]
     // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
@@ -331,7 +334,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
         testId="fx-param"
         title={fallbackSpace ? FALLBACK_SPACE_TIP : listen ? DEESS_LISTEN_TIP : undefined}
         caption={listen ? 'Detector' : undefined}
-        inactive={synced && SYNC_REPLACES[ins.type] === s.key ? syncInactiveTip(s.key) : undefined}
+        inactive={synced && SYNC_REPLACES[ins.type] === s.key ? syncInactiveTip(s.key)
+          : syncOff && s.key === 'note' ? NOTE_INACTIVE_TIP : undefined}
         format={format}
         wide={conv && s.key === 'ir'}
         onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
