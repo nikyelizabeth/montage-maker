@@ -33,3 +33,4 @@
 2026-11-21 | IMG-core-b | Agent: claude | (this commit) | partial | image.editIn command + Library menu item, real-sharp export test (injectable opener); typecheck clean, targeted tests pass; Player/Capture entry + harness shots -> 1400a10c
 2026-11-21 | IMG-core-c | Agent: claude | 16f6a4bbc+ | partial | Player "Edit in Image Studio" (flag-gated), typecheck clean, image-studio tests 7/0, build OK; harness check written but navigation fails -> 1400a10d
 2026-11-21 | FIX-tests-sealed-assistant-and-clean-tree | Agent: claude | b79761f6b | partial | sealed test needle p1 matched random ciphertext (fixed); assistantSuggest not reproducible; npm test 6812/0 twice, typecheck clean; generated outputs committed
+2026-11-21 | IMG-core-d | Agent: claude | (this commit) | done | fixed unbound workspace.image/image.editIn commands (real app bug), 2 harness checks ALL PASS, help+offline help+MAP, npm test 6846/0, build OK
