@@ -14,7 +14,7 @@ import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
 import { generatorKeyPart } from '../shared/montage/generators'
 import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
-import { clipSpeed, isRemapped, sourceSpan } from '../shared/montage/speed'
+import { activeRamp, clipSpeed, isRemapped, sourceSpan, type SpeedKey } from '../shared/montage/speed'
 import { BLACK, clipFit, framedGraph, keepsAlpha, seeThroughClip, type Fx, type Look, type SlicePad } from './graphs'
 import { graphicsToOutput, HDR_PIX, needsConversion, segmentKeyPart, shrinkForTonemap, toOutput, toSdr, type ColorInfo } from './hdr'
 
@@ -26,7 +26,48 @@ export const SEGMENT_CRF = 18
 /** Bump when the visual-keyframe transform (`kfVisual.ts`) changes. */
 export const KFV_VERSION = 2
 /** Bump when the speed/reverse/freeze time mapping (`timeRemap`) changes. */
-export const REMAP_VERSION = 1
+export const REMAP_VERSION = 2
+
+/**
+ * FFmpeg `setpts` expression (output PTS in time-base units) for a speed ramp: the inverse of `rampSourceAt`, so a
+ * frame at source time S (seconds from the start of the used stretch) lands at the output time the preview engine
+ * (`remapTime`) assumes. Speed is linear per interval (source = src0 + a·τ + (b−a)·τ²/(2·dt)), constant before the
+ * first and after the last key; the `fps` filter then picks the nearest frames, like the constant-speed path.
+ */
+export function rampSetptsExpr(ramp: readonly SpeedKey[]): string {
+  const n = (v: number): string => v.toFixed(9)
+  const parts: Array<{ end: number; expr: string }> = []
+  let tOut = 0
+  let src = 0
+  const constant = (speed: number, dur: number): void => {
+    const expr = `${n(tOut)}+(S-${n(src)})/${n(speed)}`
+    src += speed * dur
+    tOut += dur
+    parts.push({ end: src, expr })
+  }
+  if (ramp[0].t > 0) constant(ramp[0].speed, ramp[0].t)
+  for (let i = 1; i < ramp.length; i++) {
+    const a = ramp[i - 1]
+    const b = ramp[i]
+    const dt = b.t - a.t
+    if (!(dt > 0)) continue
+    const c = (b.speed - a.speed) / (2 * dt)
+    const gain = ((a.speed + b.speed) / 2) * dt
+    const expr =
+      Math.abs(c) < 1e-12
+        ? `${n(tOut)}+(S-${n(src)})/${n(a.speed)}`
+        : `${n(tOut)}+(sqrt(max(0,${n(a.speed * a.speed)}+4*${n(c)}*(S-${n(src)})))-${n(a.speed)})/(2*${n(c)})`
+    src += gain
+    tOut += dt
+    parts.push({ end: src, expr })
+  }
+  const last = ramp[ramp.length - 1]
+  let out = `${n(tOut)}+(S-${n(src)})/${n(last.speed)}`
+  for (let i = parts.length - 1; i >= 0; i--) out = `if(lt(S,${n(parts[i].end)}),${parts[i].expr},${out})`
+  // S = seconds of source since the first frame; the result is converted to the stream time base.
+  // `S` is the only uppercase-S token in `out` (function names are lowercase).
+  return `(${out.split('S').join('((PTS-STARTPTS)*TB)')})/TB`
+}
 
 /**
  * First filters of a remapped moving clip (ends in a comma, '' for normal playback): a freeze keeps the first
@@ -36,8 +77,9 @@ export const REMAP_VERSION = 1
 export function timeRemap(clip: Clip, playFrames: number, fps: number, cw: number): string {
   if (!clip.item || clip.item.kind !== 'video' || !isRemapped(clip)) return ''
   if (clip.freeze) return 'trim=end_frame=1,setpts=PTS-STARTPTS,'
+  const ramp = activeRamp(clip)
   const s = clipSpeed(clip)
-  const retime = `setpts=(PTS-STARTPTS)/${s},`
+  const retime = ramp ? `setpts='${rampSetptsExpr(ramp)}',` : `setpts=(PTS-STARTPTS)/${s},`
   if (!clip.reverse) return retime
   const span = sourceSpan(clip, playFrames / fps, clip.item.naturalDuration ?? null)
   // Whole source frames (a time bound such as 0.7667 s would let the next frame in by rounding).
@@ -70,7 +112,7 @@ export const clipColor = (clip: Clip, colors: Map<string, ColorInfo>): ColorInfo
 function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
   const out: string[] = []
   // Speed, reverse and freeze (K4): the time mapping decides which source frames are used.
-  if (isRemapped(clip)) out.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}`)
+  if (isRemapped(clip)) out.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}${activeRamp(clip) ? `,r${activeRamp(clip)!.map((k) => `${k.t}@${k.speed}`).join(';')}` : ''}`)
   if (clip.crop) out.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
   if (clip.flip && clip.flip !== 'none') out.push(`flip:${clip.flip}`)
   if (clip.dynamic || !originalLook(segmentSteps(clip))) out.push(`fx:${FILTER_PIPELINE}`)
