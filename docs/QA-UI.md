@@ -29,6 +29,8 @@ Validation note: the initial three-run sharding comparison retained all 730 chec
 
 Residual note (ARCH-qa-ui-determinism-residual): `STABILIZE` now waits for every `<img>` to load and decode before each screenshot (no masking, no tolerance change). Two targeted `--only=1366x768@100` runs gave identical findings (37 fail, same percentages and regions), and two PR runs with `--shards=4` both ended `pass 573, fail 152, untested 5` (730 checks), with the visible part of the second run's findings equal to the first. The cause of the earlier Video Light thumbnail corner pixels (46 px, y391-398) is not proven beyond image decode timing, and the Music Light 1366/1920 rows (engine-stopped state) were not re-examined. Treat parallel shards as a fast pre-check (statuses and severities are identical); the serial matrix (`--shards=1`) remains the release QA gate. A serial run was not repeated in this task.
 
+Re-triage (STAB-qa-ui-determinism, 2026-11-22, lane-b): the historic home / dialog-command-search / profile medium class (and pr browser/music visuals) all **pass** after the FIX-QA-1.7.2-ui Documents-tab baseline refresh — no further baseline rewrite. PR matrix that day: `Checks: 731 | pass 724 | fail 2 | untested 5 | blocking 2`; the two highs were design-token raw `#444` fallbacks in Image filters/retouch UI and the browser real-OS-clicks driver (`bookmarkMenus.onBar` false), not visual medium noise. Details: `planning/reports/STAB-qa-ui-determinism.md`.
+
 
 ## Deterministic harness inputs
 

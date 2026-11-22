@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { applyDocumentOp } from '../src/shared/documents/ops'
 import {
@@ -122,6 +123,24 @@ test('form fill unavailable is honest; filled fields bake when AcroForm exists',
   assert.ok(!('refused' in baked))
   assert.equal(baked.originalBase64, b64)
   assert.notEqual(baked.workingBase64, b64)
+})
+
+test('PDF preview iframe posture is honest (blob URL, no sandbox; app window nav denied)', () => {
+  const editor = readFileSync('src/renderer/src/components/documents/PdfEditor.tsx', 'utf8')
+  assert.match(editor, /data-testid="documents-pdf-preview"/)
+  assert.match(editor, /<iframe[\s\S]*?src=\{previewUrl\}/)
+  assert.doesNotMatch(editor, /\bsandbox\b/)
+  assert.match(editor, /URL\.createObjectURL/)
+  assert.match(editor, /revokeObjectURL/)
+  assert.match(editor, /type:\s*'application\/pdf'/)
+  const guard = readFileSync('src/main/ipcGuard.ts', 'utf8')
+  assert.match(guard, /setWindowOpenHandler\(\(\)\s*=>\s*\(\{\s*action:\s*'deny'\s*\}\)\)/)
+  assert.match(guard, /will-navigate/)
+  assert.match(guard, /will-redirect/)
+  const security = readFileSync('docs/SECURITY.md', 'utf8')
+  assert.match(security, /Documents and PDF/)
+  assert.match(security, /blob:/)
+  assert.match(security, /No `sandbox` attribute/)
 })
 
 test('protected project: PDF bytes never appear as plaintext in the sealed file', async () => {
