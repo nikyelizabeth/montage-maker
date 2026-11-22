@@ -100,3 +100,11 @@ export interface CaptionOrigin {
  */
 export const captionsStale = (s: Pick<TextScript, 'captions'>, currentSource: string | null | undefined): boolean =>
   !!s.captions && !!currentSource && s.captions.source !== currentSource
+
+/** Ids of the caption texts whose analysis changed, given the current `source` per Library asset (unknown assets are never stale). */
+export function staleCaptionIds(
+  scripts: readonly (Pick<TextScript, 'id' | 'captions'>)[],
+  sources: Readonly<Record<string, string>>
+): string[] {
+  return scripts.filter((s) => s.captions && captionsStale(s, sources[s.captions.asset])).map((s) => s.id)
+}

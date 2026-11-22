@@ -335,6 +335,7 @@ const api = {
     /** Asks for a script (.txt) or subtitle (.srt) file and returns its text. */
     openScript: (kind: 'txt' | 'srt'): Promise<{ name: string; text: string } | { error: string } | null> => ipcRenderer.invoke('text:openScript', kind),
     /** K9: the speech transcript of a Library item as SRT (not for protected items). */
+    captionSources: (ids: string[]): Promise<Record<string, string>> => ipcRenderer.invoke('text:captionSources', ids),
     captionsFromAsset: (id: string): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> =>
       ipcRenderer.invoke('text:captionsFromAsset', id),
     /** K9: saves captions as .srt or .vtt where the user picks. */

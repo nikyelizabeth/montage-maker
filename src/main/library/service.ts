@@ -848,6 +848,19 @@ export async function libraryTranscriptSrt(
   return { error: 'That item is not in the Library.' }
 }
 
+/** Current analysis `source` of Library items (for the "transcript changed" caption badge). Protected areas are never read. */
+export async function libraryAnalysisSources(assetIds: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  const s = await currentLibrary()
+  if (!s) return out
+  const want = new Set(assetIds.slice(0, 500))
+  for (const ix of s.openIndexes()) {
+    if (ix.domain) continue
+    for (const a of ix.assets) if (want.has(a.id) && a.analysis?.source) out[a.id] = a.analysis.source
+  }
+  return out
+}
+
 const pathHashes = new Map<string, string>()
 
 /** Forgets fingerprints of project files (kept in memory only; on lock). */

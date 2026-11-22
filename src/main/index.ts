@@ -321,6 +321,7 @@ import {
   libraryHashes,
   libraryLoudness,
   libraryTranscriptSrt,
+  libraryAnalysisSources,
   forgetPathHashes,
   libraryBusy,
   setMaintenance,
@@ -2192,6 +2193,9 @@ function registerIpc(): void {
     return { name: path.basename(file), text }
   })
   // K9: the speech transcript of a Library item as SRT (read in main, where the analysis lives).
+  handle('text:captionSources', (_e, ids: unknown) =>
+    Array.isArray(ids) && ids.length <= 500 && ids.every((i) => typeof i === 'string' && i.length < 200) ? libraryAnalysisSources(ids as string[]) : {}
+  )
   handle('text:captionsFromAsset', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSrt(id) : { error: 'Pick one Library item.' }))
   // K9: write a caption text as .srt / .vtt to a file the user picks.
   handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {

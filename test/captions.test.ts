@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPatches, enablePatches, produceWithPatches } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
-import { captionCues, captionsStale, scriptToCues, splitSegment, toSrt, toVtt } from '../src/shared/montage/captions'
+import { captionCues, captionsStale, scriptToCues, staleCaptionIds, splitSegment, toSrt, toVtt } from '../src/shared/montage/captions'
 import { parseSrt, scriptCues } from '../src/shared/montage/text'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -83,4 +83,15 @@ test('stale analysis is detected from the recorded source, never silently rewrit
   assert.equal(captionsStale(s, '100|999|v1'), true)
   assert.equal(captionsStale(s, null), false)
   assert.equal(captionsStale({}, '1|1|1'), false)
+})
+
+test('staleCaptionIds flips after re-analysis; old texts and unknown assets are unchanged', () => {
+  const scripts = [
+    { id: 't1', captions: { asset: 'a1', source: 'v1', lang: 'en', by: 'w' } },
+    { id: 't2' },
+    { id: 't3', captions: { asset: 'gone', source: 'v1', lang: 'en', by: 'w' } }
+  ]
+  assert.deepEqual(staleCaptionIds(scripts, { a1: 'v1' }), [])
+  assert.deepEqual(staleCaptionIds(scripts, { a1: 'v2' }), ['t1'])
+  assert.deepEqual(staleCaptionIds(scripts, {}), [])
 })

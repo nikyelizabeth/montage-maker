@@ -1,34 +1,30 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: 39560dc21 1.8.3 captions: 4925-CA-K9-timed-track cp2b Library Add captions + SRT/VTT export (Claude)
-Done: cp1 audit, cp2 engine, cp2b UI, full npm test (6966/6978 pass, 0 fail) + npm run build green
-Next action: none here; harness check, screenshots, frame diff, stale badge moved to queue/4925b-CA-K9-timed-track-harness.md.
+Last commit: (this commit) 1.8.3 captions: 4925b cp1 main-side stale flag
+Done: cp1 (staleCaptionIds + libraryAnalysisSources + IPC text:captionSources + window.api.text.captionSources; test/captions.test.ts 7/7, typecheck clean)
+Next action: render the "transcript changed" badge in the Text panel (call window.api.text.captionSources with the captions assets, use staleCaptionIds), then cp2 harness check and cp3 frame diff.
 Failing: none
-Files in progress (uncommitted): none from this task (other dirty planning/ files pre-existed)
+Files in progress (uncommitted): none
 
-# Task
-
-Status: done
-Id: 4925-CA-K9-timed-track
+Status: ready
+Id: 4925b-CA-K9-timed-track-harness
 Release: 1.8.3
 Lane: A
 Agents: cursor,claude
 Model: sonnet
 Size: small
-Owns: exact allowlist narrowed at checkpoint 1 from the draft's broad set: src/shared/ (timed text mapping, transcript to text-track conversion), src/renderer/ (caption track UI, existing text panels), src/main/render.ts (SRT/VTT output only), matching test/, docs/help/, docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
-Must-not-touch: stable checkout/data, runner/release scripts, unrelated modules, queue files other than this task, other lanes' active ownership
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/text.test.ts test/textTrack.test.ts plus new caption-timing fixture tests (exact list in checkpoint 1); full npm test and npm run build before the last commit
-Depends: 4924-CA-K9-runtime
-Output: validated commit SHA(s), actual test output, report planning/reports/4925-CA-K9-timed-track.md
-Coverage: K9 (inventory row K9)
-Preservation: K9 acceptance in planning/queue-hold/0530-9a09-K9-auto-captions.md (embedded verbatim in the draft) stays binding: captions are editable text-track items, burn in on export or export SRT/VTT, language auto/selected, protected transcripts encrypted under the item's protection.
-Source (binding, read first): planning/roadmap/drafts/1.8.3/492004-CA-K9-timed-track.md (full Goal, numbered checkpoints, binding acceptance).
+Depends: 4925-CA-K9-timed-track
+Owns: src/renderer/ (caption stale badge, language choice UI), src/main/ (analysis-stale flag IPC), matching test/, docs/help/, planning/app/checks/, planning/app/shots/4925-*.png
+Must-not-touch: stable checkout/data, runner/release scripts, other queue files
+Tests: npm run typecheck; test/captions.test.ts; one in-app harness check via planning/hw.ps1
 
-## Goal
-Map bounded word/segment transcripts to existing editable timed text and operations; language auto/selected; save/reload/undo, stale analysis invalidation and SRT/VTT output; benchmark CPU/GPU honestly.
+# Goal
+Finish the remainder of 4925 (parent report planning/reports/4925-CA-K9-timed-track.md, "Not done").
 
 ## Numbered checkpoints
-1. Audit: read TextSpec, timed scripts and the operation registry; narrow Owns; confirm which transcript fields exist. Done when the mapping from transcript segments to text items is written in the report and no existing text behaviour is duplicated.
-2. Implement the mapping through the operation layer (undo/redo, assistant-visible), with stale-analysis invalidation and language selection. Done when save, reload, undo and SRT/VTT output fixtures pass and an old project fixture opens unchanged.
-3. Verify, document, commit: typecheck, targeted tests, Preview frame compared with the same frame of a real export (pixel difference reported), help page and screenshots under planning/app/shots/4925-*.png; commit `1.8.3 captions: 4925-CA-K9-timed-track ... (Claude)`; STATE updated.
+1. Main-side flag so the renderer can show a "transcript changed" badge on a captions script (captionsStale). Done when a unit test shows the flag flips after re-analysis and old projects are unchanged.
+2. In-app harness check (copy fixtures to %TEMP%): Library More > Add captions on a transcribed item, then Text panel Export .srt. Screenshots planning/app/shots/4925-*.png (git add -f). Done when the .srt file content is read back and matches the cues.
+3. Preview frame vs same frame of a real export with a burned-in caption: report pixel difference. Language selection UI if cheap. Commit `1.8.3 captions: 4925b ... (Claude)`.
 
-Commit rule: one commit per validated checkpoint on develop; never commit planning drafts; no hand publish/push/tag.
+## Manager decisions
+- Protected-media captions stay deferred (fail closed).
+- Burn-in uses the unchanged text path; no new render code.
