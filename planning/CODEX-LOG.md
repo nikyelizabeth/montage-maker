@@ -1,3 +1,4 @@
+2026-11-21 | UIREVIEW-R12b-EP2-modulation-follower-engine | Agent: claude-opus | see git log | done | verdict PASS: follower check 10/10 at 1366x768 + 1440x900, 7 themes read, F1-F3 fixes hold with effect/master targets, help shot present; one low hold, no fix task
 2026-11-21 | R12b-G4-VCA-macros-finish | Agent: claude-opus | 783f1a9db (on HEAD) | done | stale re-promotion: cp1-3 already committed, vca*.test.ts 18/18 on HEAD; no code change, no new queue file
 2026-11-21 | FIX-R12b-G4-VCA-macros-review | Agent: claude-opus | b93fc0efb (fix, on HEAD) | done | stale re-promotion: fix + final review 5e9882b3d PASS already on HEAD, mixer.css surface rules present, vca*.test.ts 18/18; no code change, no new queue file
 2026-11-21 | LIVE-tracker-track-reply-timeout | Agent: Claude | see git log | done | fixed respawn-per-frame in TrackService, stale-timer kill, YuNet 640 input + letterbox; harness hits 150/150 at 45 ms; follow shot in help (hardware unverified)

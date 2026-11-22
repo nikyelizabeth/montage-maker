@@ -14,7 +14,7 @@
   "cards": [
     {
       "name": "Follower 1",
-      "text": "Follower 1 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
+      "text": "Follower 1 Audio follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
       "listensTo": "Kick",
       "sources": [
         "Kick",
@@ -45,7 +45,7 @@
     },
     {
       "name": "Follower 2",
-      "text": "Follower 2 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 5 ms Release 150 ms Pad · Pan Depth 40% Response Linear Exponential Logarithmic Remove ℹ A follower can only listen to a track that plays before the one it moves. Move the source track above it, or follow a track that feeds it. Modulate Add a parameter… Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
+      "text": "Follower 2 Audio follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 5 ms Release 150 ms Pad · Pan Depth 40% Response Linear Exponential Logarithmic Remove ℹ A follower can only listen to a track that plays before the one it moves. Move the source track above it, or follow a track that feeds it. Modulate Add a parameter… Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
       "listensTo": "Later vocal",
       "sources": [
         "Kick",
@@ -70,7 +70,7 @@
     },
     {
       "name": "Follower 3",
-      "text": "Follower 3 Follower On Bipolar Remove modulator ℹ The track this follower listens to was removed. Choose another source track. Listens to Removed track Kick Pad Later vocal Attack 20 ms Release 300 ms Pad · Volume Depth 30% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequency Mast",
+      "text": "Follower 3 Audio follower On Bipolar Remove modulator ℹ The track this follower listens to was removed. Choose another source track. Listens to Removed track Kick Pad Later vocal Attack 20 ms Release 300 ms Pad · Volume Depth 30% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequenc",
       "listensTo": "Removed track",
       "sources": [
         "Removed track",
@@ -110,9 +110,9 @@
   "geometry": {
     "dialog": [
       410,
-      110,
+      129,
       620,
-      680
+      642
     ],
     "win": [
       1440,
@@ -123,16 +123,16 @@
       908
     ],
     "screen": [
-      3840,
-      2160,
-      3840,
-      2016
+      5120,
+      1440,
+      5120,
+      1392
     ],
     "dpr": 1,
     "inside": true,
     "list": {
       "client": 520,
-      "scroll": 775,
+      "scroll": 757,
       "clientW": 571,
       "scrollW": 571
     }
@@ -161,7 +161,7 @@
       "pass": true,
       "detail": {
         "name": "Follower 1",
-        "text": "Follower 1 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
+        "text": "Follower 1 Audio follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Pad · Pan Pad · High pass · Frequency Pad · High pass · Slope Pad · High pass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · High pass · Frequency Master · High pass · Slope Master · High pass · Dry/wet",
         "listensTo": "Kick",
         "sources": [
           "Kick",
@@ -259,9 +259,9 @@
       "detail": {
         "dialog": [
           410,
-          110,
+          129,
           620,
-          680
+          642
         ],
         "win": [
           1440,
@@ -272,16 +272,16 @@
           908
         ],
         "screen": [
-          3840,
-          2160,
-          3840,
-          2016
+          5120,
+          1440,
+          5120,
+          1392
         ],
         "dpr": 1,
         "inside": true,
         "list": {
           "client": 520,
-          "scroll": 775,
+          "scroll": 757,
           "clientW": 571,
           "scrollW": 571
         }
