@@ -1,3 +1,4 @@
+2026-11-22 | 1500b22a-FIX-IMG-retouch-review | Agent: claude | see git log | done | Retouch tab row fits 300 px panel, round hover brush ring + round source ring on non-square pictures, hints moved to tooltips; harness 21/21; Mirage/Light/HC shots
 2026-11-22 | UIREVIEW-IMG-social-templates | Agent: claude | see git log | done | PASS 0 high, 3 medium (list rows overlap, nested scroll, preview/actions below fold at 1366x768); FIX 1500b26a + re-review 1500b26b named for manager
 2026-11-22 | IMG-retouch | Agent: claude | see git log | done | 8 retouch tools (clone/heal/spot heal/dodge/burn/blur/sharpen/smudge) as additive stack strokes on the brush engine, VOR image.retouch.* decls, Retouch tab, help+shot; 12 tests, harness 17/17; npm test 6933 tests 0 fail
 2026-11-22 | IMG-filters | Agent: claude | see git log | done | 10 filters in 5 families as additive stack entries, VOR image.* decls, effects UI, help+shot; harness 15/15; npm test 6921 tests 0 fail

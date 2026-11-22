@@ -4,7 +4,7 @@
  * "Set source" picks the clone/heal source); `RetouchPanel` is the tab body. All strokes go into the quick-edit stack (`retouch`) as
  * additive entries, so undo is removing the last one and the original file is never touched.
  */
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, Checkbox, Select, Slider } from '../../ui'
 import { DEFAULT_BRUSH, pressureOf, smoothPoints, type BrushPoint } from '../../../../shared/imageBrush'
 import { MAX_STROKE_POINTS, simplifyLasso } from '../../../../shared/imageMasks'
@@ -16,7 +16,10 @@ import type { QuickEditStack } from '../../../../shared/imageQuickEdit'
 
 let seq = 0
 const nextId = (): string => `rt${Date.now().toString(36)}${(seq++).toString(36)}`
-const RANGE_LABEL: Record<RetouchRange, string> = { shadows: 'Shadows', midtones: 'Midtones', highlights: 'Highlights' }
+const SOURCE_TIP_SET = 'Paint over the area to cover. Alt-click picks a new source.'
+const SOURCE_TIP_UNSET = 'Click the picture where to copy from, then paint.'
+const SPOT_TIP = 'Click or paint a spot; the source is found around it.'
+const RANGE_LABEL:Record<RetouchRange, string> = { shadows: 'Shadows', midtones: 'Midtones', highlights: 'Highlights' }
 
 export interface RetouchTools {
   list: RetouchOp[]
@@ -76,6 +79,18 @@ export function useImageRetouch(stack: QuickEditStack, edit: (patch: Partial<Qui
 export function RetouchOverlay({ r }: { r: RetouchTools }): React.JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
   const [pts, setPts] = useState<BrushPoint[]>([])
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
+  const [box, setBox] = useState({ w: 1, h: 1 })
+  const active = !!r.tool
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = (): void => { const b = el.getBoundingClientRect(); setBox({ w: Math.max(1, b.width), h: Math.max(1, b.height) }) }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [active])
   if (!r.tool) return null
   const needsSource = RETOUCH_NEEDS_SOURCE.includes(r.tool)
   const norm = (e: React.PointerEvent): BrushPoint => {
@@ -90,6 +105,11 @@ export function RetouchOverlay({ r }: { r: RetouchTools }): React.JSX.Element | 
     setPts([p])
   }
   const end = (): void => { if (pts.length) r.commit(pts); setPts([]) }
+  // Pixel-space drawing: the radius is a fraction of the longer side, so rings stay round on non-square pictures.
+  const rpx = r.radius * Math.max(box.w, box.h)
+  const px = (p: { x: number; y: number }): { x: number; y: number } => ({ x: p.x * box.w, y: p.y * box.h })
+  const hv = hover ? px(hover) : null
+  const src = needsSource && r.sourcePoint ? px(r.sourcePoint) : null
   return (
     <div
       ref={ref}
@@ -97,13 +117,24 @@ export function RetouchOverlay({ r }: { r: RetouchTools }): React.JSX.Element | 
       className="image-mask-overlay"
       style={{ position: 'absolute', inset: 0, cursor: 'crosshair', touchAction: 'none' }}
       onPointerDown={down}
-      onPointerMove={(e) => { if (pts.length && pts.length < MAX_STROKE_POINTS * 4) setPts((p) => [...p, norm(e)]) }}
+      onPointerMove={(e) => {
+        setHover(norm(e))
+        if (pts.length && pts.length < MAX_STROKE_POINTS * 4) setPts((p) => [...p, norm(e)])
+      }}
+      onPointerLeave={() => setHover(null)}
       onPointerUp={end}
       onPointerCancel={() => setPts([])}
     >
-      <svg viewBox="0 0 1 1" preserveAspectRatio="none" width="100%" height="100%" aria-hidden>
-        {needsSource && r.sourcePoint ? <circle cx={r.sourcePoint.x} cy={r.sourcePoint.y} r={r.radius} fill="none" stroke="var(--accent, currentColor)" strokeWidth={0.004} strokeDasharray="0.01 0.01" /> : null}
-        {pts.length > 1 ? <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent, currentColor)" strokeWidth={r.radius * 2} strokeOpacity={0.35} strokeLinecap="round" strokeLinejoin="round" /> : null}
+      <svg viewBox={`0 0 ${box.w} ${box.h}`} width="100%" height="100%" aria-hidden>
+        {src ? <circle cx={src.x} cy={src.y} r={rpx} fill="none" stroke="var(--accent, currentColor)" strokeWidth={1.5} strokeDasharray="4 4" data-testid="retouch-source-ring" /> : null}
+        {pts.length > 1 ? <polyline points={pts.map((p) => `${p.x * box.w},${p.y * box.h}`).join(' ')} fill="none" stroke="var(--accent, currentColor)" strokeWidth={rpx * 2} strokeOpacity={0.35} strokeLinecap="round" strokeLinejoin="round" /> : null}
+        {hv ? (
+          <g data-testid="retouch-brush-ring">
+            <circle cx={hv.x} cy={hv.y} r={rpx} fill="none" stroke="var(--accent, currentColor)" strokeWidth={1.5} />
+            {/* Softer brushes show a smaller dashed core: the solid part ends at radius * hardness. */}
+            {r.hardness < 0.95 ? <circle cx={hv.x} cy={hv.y} r={Math.max(0.5, rpx * r.hardness)} fill="none" stroke="var(--accent, currentColor)" strokeWidth={1} strokeOpacity={0.6} strokeDasharray="2 3" /> : null}
+          </g>
+        ) : null}
       </svg>
     </div>
   )
@@ -119,6 +150,7 @@ export function RetouchPanel({ r }: { r: RetouchTools }): React.JSX.Element {
         options={[{ value: 'none', label: 'Off' }, ...RETOUCH_TOOLS.map((t) => ({ value: t, label: RETOUCH_TOOL_LABEL[t] }))]}
         onChange={(v) => r.setTool(v === 'none' ? null : v)}
         testId="rt-tool"
+        title={r.tool === 'spotHeal' ? SPOT_TIP : undefined}
       />
       {r.tool ? (
         <>
@@ -129,12 +161,8 @@ export function RetouchPanel({ r }: { r: RetouchTools }): React.JSX.Element {
             <Select<RetouchRange> label="Tones" value={r.range} options={RETOUCH_RANGES.map((v) => ({ value: v, label: RANGE_LABEL[v] }))} onChange={r.setRange} testId="rt-range" />
           ) : null}
           {needsSource ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <Button onClick={() => r.setSettingSource(true)} aria-pressed={r.settingSource} data-testid="rt-set-source">{r.sourcePoint ? 'Move source point' : 'Set source point'}</Button>
-              <span className="ui-hint">{r.sourcePoint ? 'Paint over the area to cover. Alt-click picks a new source.' : 'Click the picture where to copy from, then paint.'}</span>
-            </div>
+            <Button onClick={() => r.setSettingSource(true)} aria-pressed={r.settingSource} data-testid="rt-set-source" title={r.sourcePoint ? SOURCE_TIP_SET : SOURCE_TIP_UNSET}>{r.sourcePoint ? 'Move source point' : 'Set source point'}</Button>
           ) : null}
-          {r.tool === 'spotHeal' ? <span className="ui-hint">Click or paint a spot; the source is found around it.</span> : null}
         </>
       ) : null}
       <div style={{ display: 'flex', gap: 8 }}>

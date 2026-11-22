@@ -1,37 +1,34 @@
-﻿# Task
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: see git log (1500b22a FIX IMG-retouch-review)
+Done: checkpoints 1-4
+Next action: none; 1500b22b-UIREVIEW-IMG-retouch is queued
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: UIREVIEW-IMG-filters
+Id: 1500b22a-FIX-IMG-retouch-review
 Release: 1.7.3
-Lane: B
-Model: opus
-Agents: cursor,claude,claude-opus
-Size: medium
-Overlap-ok: yes
-Depends: IMG-filters
-Owns: planning/reports/UIREVIEW-IMG-filters.md; follow-up FIX task file only if high/medium findings (manager places)
-Must-not-touch: product code unless filing a FIX task; stable checkout/data; runner/release scripts; queues (except naming FIX Id in report)
-Tests: none (read-only review); Read board/app PNGs per UIREVIEW-TEMPLATE
+Lane: A
+Model: sonnet
+Agents: claude
+Size: small
+Depends: UIREVIEW-IMG-retouch
+Owns: src/renderer/src/components/image/imageRetouchUi.tsx, the Image Studio tab-row component/CSS that lays out Crop/Adjust/Filter/Local/Retouch, planning/app/checks/image-retouch-ui.mjs, planning/reports/1500b22a-FIX-IMG-retouch-review.md
+Must-not-touch: stable checkout/data, src/shared/imageRetouch.ts engine, IPC/preload, exposed-commands.json
+Tests: npm run typecheck; relevant image test; image-retouch-ui harness via planning/hw.ps1 check
 Patent: none
-Common: planning/templates/UIREVIEW-TEMPLATE.md
 
 # Goal
-Independent UI review of Image Studio filter set (blur/sharpen/noise/distort/render): browser, params, stack, empty/error states.
+Fix the medium findings from planning/reports/UIREVIEW-IMG-retouch.md.
 
-# Acceptance
-- Difference table + severity; PASS only with 0 critical/high; medium â†’ one FIX + re-review Ids.
-- Reads real harness shots from IMG-filters.
-- Confirm filters appear as non-destructive stack entries; shared component/token use; decoy deny.
+# Checkpoints
+1. Tab row fits the 300 px panel at 1366x768 and 1440x900 with five tabs (no clipping, no page horizontal scrollbar). Done when: re-shot, Read the image, "Retouch" fully visible.
+2. Brush cursor: on hover show a ring sized from Size (and visibly softer for low Hardness) on the picture; the clone/heal source ring and in-progress stroke stay circular on non-square pictures (correct for aspect ratio, e.g. pixel-space SVG or radius scaled by width/height). Done when: harness shot with a non-square picture shows round ring; check asserts ring element exists.
+3. Move the two permanent hint lines behind the existing "?" / tooltip pattern (hint only until first stroke is acceptable). Done when: no permanent paragraph in the tab.
+4. Shots in Mirage, Light, High contrast at 1366x768; Read each.
 
-# Done when
-Report committed with difference table + verdict; FIX Ids named if needed.
-
-# Manager rules (1.7.3 Image for creators)
-- Non-destructive: originals never modified; edit stacks/masks/brush strokes stored as additive data; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
-- Merges (HDR/panorama/focus stack): licence-clean only (MIT/BSD/Apache; LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision.
-- Social templates / thumbnail maker: bundled licence-clean fonts/assets only; no brand logos or trademarked platform artwork; platform sizes as dated in-repo tables; no network calls (no template/asset downloads), no posting to platforms.
-- AI-assisted retouch/selection only via local models on explicit user opt-in (downloads only on opt-in); no cloud inference.
-- Large-image budget respected (memory/time budgets with tests; no main-thread freezes).
-- UI follows the approved mockups' design intent; test windows on desktops 2/3/4 only.
-- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels; protected media never written as plaintext.
-- Extend the 1.7.2 Image Studio â€” never fork a second image pipeline.
+# Manager decisions
+- One fix round only; a new review `1500b22b-UIREVIEW-IMG-retouch` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md, Depends this task) must follow. Remaining differences go to queue-hold.
+- Ctrl+Z for strokes is out of scope (Image Studio has no stack history).

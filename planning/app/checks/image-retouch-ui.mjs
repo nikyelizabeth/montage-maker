@@ -110,6 +110,20 @@ try {
   const base = await previewSrc()
   check(await clickSel('[data-testid="qe-tab-retouch"]'), 'Retouch tab opens')
   check(!!(await app.ev(`return !!document.querySelector('[data-testid="qe-retouch"]')`)), 'retouch panel shows')
+  const fit = await app.ev(`const tabs = document.querySelector('.image-edit-panel .ui-tabs'); const last = document.querySelector('[data-testid="qe-tab-retouch"]'); const panel = document.querySelector('.image-edit-panel'); if (!tabs || !last || !panel) return null; const t = tabs.getBoundingClientRect(), l = last.getBoundingClientRect(), p = panel.getBoundingClientRect(); return { tabsRight: t.right, lastRight: l.right, panelRight: p.right, tabsScroll: tabs.scrollWidth - tabs.clientWidth, pageScroll: document.documentElement.scrollWidth - document.documentElement.clientWidth }`)
+  check(!!fit && fit.lastRight <= fit.panelRight + 0.5 && fit.tabsScroll <= 1 && fit.pageScroll <= 0, 'five tabs fit the panel, no horizontal scrollbar', fit)
+  check(await pick('rt-tool', 'clone'), 'Clone tool chosen')
+  check(!(await app.ev(`return !!document.querySelector('[data-testid="qe-retouch"] .ui-hint')`)), 'no permanent hint paragraph in the tab')
+  {
+    const io = await realInput()
+    try {
+      const r = await app.ev(`const b = document.querySelector('[data-testid="retouch-overlay"]').getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }`)
+      await io.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.l + r.w * 0.5, y: r.t + r.h * 0.5, button: 'none', buttons: 0 })
+      await wait(400)
+      const ring = await app.ev(`const c = document.querySelector('[data-testid="retouch-brush-ring"] circle'); const s = document.querySelector('[data-testid="retouch-overlay"] svg'); if (!c || !s) return null; const b = c.getBoundingClientRect(); return { w: b.width, h: b.height, aspect: s.getBoundingClientRect().width / s.getBoundingClientRect().height }`)
+      check(!!ring && Math.abs(ring.w - ring.h) < 1.5 && ring.w > 4 && Math.abs(ring.aspect - 1) > 0.05, 'hover brush ring exists and is round on a non-square picture', ring)
+    } finally { io.close() }
+  }
   check(await pick('rt-tool', 'dodge'), 'Dodge tool chosen')
   check(await drag(0.15, 0.3, 0.55, 0.35), 'stroke dragged on the picture')
   check((await entries()) === 1, 'one stroke in the list', await entries())
@@ -125,6 +139,10 @@ try {
   check(await drag(0.2, 0.25, 0.6, 0.25), 'burn stroke dragged')
   check((await entries()) === 2, 'two strokes in the list', await entries())
   await app.shot(path.join(shotsDir, 'image-retouch-mirage-1366x768.png'))
+  for (const t of [{ n: 'light', skin: 'light', theme: 'light' }, { n: 'hc', skin: 'mirage', theme: 'dark', contrast: true }]) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
+    await app.shot(path.join(shotsDir, `image-retouch-${t.n}-1366x768.png`))
+  }
   check(await clickSel('[data-testid="qe-reset"]'), 'Reset edits clicked')
   check((await entries()) === 0, 'reset clears the strokes', await entries())
 } catch (e) {
