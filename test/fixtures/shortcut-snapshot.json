@@ -159,6 +159,13 @@
     "local": false,
     "menu": []
   },
+  "library.conform": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "library.favorite": {
     "shortcut": null,
     "also": [],

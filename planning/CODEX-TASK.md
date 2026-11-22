@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (CF-conform-b: library service + IPC)
+Last commit: see git log (CF-conform-b CP2: ConformDialog + library.conform command)
 Done: CP1 audit; CP2a src/shared/ingest/conform.ts + test/ingest-conform.test.ts 11/11; CF-conform-b CP1 src/main/ingest/conform.ts + test/ingest-conform-main.test.ts 2/2; service conformPreview/conformApply/conformUndo in src/main/library/service.ts, IPC library:conformPreview/Apply/Undo (folder via native dialog), preload library.conform*; typecheck green
-Next action: renderer Media > Conform to originals dialog (model on RelinkDialog.tsx, uses window.api library.conformPreview/Apply/Undo, shows LibraryConformPreview rows + report) + Ctrl K command conform.* in src/shared/commands.ts + harness shots Quick/Standard/Pro (queue/1800b-CF-conform-b.md CP2-3), then full npm test + build + report
+CP2 UI done: src/renderer/src/components/ConformDialog.tsx; Library bar buttons "Conform to originals…" / "Undo conform" + command library.conform (held from automation, in command map doc, shortcut snapshot + ui inventory fixtures updated); commands/commandSearch/shortcutSnapshot/uiReachability/automation tests green
+Next action: one harness check planning/app/checks/cf-conform-ui.mjs (temp library with reference assets + temp originals folder, MM_DATA under %TEMP%; shots cf-conform-*.png in Quick/Standard/Pro showing match, apply, mismatch report; must answer the native folder dialog via a test hook like testPickMedia), then full npm test + build, planning/reports/CF-conform.md, close PF2-3 ledger gap, set Status done
 Failing: none
 Files in progress (uncommitted): none
 
