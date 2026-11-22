@@ -8,6 +8,7 @@
 import { applyGradeRgba8 } from './colour/bake'
 import { IDENTITY_ADJUSTMENTS, identityGrade, isIdentityAdjustments, type GradeAdjustments, type GradeSpec } from './colour/gradeSpec'
 import { bwContrast, gradeGains, greyMatrix, sepiaMatrix } from './montage/filters'
+import { cleanLocalAdjustments, localAdjustmentsActive, type LocalAdjustment } from './imageMasks'
 
 export const QUICK_EDIT_VERSION = 1 as const
 
@@ -37,6 +38,8 @@ export interface QuickEditStack {
   adjust: GradeAdjustments
   /** Absent = no filter. Strength 0..1. */
   filter?: { name: QuickEditFilterName; strength: number }
+  /** IMG-masks: local adjustments, each limited by a selection/paint/gradient mask (coordinates relative to the turned + cropped picture). Additive; absent = none. */
+  local?: LocalAdjustment[]
 }
 
 export const identityQuickEdit = (): QuickEditStack => ({ version: QUICK_EDIT_VERSION, turn: 0, adjust: { ...IDENTITY_ADJUSTMENTS } })
@@ -75,12 +78,14 @@ export function cleanQuickEdit(raw: unknown): QuickEditStack {
     const strength = num(f.strength, 0, 1, 1)
     if (strength > 0) out.filter = { name: f.name as QuickEditFilterName, strength }
   }
+  const local = cleanLocalAdjustments(o.local)
+  if (local) out.local = local
   return out
 }
 
 export const isIdentityQuickEdit = (s: QuickEditStack): boolean => {
   const c = cleanQuickEdit(s)
-  return c.turn === 0 && !c.crop && !c.filter && isIdentityAdjustments(c.adjust)
+  return c.turn === 0 && !c.crop && !c.filter && isIdentityAdjustments(c.adjust) && !localAdjustmentsActive(c.local)
 }
 
 /** Pixel rectangle of a crop on a `w` x `h` (already turned) picture; at least 1 x 1, always inside. */

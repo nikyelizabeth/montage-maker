@@ -8,7 +8,8 @@ import { access, rename, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import sharp, { type Sharp } from 'sharp'
-import { checkImageBudget, exportTimeBudgetMs, runInSlices } from '../shared/imageBudget'
+import { checkImageBudget, exportTimeBudgetMs, IMAGE_SLICE_PIXELS, runInSlices } from '../shared/imageBudget'
+import { localAdjustmentRenderer, localAdjustmentsActive } from '../shared/imageMasks'
 import { isProtectedPath } from '../shared/library'
 import { applyQuickEditColourRgba8, cleanQuickEdit, cropToPixels, isIdentityQuickEdit } from '../shared/imageQuickEdit'
 import { checkImageExportTarget, cleanImageExportOptions, isImageStudioStill, type ImageExportOptions } from '../shared/imageStudio'
@@ -56,6 +57,16 @@ export async function applyQuickEdit(img: Sharp, stackRaw: unknown): Promise<Sha
   const out = await cur.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   // Sliced with event-loop yields: a 100 MP still must not freeze the main process (IMG-large-budget).
   await runInSlices(out.data, (s) => applyQuickEditColourRgba8(s, stack))
+  if (localAdjustmentsActive(stack.local)) {
+    // Local adjustments (IMG-masks): row bands of about one slice each, yielding between bands like runInSlices.
+    const { width: w, height: h } = out.info
+    const render = localAdjustmentRenderer(stack.local, w, h)
+    const rows = Math.max(1, Math.floor(IMAGE_SLICE_PIXELS / Math.max(1, w)))
+    for (let y = 0; y < h; y += rows) {
+      render(out.data, y, Math.min(h, y + rows))
+      await new Promise<void>((r) => setImmediate(r))
+    }
+  }
   return sharp(out.data, { raw: { width: out.info.width, height: out.info.height, channels: 4 } })
 }
 
