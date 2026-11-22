@@ -1,0 +1,103 @@
+/**
+ * IPC for verified card offload. The window never names a path to copy: folders are chosen in dialogs run
+ * here (harness: MM_TEST_INGEST_SOURCE / MM_TEST_INGEST_DEST with test hooks; MM_TEST_INGEST_EJECT=ok|fail
+ * replaces the real OS eject). The last report is kept here, and eject is judged from THAT report only.
+ *  - `ingest:pick`   — choose the card (source) or a destination folder
+ *  - `ingest:run`    — copy + verify + report (source read-only, never deleted)
+ *  - `ingest:cancel` — stop; our partial copies are removed
+ *  - `ingest:eject`  — only after a fully verified run
+ */
+import { app, BrowserWindow, dialog } from 'electron'
+import { testHooksOn } from '../../shared/testHooks'
+import type { OffloadReport, OrganiseMode } from '../../shared/ingest/types'
+import { activeAudioProtectionDomain } from '../audioIpc'
+import { ejectAfterVerify, type Ejector } from './eject'
+import { runOffload, scanSource } from './offload'
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+const hooks = (): boolean => testHooksOn(process.env, app.isPackaged)
+const win = (e: unknown): BrowserWindow | undefined => BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender) ?? undefined
+
+let current: AbortController | null = null
+let lastReport: OffloadReport | null = null
+
+const MODES: OrganiseMode[] = ['none', 'day', 'camera-day-reel']
+
+export interface IngestPickReply {
+  cancelled?: boolean
+  path?: string
+  files?: number
+  bytes?: number
+  error?: string
+}
+
+export function registerIngestIpc(handle: Handle): void {
+  handle('ingest:pick', async (e, kind: unknown): Promise<IngestPickReply> => {
+    const isSource = kind === 'source'
+    const queue = process.env[isSource ? 'MM_TEST_INGEST_SOURCE' : 'MM_TEST_INGEST_DEST']
+    let path: string | null
+    if (hooks() && queue) {
+      const parts = queue.split(';').filter(Boolean)
+      const idx = Number(process.env['MM_TEST_INGEST_PICK_INDEX'] ?? 0)
+      path = parts[isSource ? 0 : Math.min(idx, parts.length - 1)] ?? null
+      if (!isSource) process.env['MM_TEST_INGEST_PICK_INDEX'] = String(idx + 1)
+    } else {
+      const res = await dialog.showOpenDialog(win(e)!, {
+        title: isSource ? 'Choose the card or folder to copy from' : 'Choose a destination folder',
+        properties: ['openDirectory', ...(isSource ? [] : (['createDirectory'] as const))]
+      })
+      path = res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+    }
+    if (!path) return { cancelled: true }
+    if (!isSource) return { path }
+    try {
+      const m = await scanSource(path)
+      return { path, files: m.files.length, bytes: m.totalBytes }
+    } catch (err) {
+      return { error: `The card couldn't be read: ${(err as Error).message}` }
+    }
+  })
+
+  handle('ingest:run', async (e, req: { source: string; destinations: string[]; organise?: string; camera?: string | null }, protectedBy: unknown): Promise<OffloadReport> => {
+    if (current) return { ...(await refuse(req, 'An offload is already running.')) }
+    const ac = new AbortController()
+    current = ac
+    const sender = (e as { sender: Electron.WebContents }).sender
+    try {
+      const report = await runOffload({
+        source: String(req.source),
+        destinations: (req.destinations ?? []).map(String),
+        organise: MODES.includes(req.organise as OrganiseMode) ? (req.organise as OrganiseMode) : 'none',
+        camera: typeof req.camera === 'string' && req.camera.trim() ? req.camera.trim().slice(0, 60) : null,
+        protectedActive: Boolean(protectedBy) || Boolean(activeAudioProtectionDomain()),
+        signal: ac.signal,
+        onProgress: (p) => {
+          if (!sender.isDestroyed()) sender.send('ingest:progress', p)
+        }
+      })
+      lastReport = report
+      return report
+    } finally {
+      current = null
+    }
+  })
+
+  handle('ingest:cancel', () => {
+    current?.abort()
+  })
+
+  handle('ingest:eject', async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!lastReport) return { ok: false, error: 'There is no finished offload to eject.' }
+    const fake = hooks() ? process.env['MM_TEST_INGEST_EJECT'] : undefined
+    const ejector: Ejector | undefined = fake ? async () => (fake === 'ok' ? { ok: true } : { ok: false, detail: 'test' }) : undefined
+    return ejectAfterVerify(lastReport, ejector)
+  })
+}
+
+async function refuse(req: { source: string; destinations: string[] }, why: string): Promise<OffloadReport> {
+  const now = new Date().toISOString()
+  return {
+    version: 1, source: String(req.source), destinations: req.destinations ?? [], startedAt: now, finishedAt: now, organise: 'none', camera: null,
+    cancelled: false, refused: why, files: [], totals: { files: 0, bytes: 0, verified: 0, failed: 0, cancelled: 0 }, allVerified: false, sourceUntouched: true
+  }
+}

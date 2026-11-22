@@ -198,6 +198,7 @@ import { registerFxPresetIpc } from './fxPresets'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
 import { registerInterchangeIpc } from './interchange/ipc'
+import { registerIngestIpc } from './ingest/ipc'
 import { checkShellPath } from './shellOpen'
 import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
@@ -2940,6 +2941,7 @@ function registerIpc(): void {
     })
   }
   registerInterchangeIpc(handle)
+  registerIngestIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
   let midiHost: MidiCaptureHost | null = null

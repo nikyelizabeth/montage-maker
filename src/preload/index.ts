@@ -404,6 +404,14 @@ const api = {
   /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
   sendTimeline: (p: Project, protectedBy: string | null, name: string, appId: string): Promise<unknown> =>
     ipcRenderer.invoke('interchange:send', p, protectedBy, name, appId),
+  /** Verified card offload (main picks folders, copies read-only from the card, verifies, reports). */
+  ingestPick: (kind: 'source' | 'dest'): Promise<unknown> => ipcRenderer.invoke('ingest:pick', kind),
+  ingestRun: (req: { source: string; destinations: string[]; organise?: string; camera?: string | null }, protectedBy: string | null): Promise<unknown> =>
+    ipcRenderer.invoke('ingest:run', req, protectedBy),
+  ingestCancel: (): Promise<void> => ipcRenderer.invoke('ingest:cancel'),
+  ingestEject: (): Promise<unknown> => ipcRenderer.invoke('ingest:eject'),
+  onIngestProgress: (cb: (p: { file: string; doneFiles: number; totalFiles: number; doneBytes: number; totalBytes: number }) => void): (() => void) =>
+    listen('ingest:progress', cb),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
   cancelSample: (): Promise<void> => ipcRenderer.invoke('estimate:cancelSample'),

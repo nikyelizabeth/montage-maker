@@ -127,6 +127,7 @@ import { ExchangeSaveDialog } from './components/music/ExchangeSaveDialog'
 import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { IngestOffloadDialog } from './components/ingest/IngestOffloadDialog'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -394,6 +395,7 @@ export default function App(): React.JSX.Element {
   const [showExchangeSave, setShowExchangeSave] = useState(false)
   const [showAudioCd, setShowAudioCd] = useState(false)
   const [showDataDisc, setShowDataDisc] = useState(false)
+  const [showIngestOffload, setShowIngestOffload] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -2178,6 +2180,7 @@ export default function App(): React.JSX.Element {
     'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
+    'file.ingestOffload': { run: () => setShowIngestOffload(true) },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
@@ -3367,6 +3370,7 @@ export default function App(): React.JSX.Element {
         {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
+        {showIngestOffload && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}
