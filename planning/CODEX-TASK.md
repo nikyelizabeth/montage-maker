@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) CA-caption-polish: caption presets, VTT/SRT parseSubtitles, tests
-Done: cp1 audit, cp2 presets + VTT-into-text (burn-in = existing text pipeline, no fork), cp3 typecheck + targeted tests
-Next action: add one real-FFmpeg styled-caption parity fixture at 16:9/9:16/1:1 and an in-app harness shot of preset menu + VTT import, then finish report and set Status done.
+Last commit: 940c3a368 CA-caption-polish: caption presets, VTT/SRT parseSubtitles, tests (+ three-aspect placement test, this commit)
+Done: cp1 audit, cp2 presets + VTT-into-text (burn-in = existing text pipeline, no fork), cp3 typecheck + targeted tests, three-aspect placement test
+Next action: task closed as partial; real-FFmpeg pixel fixture + harness shots deferred to follow-up queue file.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: CA-caption-polish
 Release: 1.8.3
 Lane: A

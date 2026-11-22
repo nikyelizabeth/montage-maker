@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toSrt, toVtt } from '../src/shared/montage/captions'
-import { CAPTION_STYLE_PRESETS, MAX_CUES, MAX_SUBTITLE_CHARS, parseSubtitles, textScale } from '../src/shared/montage/text'
+import { CAPTION_STYLE_PRESETS, MAX_CUES, MAX_SUBTITLE_CHARS, parseSubtitles, placeTexts, textScale } from '../src/shared/montage/text'
+import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
 
 const VTT = `﻿WEBVTT
 
@@ -75,4 +76,20 @@ test('caption presets are unique, complete and legible at 9:16, 1:1 and 16:9', (
   }
   // Styles are plain data: applying one twice is the same value (idempotent, one undo step).
   assert.deepEqual(JSON.parse(JSON.stringify(CAPTION_STYLE_PRESETS[0].style)), CAPTION_STYLE_PRESETS[0].style)
+})
+
+test('styled caption places with identical timing and an in-frame box at 16:9, 9:16 and 1:1', () => {
+  const parsed = parseSubtitles('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
+  const style = CAPTION_STYLE_PRESETS.find((p) => p.id === 'caption-social')!.style
+  const script: any = { id: 'C', name: 'C', kind: 'subtitle', target: 'frame', start: 0, x: 0.1, y: 0.7, w: 0.8, h: 0.2, blocks: parsed.blocks.map((b, i) => ({ id: `b${i}`, ...b })), perBlock: 1, gap: 0, style }
+  const a: any = { scenes: [{ id: 's', start: 0, duration: 4, layout: { kind: 'custom', rects: [] }, panels: [] }], duration: 4, mediaDuration: 4, audioDuration: 0, unusedCount: 0, generatedFrom: '', edited: false, texts: [script] }
+  const sig: string[] = []
+  for (const [res, W, H] of [['1920x1080', 1920, 1080], ['1080x1920', 1080, 1920], ['1080x1080', 1080, 1080]] as const) {
+    const placed = placeTexts({ render: { ...DEFAULT_RENDER_SETTINGS, fps: 30, resolution: res as any }, arrangement: a })
+    assert.equal(placed.length, 1)
+    const { x, y, w, h } = placed[0].box as any
+    assert.ok(x >= 0 && y >= 0 && x + w <= W && y + h <= H, `${res} box inside frame`)
+    sig.push(JSON.stringify(placed[0].cues))
+  }
+  assert.equal(new Set(sig).size, 1, 'same cue frames at every aspect')
 })
