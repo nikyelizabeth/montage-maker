@@ -26,4 +26,7 @@ Offline-to-online conform for the Library: pick a folder of originals, see what 
 - Docs/help page and tutorial for conform are lane B (`docs/help`, Must-not-touch for this task): follow-up for lane B.
 - Possible FLAKY.md entry for the live-track-service test (docs/FLAKY.md not edited).
 
+## CF-conform-b closing check (Agent: Claude, Result: done)
+Task CF-conform-b was already implemented by the commits above. Ran the AGENT-PROMPT item 8 gate: `node --import ./test/ts-hooks.mjs --test test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts test/ingest-conform*.test.ts` -> tests 126, pass 126, fail 0. Did not re-run the full npm test/build this session (earlier session: build OK twice; full suite not re-run after the fixes, see above).
+
 Manager: delete: none.
