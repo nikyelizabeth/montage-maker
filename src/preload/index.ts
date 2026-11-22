@@ -1198,7 +1198,14 @@ const api = {
     privacySet: (active: boolean, userInitiated: boolean, meta?: { safeSceneId?: string; currentSceneId?: string | null; reason?: string }): Promise<unknown> =>
       ipcRenderer.invoke('live:privacy-set', active, userInitiated, meta ?? {}),
     notificationsSuppress: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:notifications-suppress', userInitiated),
-    notificationsRestore: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:notifications-restore', userInitiated)
+    notificationsRestore: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:notifications-restore', userInitiated),
+    broadcastKeyHas: (profileId: string): Promise<unknown> => ipcRenderer.invoke('live:broadcast-key-has', profileId),
+    broadcastKeySet: (profileId: string, key: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:broadcast-key-set', profileId, key, userInitiated),
+    broadcastKeyRemove: (profileId: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:broadcast-key-remove', profileId, userInitiated),
+    goLive: (profile: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:go-live', profile, userInitiated),
+    goLiveFrame: (rgba: Uint8Array): Promise<unknown> => ipcRenderer.invoke('live:go-live-frame', rgba),
+    goLiveStop: (): Promise<unknown> => ipcRenderer.invoke('live:go-live-stop'),
+    goLiveStatus: (): Promise<unknown> => ipcRenderer.invoke('live:go-live-status')
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

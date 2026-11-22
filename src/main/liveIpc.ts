@@ -14,14 +14,29 @@ import {
   deactivatePrivacyCurtain,
   failClosedPrivacyCurtain,
   idlePrivacyCurtain,
+  livePrivacySafeSlateRgba,
   type LivePrivacyCurtainReason,
   type LivePrivacyCurtainState
 } from '../shared/live/privacyCurtain'
 import type { NotificationSuppressAdapter } from '../shared/live/notificationsSuppress'
 import { cleanLiveSources, validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
 import { setBrowserSourceUrl, removeSource } from '../shared/live/sceneEdit'
+import { cleanBroadcastProfile, validateBroadcastProfile, validateStreamKey, type BroadcastProfile } from '../shared/live/broadcastProfile'
+import type { LiveCredentialStore } from './liveCredentials'
+import type { SinkStatus } from './liveNetworkSink'
+
+/** BC-stream-core: what the IPC layer needs from the network sink (the real one is `LiveNetworkSink`). */
+export interface LiveBroadcastSink {
+  start(profile: BroadcastProfile, key: string, userInitiated: boolean): Promise<string | null>
+  stop(): Promise<void>
+  pushFrame(rgba: Uint8Array): boolean
+  status(): SinkStatus
+  readonly active: boolean
+}
 
 export interface LiveIpcDeps {
+  /** BC-stream-core: Go Live. Omit and every broadcast channel refuses. */
+  broadcast?: { sink: LiveBroadcastSink; credentials: LiveCredentialStore }
   controller: CaptureController
   enabled: () => boolean
   /** Reads the stored scene set (null = none yet). Real storage lives in index.ts. */
@@ -48,7 +63,14 @@ export const LIVE_CHANNELS = [
   'live:privacy-get',
   'live:privacy-set',
   'live:notifications-suppress',
-  'live:notifications-restore'
+  'live:notifications-restore',
+  'live:broadcast-key-has',
+  'live:broadcast-key-set',
+  'live:broadcast-key-remove',
+  'live:go-live',
+  'live:go-live-frame',
+  'live:go-live-stop',
+  'live:go-live-status'
 ] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
@@ -90,9 +112,76 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
     if (!d.notifications) throw new Error('Notification quiet mode is not available.')
     return d.notifications
   }
+  const broadcast = (): NonNullable<LiveIpcDeps['broadcast']> => {
+    if (!d.broadcast) throw new Error('Broadcasting is not available.')
+    return d.broadcast
+  }
+  const profileId = (v: unknown): string => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '')
   let curtain: LivePrivacyCurtainState = idlePrivacyCurtain()
+  let liveProfile: BroadcastProfile | null = null
   const now = (): number => (d.nowMs ? d.nowMs() : Date.now())
   return {
+    'live:broadcast-key-has': async (_e, id: unknown) => {
+      gate()
+      return { has: await broadcast().credentials.has(profileId(id)) }
+    },
+    'live:broadcast-key-set': async (_e, id: unknown, key: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      const pid = profileId(id)
+      if (!pid) return { ok: false as const, error: 'Invalid stream profile.' }
+      const bad = validateStreamKey(key)
+      if (bad) return { ok: false as const, error: bad }
+      const err = await broadcast().credentials.set(pid, key as string)
+      return err ? { ok: false as const, error: err } : { ok: true as const }
+    },
+    'live:broadcast-key-remove': async (_e, id: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      await broadcast().credentials.remove(profileId(id))
+      return { ok: true as const }
+    },
+    // Go Live: the only place a network connection can start. Needs a click, a typed profile and a saved key.
+    'live:go-live': async (_e, rawProfile: unknown, userInitiated: unknown) => {
+      gate()
+      const b = broadcast()
+      if (userInitiated !== true) return { ok: false as const, error: 'Press Go Live to start.', status: b.sink.status() }
+      const bad = validateBroadcastProfile(rawProfile)
+      if (bad) return { ok: false as const, error: bad, status: b.sink.status() }
+      const profile = cleanBroadcastProfile(rawProfile as BroadcastProfile)
+      const key = await b.credentials.get(profile.id)
+      if (!key) return { ok: false as const, error: 'Enter and save the stream key first.', status: b.sink.status() }
+      const err = await b.sink.start(profile, key, true)
+      if (err) return { ok: false as const, error: err, status: b.sink.status() }
+      liveProfile = profile
+      return { ok: true as const, status: b.sink.status() }
+    },
+    // One authorized program frame (RGBA, profile size). The curtain is enforced HERE, in main: while it is up the incoming
+    // bytes are never read and only the safe slate is sent (fail-closed even if the renderer stalls or is compromised).
+    'live:go-live-frame': async (_e, rgba: unknown) => {
+      gate()
+      const b = broadcast()
+      const p = liveProfile
+      if (!p || !b.sink.active) return { sent: false as const }
+      if (curtain.active) {
+        const slate = livePrivacySafeSlateRgba(p.width, p.height)
+        return { sent: b.sink.pushFrame(new Uint8Array(slate.buffer, slate.byteOffset, slate.byteLength)), curtain: true as const }
+      }
+      if (!(rgba instanceof Uint8Array) && !(rgba instanceof ArrayBuffer)) return { sent: false as const }
+      return { sent: b.sink.pushFrame(rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba)), curtain: false as const }
+    },
+    // One-click Stop for the broadcast only: the local recording is untouched.
+    'live:go-live-stop': async () => {
+      gate()
+      const b = broadcast()
+      await b.sink.stop()
+      liveProfile = null
+      return { status: b.sink.status() }
+    },
+    'live:go-live-status': async () => {
+      gate()
+      return { status: broadcast().sink.status() }
+    },
     'live:scenes-load': async () => {
       gate()
       const stored = await d.load()

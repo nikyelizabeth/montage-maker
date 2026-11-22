@@ -256,6 +256,8 @@ import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './cap
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
 import { createLiveBrowserBroker } from './liveBrowser'
+import { createLiveCredentialStore } from './liveCredentials'
+import { LiveNetworkSink } from './liveNetworkSink'
 import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
@@ -2560,7 +2562,9 @@ function registerIpc(): void {
         await rename(tmp, liveFile)
       },
       browser: liveBrowser,
-      notifications: liveNotifications
+      notifications: liveNotifications,
+      // Go Live: no connection exists until the person presses Go Live (live:go-live); the key is sealed with the OS.
+      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: createLiveCredentialStore(() => liveNotifyDir) }
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
     // Auto-framing tracker: a downscaled frame in, a subject box (or null) out. Refuses (null) when the flag is off, protected, invalid.
