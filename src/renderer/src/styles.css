@@ -875,6 +875,10 @@ h3:first-child {
 .mixer-monitor > .mx-name, .mixer-monitor > output, .mixer-monitor > .monitor-feedback { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 /* Speakers + Cue sit side-by-side in the narrow tools column (~404 px); Talkback spans below (collapsed by default). */
 .monitor-speakers, .monitor-cue { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
+/* FIX-R12b: Mastering reuses the box style but keeps one box per row at the full Tools-column width. */
+.mixer-mastering > .monitor-speakers { flex: 1 1 100%; }
+/* The Reference line follows the hidden file input, so `input + .muted` (unit labels: nowrap) would match it; wrap it like text. */
+.monitor-speakers > .refmatch-profile { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .monitor-talkback { flex: 1 1 100%; min-width: 0; display: block; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .monitor-spk-switches { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); min-width: 0; }
 .monitor-spk-switches > .ui-field { min-width: 0; }

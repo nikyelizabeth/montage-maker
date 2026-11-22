@@ -122,12 +122,26 @@ try {
   for (const t of THEMES) {
     await app.ev(look(t))
     await app.ev(showPanel)
-    out.panelByTheme[t.id] = await app.ev(`const e = document.querySelector('${P}'); const r = e.getBoundingClientRect(); const h = e.querySelector('h5'); const cs = getComputedStyle(h); return { w: Math.round(r.width), h: Math.round(r.height), color: cs.color, inWindow: r.left >= 0 && r.right <= document.documentElement.clientWidth }`)
+    out.panelByTheme[t.id] = await app.ev(`const e = document.querySelector('${P}'); const r = e.getBoundingClientRect(); const h = e.querySelector('h5'); const cs = getComputedStyle(h);
+      const full = [...e.querySelectorAll('button, [role="radio"], label')].find((b) => b.textContent.trim() === 'Full'); const fr = full?.getBoundingClientRect()
+      const lines = [e.querySelector('[data-testid="reference-match-ref"]')?.parentElement, e.querySelector('[data-testid="reference-match-mix"]')?.parentElement].filter(Boolean)
+      return { w: Math.round(r.width), h: Math.round(r.height), color: cs.color, inWindow: r.left >= 0 && r.right <= document.documentElement.clientWidth,
+        sw: e.scrollWidth, cw: e.clientWidth, lineSw: lines.map((l) => [l.scrollWidth, l.clientWidth, Math.round(l.getBoundingClientRect().right), Math.round(r.right)]),
+        lineCss: lines.map((l) => { const s = l.querySelector('span'); const a = getComputedStyle(l), b = getComputedStyle(s); return [l.className, a.display, a.whiteSpace, a.overflowWrap, b.display, b.whiteSpace, s.getClientRects().length, Math.round(s.getBoundingClientRect().width), JSON.stringify(s.textContent)] }),
+        widest: [...e.querySelectorAll('*')].filter((c) => c.getBoundingClientRect().right > r.right + 0.5).slice(0, 4).map((c) => c.tagName + '.' + c.className + '#' + (c.dataset.testid ?? '') + '@' + Math.round(c.getBoundingClientRect().right)),
+        noOverflow: e.scrollWidth <= e.clientWidth, fullInside: !!fr && fr.width > 0 && fr.right <= r.right - 1 && fr.left >= r.left,
+        linesFit: lines.length === 2 && lines.every((l) => l.scrollWidth <= l.clientWidth && l.getBoundingClientRect().right <= r.right),
+        moveH: [...e.querySelectorAll('[data-testid="reference-match-moves"] li')].map((l) => Math.round(l.getBoundingClientRect().height)) }`)
     const f = path.join(shotsDir, `reference-match-${t.id}-${size}.png`)
     await app.shot(f); out.shots.push(f)
+    await app.ev(`document.querySelector('${P} [data-testid="reference-match-compare"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); return true`)
+    await app.shot(path.join(shotsDir, `reference-match-table-${t.id}-${size}.png`))
   }
   await app.ev(look(THEMES[0]))
-  check('panel inside the window width in every theme', Object.values(out.panelByTheme).every((x) => x?.inWindow && x.w > 200), out.panelByTheme)
+  const byTheme = Object.values(out.panelByTheme)
+  check('panel inside the window width and at full Tools-column width (w >= 360) in every theme', byTheme.length === THEMES.length && byTheme.every((x) => x?.inWindow && x.w >= 360), out.panelByTheme)
+  check('no clipping: panel scrollWidth <= clientWidth, Full segment inside, profile lines fit', byTheme.every((x) => x?.noOverflow && x.fullInside && x.linesFit), out.panelByTheme)
+  check('each move row one line (h <= 28) in every theme', byTheme.every((x) => x?.moveH?.length >= 4 && x.moveH.every((h) => h <= 28)), out.panelByTheme)
 
   const before = master(await saved())
   check('Preview moves pressed', await click('reference-match-preview'))
