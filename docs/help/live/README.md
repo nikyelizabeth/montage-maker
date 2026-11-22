@@ -43,6 +43,8 @@ Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key
 
 Auto-framing gently crops and zooms to keep a face in view. It is off until you turn it on for a source, and it needs the small **face model**: choose **Download face model** in the source settings (it is only downloaded when you ask, and checked against a pinned fingerprint before it is used). Without it Live says so and leaves the picture unchanged.
 
+![Auto-framing turned on before the face model is installed: the Download face model button is shown and the picture is unchanged](images/live-auto-framing-missing-model.png)
+
 - Everything runs on this computer, in a separate helper process. Pictures are never sent anywhere.
 - Live sends a small (320 pixel wide) copy of the picture a few times a second. If the helper is slow the last position is kept for a moment and then the crop eases back; the program picture never waits for it.
 - Library image sources are never analysed. The helper stops when you lock the app, stop Live, raise the privacy curtain, or remove the model.
