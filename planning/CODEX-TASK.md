@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by claude)
 Last commit: (see git log) BC-chat-alerts-b cp1 chat IPC
 Done: cp1 (chat IPC, 3/3), cp2 (ChatPanel + curtain hide + live-chat-overlay.test.tsx 3/3; harness shot NOT taken), cp3 (README link, offline help regenerated, inventory unchanged)
-Next action: cp4 full npm test + build, then report (planning/reports/BC-chat-alerts-b.md, CODEX-REPORT.md, CODEX-LOG line, Status done).
+Next action: none, task done (cp4 full npm test 6792 pass/0 fail, typecheck, build OK; report written).
 Failing: none
 Files in progress (uncommitted): none after cp1 commit
 
 # Task
 
-Status: ready
+Status: done
 Id: BC-chat-alerts-b
 Release: 1.7.1
 Lane: A
