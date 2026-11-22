@@ -12,7 +12,8 @@ Result: partial
 | 3712c1bc R12b VCA spill @1366 | 3712c1bc (not found in queue-hold glob) | LEFT: no hold file found under planning/queue-hold/*POLISH* |
 | 3511c1c Export Normal+Advanced | 3511c1c-POLISH-export-normal-and-advanced.md | LEFT in hold: layout items need harness |
 | 3554eb1c shared curve editor | 3554eb1c-POLISH-UX-shared-curve-editor-b.md | LEFT in hold (not opened this session) |
-| help panel bottom | UX-notification-centre1b-POLISH-help-panel-bottom.md | LEFT in hold (not opened this session) |
+| help panel bottom | UX-notification-centre1b-POLISH-help-panel-bottom.md | ALREADY LANDED: styles.css `[data-notifications-open] .help-panel` sets `bottom: 26px` and the notification centre has an inset 1px focus frame. Hold file is stale; manager may close it. No change made |
+| harness availability | planning/hw.ps1 | works (mx5a-gr-meter check passes: noInsertEmpty, liveGrMeter, dataGrSet all true) |
 
 Reason for the remainder: this session could only run simple commands (no hw.ps1 harness available), so no UI change beyond a logic/attribute change that unit tests can prove was made. No harness evidence = not claimed fixed.
 
