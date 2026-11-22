@@ -74,6 +74,7 @@ import { ensureUserLutCube } from './library/lutStore'
 import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
+import { flattenCompounds } from '../shared/oplayer/compound'
 import { ffDynamic, ffGrade, ffLens, ffLook, ffUserLut, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import {
   arrangementUsesAspectReframe,
@@ -1802,7 +1803,7 @@ export async function sampleBatch(
  * then seed + batch for the rest, shuffled per video when that option is on.
  */
 export function batchArrangement(project: Project, b: number): Arrangement {
-  return b === 0 ? effectiveArrangement(project) : effectiveArrangement(project, generateArrangement(project, { batch: b }), b)
+  return b === 0 ? effectiveArrangement(project, flattenCompounds(project)) : effectiveArrangement(project, generateArrangement(project, { batch: b }), b)
 }
 
 /** Rough bytes for the disk check: segments + panel streams in the cache/work area, plus the final file. */

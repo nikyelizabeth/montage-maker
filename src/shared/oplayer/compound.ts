@@ -100,6 +100,75 @@ export function compoundProblem(p: Host): CompoundProblem | null {
   return null
 }
 
+const plainTrim = (c: ClipInstance): boolean => !c.reverse && !c.boomerang
+
+/** Child clip `k` of a compound, cut to the host's window [win0, win1) of inner time and placed at `at`. Null: outside or not cuttable. */
+function windowChild(k: ClipInstance, win0: number, win1: number, at: number): ClipInstance | null {
+  const s0 = Math.max(k.start, win0)
+  const s1 = Math.min(round9(k.start + k.duration), win1)
+  if (s1 - s0 <= 1e-9) return null
+  const whole = s0 === k.start && s1 === round9(k.start + k.duration)
+  if (!whole && !plainTrim(k)) return null
+  const c = clone(k)
+  c.start = round9(at + (s0 - win0))
+  c.duration = round9(s1 - s0)
+  if (!whole) {
+    c.in = round9((k.in ?? 0) + (s0 - k.start) * (k.speed && k.speed > 0 ? k.speed : 1))
+    if (c.hold > c.duration) c.hold = c.duration
+  }
+  return c
+}
+
+/**
+ * The arrangement preview and export play: every compound host clip (`sequenceRef`) replaced, recursively,
+ * by the clips of its sequence inside the host's window [in, in + duration). One shared flattening, so
+ * preview and export agree. A broken reference graph (missing, cyclic, too deep) leaves the arrangement
+ * untouched: the host clips stay and play as empty filler. Pure; never mutates `p`.
+ */
+export function flattenCompounds(p: Host): Arrangement {
+  const a = p.arrangement
+  if (!a.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.sequenceRef)))) return a
+  const hit = flatMemo.get(a)
+  if (hit && hit.seqs === p.sequences) return hit.out
+  const out = flattenNow(p)
+  flatMemo.set(a, { seqs: p.sequences, out })
+  return out
+}
+
+/** Same arrangement + same sequences list = same flattened result object (callers key caches on identity). */
+const flatMemo = new WeakMap<Arrangement, { seqs: Sequence[] | undefined; out: Arrangement }>()
+
+function flattenNow(p: Host): Arrangement {
+  const a = p.arrangement
+  if (compoundProblem(p)) return a
+  const expand = (clips: ClipInstance[], depth: number): ClipInstance[] => {
+    const out: ClipInstance[] = []
+    for (const c of clips) {
+      if (!c.sequenceRef) {
+        out.push(c)
+        continue
+      }
+      const inner = sequenceArrangement(p, c.sequenceRef)
+      const kids = inner?.scenes[0]?.panels[0]?.clips
+      if (!inner || !kids || depth >= MAX_COMPOUND_DEPTH) {
+        out.push(c)
+        continue
+      }
+      const win0 = c.in ?? 0
+      const flat = expand(kids, depth + 1)
+      for (const k of flat) {
+        const w = windowChild(k, win0, round9(win0 + c.duration), c.start)
+        if (w) out.push(w)
+      }
+    }
+    return out.sort((x, y) => x.start - y.start)
+  }
+  return {
+    ...a,
+    scenes: a.scenes.map((s) => ({ ...s, panels: s.panels.map((pn) => (pn.clips.some((c) => c.sequenceRef) ? { ...pn, clips: expand(pn.clips, 0) } : pn)) }))
+  }
+}
+
 export interface GroupTarget {
   scene: string
   panel: string

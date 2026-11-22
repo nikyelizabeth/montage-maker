@@ -1,4 +1,5 @@
 import { effectiveArrangement } from '../../../shared/montage/effects'
+import { flattenCompounds } from '../../../shared/oplayer/compound'
 import type { FilterStep } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { anyPictureSolo, panelPictureShown } from '../../../shared/montage/trackState'
@@ -49,7 +50,7 @@ export class MonitorPainter {
   private effective(raw: Project): Project {
     if (raw !== this.raw) {
       this.raw = raw
-      this.eff = { ...raw, arrangement: effectiveArrangement(raw) }
+      this.eff = { ...raw, arrangement: effectiveArrangement(raw, flattenCompounds(raw)) }
       this.items = new Map(raw.media.map((m) => [m.id, m]))
     }
     return this.eff!
