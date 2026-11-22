@@ -11,6 +11,10 @@ Montage Mirage can turn speech in Library media into a timed transcript using a 
 
 You can **Cancel** while a download runs. **Remove engine** deletes the packs from this PC for every profile.
 
+## Captions as text (engine side, no button yet)
+
+A finished transcript becomes one editable subtitle text over the whole picture through the `text.addCaptions` operation (one undo step, visible to the assistant). Long lines split on word boundaries; times keep millisecond precision. The text remembers which analysis it came from and is marked out of date, never rewritten, if that analysis changes. Corrections you type stay. SRT/VTT writers exist in `src/shared/montage/captions.ts`; the on-screen buttons for adding and exporting captions are still to come.
+
 ## What stays private
 
 - Speech never leaves this PC.

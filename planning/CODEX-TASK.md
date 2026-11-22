@@ -1,49 +1,34 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-jl-drag: J/L edge draw + drag (Claude))
-Done: cp1 plan, cp2 draw+drag with unit tests (jl.test.ts 11/11, typecheck clean), cp3 commit
-Next action: follow-up TL-jl-dragb (queue) writes and runs the harness drag check + shots
+Last commit: (this commit) 1.8.3 captions: 4925-CA-K9-timed-track cp1+cp2 engine
+Done: cp1 audit (mapping in report), cp2 engine: shared/montage/captions.ts, op text.addCaptions, TextScript.captions marker, tests (6 new pass)
+Next action: add the renderer entry (Add captions from a transcribed Library item via text.addCaptions) + SRT/VTT export button, then cp3: Preview-vs-export frame diff, screenshots planning/app/shots/4925-*.png, full npm test + build.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none from this task (other dirty planning/ files pre-existed)
 
 # Task
 
-Status: done
-Id: TL-jl-drag
-Release: 1.8.0
+Status: ready
+Id: 4925-CA-K9-timed-track
+Release: 1.8.3
 Lane: A
+Agents: cursor,claude
 Model: sonnet
-Agents: claude
-Size: medium
-Overlap-ok: yes
-Depends: TL-adv-contract
-Owns: src/renderer/src/components/TimelineView.tsx (JL audio-edge draw/drag only â€” keep diff bounded); related timeline CSS tokens via shared styles; src/renderer/src/store/jlCuts.ts gesture if needed; tests; harness shots ce-jl-drag-*
-Must-not-touch: remapping model (TL-retime-*); multicam; wholesale TimelineView rewrite; docs/automation/exposed-commands.json; stable data; runner; lane B help bodies
-Tests: npm run typecheck; test/jl.test.ts + new drag/gesture tests; hw.ps1 harness; full npm test + build before final if last A of stage
-Patent: none
+Size: small
+Owns: exact allowlist narrowed at checkpoint 1 from the draft's broad set: src/shared/ (timed text mapping, transcript to text-track conversion), src/renderer/ (caption track UI, existing text panels), src/main/render.ts (SRT/VTT output only), matching test/, docs/help/, docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
+Must-not-touch: stable checkout/data, runner/release scripts, unrelated modules, queue files other than this task, other lanes' active ownership
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/text.test.ts test/textTrack.test.ts plus new caption-timing fixture tests (exact list in checkpoint 1); full npm test and npm run build before the last commit
+Depends: 4924-CA-K9-runtime
+Output: validated commit SHA(s), actual test output, report planning/reports/4925-CA-K9-timed-track.md
+Coverage: K9 (inventory row K9)
+Preservation: K9 acceptance in planning/queue-hold/0530-9a09-K9-auto-captions.md (embedded verbatim in the draft) stays binding: captions are editable text-track items, burn in on export or export SRT/VTT, language auto/selected, protected transcripts encrypted under the item's protection.
+Source (binding, read first): planning/roadmap/drafts/1.8.3/492004-CA-K9-timed-track.md (full Goal, numbered checkpoints, binding acceptance).
 
-# Goal
-Finish CE-jl-cuts residual: **draw sound extent on the clip** and **drag the audio edge** for J/L offsets (picture/neighbours unchanged). Inspector/Shift+J/L already shipped â€” extend, do not replace.
+## Goal
+Map bounded word/segment transcripts to existing editable timed text and operations; language auto/selected; save/reload/undo, stale analysis invalidation and SRT/VTT output; benchmark CPU/GPU honestly.
 
-# Acceptance
-- Drag = one undo; clamps via jlLimits; preview/export still from audioEvents only.
-- Harness proves drag changes audioIn/audioOut without moving picture length.
-- Large TimelineView edits stay minimal (Grep then small patch); no unrelated refactor.
+## Numbered checkpoints
+1. Audit: read TextSpec, timed scripts and the operation registry; narrow Owns; confirm which transcript fields exist. Done when the mapping from transcript segments to text items is written in the report and no existing text behaviour is duplicated.
+2. Implement the mapping through the operation layer (undo/redo, assistant-visible), with stale-analysis invalidation and language selection. Done when save, reload, undo and SRT/VTT output fixtures pass and an old project fixture opens unchanged.
+3. Verify, document, commit: typecheck, targeted tests, Preview frame compared with the same frame of a real export (pixel difference reported), help page and screenshots under planning/app/shots/4925-*.png; commit `1.8.3 captions: 4925-CA-K9-timed-track ... (Claude)`; STATE updated.
 
-# Done when
-Quoted tests + harness PASS; UIREVIEW can Read shots.
-
-# Checkpoints
-1. Read CE-jl-cuts report â€œNot doneâ€; Grep TimelineView for clip paint hit targets. Done when bounded plan written (Read â‰¤150-line windows).
-2. Implement draw + drag. Done when tests/harness quoted green.
-3. Commit.
-
-# Manager rules (1.8.0 Advanced timeline part 1)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
-- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.0.
-
-# Manager decisions
-- Old 4810 residual â†’ this Id; model stays already-done.
-- Reading big files rule: never Read TimelineView whole.
+Commit rule: one commit per validated checkpoint on develop; never commit planning drafts; no hand publish/push/tag.

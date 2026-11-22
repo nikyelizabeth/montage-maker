@@ -498,6 +498,8 @@ export interface TextScript {
    * (texts on the whole montage, without a repeat rule). Blocks with their own `duration` keep it.
    */
   fit?: TextFit
+  /** K9: set on automatic captions (see `captions.ts`): the analysis they were made from, for stale marking. */
+  captions?: { asset: string; source: string; lang: string; by: string }
 }
 
 /** 'range': the blocks share the range (by text length unless 'equal'); 'scenes': spread over the original scenes in the range. */

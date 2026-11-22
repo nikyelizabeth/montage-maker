@@ -68,7 +68,7 @@ import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
 import { drawOrder, restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
-import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
+import { SUBTITLE_STYLE, TITLE_STYLE, TEXT_PLACEMENTS, blockIds, newTextId, parseSrt } from '../montage/text'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 import { groupClips, groupRefusal, ungroupClip, ungroupRefusal } from './compound'
@@ -1699,6 +1699,48 @@ const defs: OpDef[] = [
       }
       A.texts = [...texts, t] as never
       return fx(1, 0, 0, 'Adds 1 title')
+    }
+  },
+  {
+    name: 'text.addCaptions',
+    destructive: false,
+    description:
+      'Add automatic captions from a speech transcript as one editable subtitle text over the whole picture. `srt` is the transcript as SRT (times from the start of the source); `offset` shifts it onto the montage. `asset`, `source`, `lang` and `by` record where it came from, so it is marked out of date if the source analysis changes.',
+    target: 'project',
+    params: {
+      srt: { t: 'str', max: 400_000 },
+      offset: { t: 'num', min: -86_400, max: 86_400, optional: true },
+      name: { t: 'str', max: 120, optional: true },
+      asset: ID,
+      source: { t: 'str', max: 200 },
+      lang: { t: 'str', max: 16 },
+      by: { t: 'str', max: 80 }
+    },
+    risk: () => 'safe',
+    check: (_p, a) => (parseSrt(a.srt as string).blocks.length ? null : 'There are no readable captions in that transcript.'),
+    apply: (d, a) => {
+      const A = arr(d)
+      const texts = A.texts ?? []
+      const off = (a.offset as number | undefined) ?? 0
+      const blocks = parseSrt(a.srt as string)
+        .blocks.map((b) => ({ ...b, at: Math.max(0, (b.at ?? 0) + off) }))
+        .filter((b) => (b.at ?? 0) + (b.duration ?? 0) > 0)
+      const ids = blockIds(blocks.length)
+      const t: TextScript = {
+        id: newTextId(texts),
+        name: (a.name as string | undefined) || 'Captions',
+        kind: 'script',
+        target: 'frame',
+        start: 0,
+        ...TEXT_PLACEMENTS[3].box,
+        blocks: blocks.map((b, i) => ({ ...b, id: ids[i] })),
+        perBlock: 3,
+        gap: 0,
+        style: SUBTITLE_STYLE,
+        captions: { asset: a.asset as string, source: a.source as string, lang: a.lang as string, by: a.by as string }
+      }
+      A.texts = [...texts, t] as never
+      return fx(1, 0, 0, `Adds captions (${blocks.length} lines)`)
     }
   },
   {
