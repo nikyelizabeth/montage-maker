@@ -22,7 +22,7 @@ Go Live sends the Live program to a streaming server you choose. It is part of L
 
 ## What happens if the connection drops
 
-Live tries again by itself, waiting 1, 2, 4, 8, 16 and then 30 seconds between tries, and shows **Reconnecting**. After eight tries in a row it stops and tells you it could not connect. Frames that cannot be sent in time are dropped rather than queued, so the broadcast stays current and memory stays small.
+Live tries again by itself, waiting 1, 2, 4, 8, 16 and then 30 seconds between tries, and shows **Reconnecting**. If you typed a **Backup server address** (optional), Live switches to it after three failed tries and shows that it is using it. After eight tries in a row it stops and tells you it could not connect. Frames that cannot be sent in time are dropped rather than queued, so the broadcast stays current and memory stays small.
 
 ## Recording and the privacy curtain
 
@@ -31,10 +31,10 @@ Live tries again by itself, waiting 1, 2, 4, 8, 16 and then 30 seconds between t
 
 ## Limits today
 
-- Video only. Sound is not sent yet.
+- Sound is a silent track for now, so services that need audio accept the stream. Your microphone is not sent yet.
 - The picture is the Live preview scaled to the chosen size, so it is not sharper than the preview.
-- The connection is checked against a local test server. A real streaming service has not been tried here, and `rtmps://` (encrypted) has not been tried against a real server. Do not rely on Go Live for something important yet.
-- One server at a time. A backup server, health numbers and a connection test are planned.
+- The connection is checked against local test servers (including an encrypted `rtmps://` one with a test certificate). A real streaming service has not been tried here. Do not rely on Go Live for something important yet.
+- Health numbers and a connection test are planned.
 
 ## What it will never do without you
 

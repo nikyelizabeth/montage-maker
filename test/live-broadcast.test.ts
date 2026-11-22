@@ -223,6 +223,33 @@ test('refused connection retries with backoff, then fails after max attempts, wi
   assert.equal(JSON.stringify(s.status()).includes(KEY), false)
 })
 
+test('after 3 failed attempts on the primary the sink switches to the backup server and goes live', async () => {
+  const pending: Array<() => void> = []
+  const urls: string[] = []
+  const s = new LiveNetworkSink({
+    bin: 'x', maxAttempts: 8,
+    setTimer: (fn) => { pending.push(fn); return pending.length }, clearTimer: () => undefined,
+    spawnFn: () => fakeChild().proc,
+    openFn: async (o) => {
+      urls.push(o.url)
+      if (o.url.includes('127.0.0.1')) throw new Error('refused')
+      return fakeSession([]).session
+    }
+  })
+  await s.start(profile({ backupUrl: 'rtmp://127.0.0.2:1935/live' }), KEY, true)
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, 30))
+    assert.equal(s.status().state, 'reconnecting')
+    assert.equal(s.status().backup, false)
+    pending.shift()!()
+  }
+  await new Promise((r) => setTimeout(r, 30))
+  assert.deepEqual(urls, ['rtmp://127.0.0.1:1935/live', 'rtmp://127.0.0.1:1935/live', 'rtmp://127.0.0.1:1935/live', 'rtmp://127.0.0.2:1935/live'])
+  assert.equal(s.status().state, 'live')
+  assert.equal(s.status().backup, true)
+  await s.stop()
+})
+
 // ---- loopback RTMP with the real ffmpeg (skips when this build lacks rtmp or x264) ----
 const caps = (): boolean => {
   try {

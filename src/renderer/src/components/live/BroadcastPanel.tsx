@@ -12,6 +12,7 @@ type SinkState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'failed' | 's
 interface Status { state: SinkState; attempt: number; backup: boolean; framesSent: number; framesDropped: number; lastError: string | null }
 const PROFILE_ID = 'main'
 const URL_KEY = 'mm.live.broadcast.serverUrl'
+const BACKUP_KEY = 'mm.live.broadcast.backupUrl'
 const idle: Status = { state: 'idle', attempt: 0, backup: false, framesSent: 0, framesDropped: 0, lastError: null }
 const asStatus = (v: unknown): Status | null => {
   const s = v && typeof v === 'object' ? (v as { status?: unknown }).status : null
@@ -24,6 +25,7 @@ const RES: { label: string; w: number; h: number }[] = [
 
 export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasElement | null }): React.JSX.Element {
   const [serverUrl, setServerUrl] = useState(() => { try { return window.localStorage.getItem(URL_KEY) ?? '' } catch { return '' } })
+  const [backupUrl, setBackupUrl] = useState(() => { try { return window.localStorage.getItem(BACKUP_KEY) ?? '' } catch { return '' } })
   const [keyDraft, setKeyDraft] = useState('')
   const [hasKey, setHasKey] = useState(false)
   const [status, setStatus] = useState<Status>(idle)
@@ -34,11 +36,16 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
   const off = useRef<HTMLCanvasElement | null>(null)
   const active = status.state === 'connecting' || status.state === 'live' || status.state === 'reconnecting'
 
-  const profile = (): BroadcastProfile => ({ ...defaultBroadcastProfile(PROFILE_ID, 'Live'), serverUrl: serverUrl.trim(), width: RES[resIdx]!.w, height: RES[resIdx]!.h })
+  const profile = (): BroadcastProfile => ({
+    ...defaultBroadcastProfile(PROFILE_ID, 'Live'), serverUrl: serverUrl.trim(), width: RES[resIdx]!.w, height: RES[resIdx]!.h,
+    ...(backupUrl.trim() ? { backupUrl: backupUrl.trim() } : {})
+  })
   const urlProblem = serverUrl.trim() ? validateIngestUrl(serverUrl.trim()) : null
+  const backupProblem = backupUrl.trim() ? validateIngestUrl(backupUrl.trim()) : null
 
   useEffect(() => { void liveService.broadcastKeyHas(PROFILE_ID).then((r) => setHasKey((r as { has?: boolean })?.has === true)).catch(() => undefined) }, [])
   useEffect(() => { try { window.localStorage.setItem(URL_KEY, serverUrl) } catch { /* private storage */ } }, [serverUrl])
+  useEffect(() => { try { window.localStorage.setItem(BACKUP_KEY, backupUrl) } catch { /* private storage */ } }, [backupUrl])
 
   const stopPump = useCallback(() => { if (pump.current) clearInterval(pump.current); pump.current = null }, [])
   useEffect(() => stopPump, [stopPump])
@@ -107,11 +114,12 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span data-testid="live-onair">{badge}</span>
           {active ? <Button kind="primary" data-testid="live-go-stop" onClick={() => void stop()}>Stop broadcast</Button> : (
-            <Button kind="primary" data-testid="live-go-live" disabled={!serverUrl.trim() || !!urlProblem || !hasKey} onClick={() => void goLive()}>Go Live</Button>
+            <Button kind="primary" data-testid="live-go-live" disabled={!serverUrl.trim() || !!urlProblem || !!backupProblem || !hasKey} onClick={() => void goLive()}>Go Live</Button>
           )}
           {status.state === 'live' ? <span className="ui-hint">{`${status.framesSent} frames sent, ${status.framesDropped} dropped${status.backup ? ' (backup server)' : ''}`}</span> : null}
         </div>
         <TextField label="Server address" value={serverUrl} onChange={setServerUrl} disabled={active} placeholder="rtmps://your-server.example/live" spellCheck={false} autoComplete="off" error={urlProblem ?? undefined} data-testid="live-broadcast-url" />
+        <TextField label="Backup server address (optional)" value={backupUrl} onChange={setBackupUrl} disabled={active} placeholder="rtmps://backup.example/live" spellCheck={false} autoComplete="off" error={backupProblem ?? undefined} data-testid="live-broadcast-backup-url" />
         <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <TextField label={hasKey ? 'Stream key (saved — type to replace)' : 'Stream key'} type="password" value={keyDraft} onChange={setKeyDraft} disabled={active} spellCheck={false} autoComplete="off" data-testid="live-broadcast-key" />
           <Button data-testid="live-broadcast-key-save" disabled={active || !keyDraft} onClick={() => void saveKey()}>Save key</Button>
@@ -119,7 +127,7 @@ export function BroadcastPanel({ getCanvas }: { getCanvas: () => HTMLCanvasEleme
         </div>
         <Select label="Size" value={String(resIdx)} disabled={active} testId="live-broadcast-res" onChange={(v) => setResIdx(Number(v))} options={RES.map((r, i) => ({ value: String(i), label: r.label }))} />
         {status.lastError && !active ? <ErrorNotice>{status.lastError}</ErrorNotice> : null}
-        {status.state === 'reconnecting' && status.lastError ? <span className="ui-hint">{status.lastError}</span> : null}
+        {status.state === 'reconnecting' ? <span className="ui-hint" data-testid="live-reconnect-note">{`${status.backup ? 'Trying the backup server. ' : ''}${status.lastError ?? ''}`.trim() || 'Reconnecting…'}</span> : null}
         {error ? <ErrorNotice>{error}</ErrorNotice> : null}
       </div>
     </Section>

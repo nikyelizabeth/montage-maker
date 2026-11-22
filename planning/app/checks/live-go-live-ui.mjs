@@ -42,6 +42,19 @@ try {
   await wait(500)
   check('key box cleared after save (key not kept in the page)', await app.ev(`return document.querySelector('[data-testid="live-broadcast-key"]')?.value === ''`), await app.ev(`return document.querySelector('[data-testid="live-broadcast-panel"]')?.innerText ?? 'no panel'`))
   check('Go Live enabled', await app.ev(`return document.querySelector('[data-testid="live-go-live"]')?.disabled === false`))
+  // cp3: optional backup server box (second address field), validated like the first.
+  check('backup server box present and optional (Go Live stays enabled while empty)', await app.ev(`return !!document.querySelector('[data-testid="live-broadcast-backup-url"]') && document.querySelector('[data-testid="live-go-live"]')?.disabled === false`))
+  await typeInto(app, '[data-testid="live-broadcast-backup-url"]', 'ftp://bad.example/live')
+  check('bad backup address disables Go Live', await app.ev(`return document.querySelector('[data-testid="live-go-live"]')?.disabled === true`))
+  await typeInto(app, '[data-testid="live-broadcast-backup-url"]', 'rtmps://backup.example/live')
+  await app.shot(path.join(shotsDir, 'live-go-live-backup-mirage-1366x768.png'))
+  check('good backup address keeps Go Live enabled', await app.ev(`return document.querySelector('[data-testid="live-go-live"]')?.disabled === false`))
+  await typeInto(app, '[data-testid="live-broadcast-backup-url"]', '')
+  // cp4: the local recording runs first and must survive Go Live + Stop broadcast.
+  check('press Record program', await click(app, '[data-testid="live-record"]'))
+  await wait(800)
+  const recBadge = () => app.ev(`return [...document.querySelectorAll('.ui-badge, [class*="badge"]')].map((b) => b.textContent).join('|')`)
+  check('recording indicator on before Go Live', /Recording program/.test(await recBadge()), await recBadge())
   check('press Go Live', await click(app, '[data-testid="live-go-live"]'))
   let live = false
   for (const end = Date.now() + 20000; Date.now() < end && !live;) { live = /LIVE/.test(await text(app, '[data-testid="live-onair"]')) && !/Connecting/.test(await text(app, '[data-testid="live-onair"]')); if (!live) await wait(300) }
@@ -55,6 +68,10 @@ try {
   check('press Stop broadcast', await click(app, '[data-testid="live-go-stop"]'))
   await wait(500)
   check('off air after Stop', /Off air|Stopped/.test(await text(app, '[data-testid="live-onair"]')) || (await app.ev(`return !!document.querySelector('[data-testid="live-go-live"]')`)))
+  check('recording indicator still on after Stop broadcast', /Recording program/.test(await recBadge()), await recBadge())
+  check('Stop recording', await click(app, '[data-testid="live-stop"]'))
+  await wait(1500)
+  check('recording stopped cleanly (Not recording, no error notice)', /Not recording/.test(await recBadge()) && await app.ev(`return !document.querySelector('[role="alert"], .ui-error')`), await recBadge())
 } finally {
   server.kill()
   await app.close?.()
