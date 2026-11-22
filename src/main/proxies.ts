@@ -18,6 +18,7 @@ import { keyring } from './keyring'
 import { cacheDir, readEncrypted, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
 import { scheduler } from './scheduler'
 import { proxiesDir } from './storage'
+import { makeBinding, parseBindingIndex, withBinding, type ProxyBindingIndex } from '../shared/ingest/proxyBinding'
 import { IMAGE_EXTS, PROXY_IMAGE_EXTS, proxyKey } from '../shared/types'
 import type { ProxyRequest, ProxyResult } from '../shared/types'
 
@@ -475,6 +476,38 @@ export async function clearProxies(): Promise<void> {
   await rm(proxiesDir(), { recursive: true, force: true }).catch(() => {})
 }
 
+const BINDINGS_FILE = 'bindings.json'
+
+/**
+ * Records which original (by content hash, reel, start timecode) a ready proxy stands for. Plain media
+ * only: protected items get no plaintext record (returns false). Keyed by hash, so renaming the proxy
+ * or the original keeps the link. Additive: nothing else reads or depends on this file.
+ */
+export async function recordProxyBinding(
+  r: ProxyRequest,
+  meta: { sourceSha256: string; reel?: string; tcStart?: string; proxySha256?: string },
+  dir = proxiesDir()
+): Promise<boolean> {
+  if (isProtectedPath(r.path)) return false
+  const proxy = await peekProxy(r)
+  if (!proxy) return false
+  const [src, px] = await Promise.all([stat(r.path).catch(() => null), stat(proxy).catch(() => null)])
+  if (!src || !px) return false
+  const b = makeBinding({ sourceSha256: meta.sourceSha256, sourceSize: src.size, reel: meta.reel, tcStart: meta.tcStart, proxyName: path.basename(proxy), proxySize: px.size, proxySha256: meta.proxySha256 })
+  const file = path.join(dir, BINDINGS_FILE)
+  const idx = parseBindingIndex(await readFile(file, 'utf8').catch(() => ''))
+  await mkdir(dir, { recursive: true })
+  const tmp = `${file}.part`
+  await writeFile(tmp, JSON.stringify(withBinding(idx, b)))
+  await rename(tmp, file)
+  return true
+}
+
+/** The stored bindings (empty when none or unreadable). */
+export async function readProxyBindings(dir = proxiesDir()): Promise<ProxyBindingIndex> {
+  return parseBindingIndex(await readFile(path.join(dir, BINDINGS_FILE), 'utf8').catch(() => ''))
+}
+
 /** Keeps the folder under its cap, least recently used first; removes leftovers from crashes. */
 export async function pruneProxies(capBytes = CAP_BYTES): Promise<void> {
   const dir = proxiesDir()
@@ -482,6 +515,7 @@ export async function pruneProxies(capBytes = CAP_BYTES): Promise<void> {
   const list: { full: string; size: number; mtime: number }[] = []
   for (const n of names) {
     const full = path.join(dir, n)
+    if (n === BINDINGS_FILE) continue
     if (n.includes('.part')) {
       if (!running.size) await rm(full, { force: true }).catch(() => {})
       continue
