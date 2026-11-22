@@ -2506,8 +2506,8 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, { title: 'Open a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: IMAGE_STUDIO_OPEN_EXTS.map((x) => x.slice(1)) }] })
     return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
   })
-  handle('image:studio-open', (_e, file: unknown) => (devImageStudioFlag(process.env, app.isPackaged) ? openStill(file) : { ok: false as const, reason: 'Image Studio is not available.' }))
-  handle('image:studio-export', async (_e, src: unknown, options: unknown) => {
+  handle('image:studio-open', (_e, file: unknown, edits?: unknown) => (devImageStudioFlag(process.env, app.isPackaged) ? openStill(file, undefined, edits) : { ok: false as const, reason: 'Image Studio is not available.' }))
+  handle('image:studio-export', async (_e, src: unknown, options: unknown, edits?: unknown) => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
     const o = cleanImageExportOptions(options)
     const base = typeof src === 'string' ? path.parse(src).name : 'picture'
@@ -2517,7 +2517,7 @@ function registerIpc(): void {
       filters: [{ name: o.format.toUpperCase(), extensions: [imageExportExt(o.format).slice(1)] }]
     })
     if (res.canceled || !res.filePath) return { ok: false as const, reason: 'Export cancelled.' }
-    return exportStill(src, res.filePath, o)
+    return exportStill(src, res.filePath, o, undefined, edits)
   })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {

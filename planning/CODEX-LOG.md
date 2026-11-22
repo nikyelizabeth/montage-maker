@@ -39,3 +39,4 @@
 2026-11-21 | REVIEW-1.7.1 | Agent: claude | none (report only) | done | 1 HIGH: scheduled Go Live lacks editor/flag guard -> FIX-REVIEW-1.7.1-ml (proposed in report); decoy, key handling, user-initiated gating OK
 2026-11-21 | QA-1.7.1 | Agent: claude | none | waiting | FIX-REVIEW-1.7.1-ml never existed/ran (HIGH open); created queue/1300z1b-FIX-REVIEW-1.7.1-ml.md; no checks run
 2026-11-21 | QA-1.7.1 | Agent: claude | none | waiting | FIX-REVIEW-1.7.1-ml (queue 1300z1b) still queued, HIGH open; no checks run (2nd waiting)
+2026-11-21 | IMG-quick-edit | Agent: claude | (this commit) | done | quick-edit crop/adjust/filter/export reusing shared grade+filter maths, harness 12/12 PASS, 35 targeted tests pass; full npm test 6847/6861 (my px lint fixed; windows.test live:schedule-fire delivery entry fails, not from this task)

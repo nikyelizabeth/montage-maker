@@ -151,4 +151,16 @@ export const EN_CATALOGUE: Readonly<Record<string, string>> = Object.freeze({
   'colour.heic.decoder': 'Decoder',
   'colour.heic.fallbackTip':
     'If Windows HEIF is not installed or a photo fails to decode that way, Montage Mirage falls back to the bundled libheif decoder automatically.',
+  'image.quickEdit': 'Quick edit',
+  'image.turnLeft': 'Turn left',
+  'image.turnRight': 'Turn right',
+  'image.shape': 'Shape',
+  'image.left': 'Left',
+  'image.top': 'Top',
+  'image.width': 'Width',
+  'image.height': 'Height',
+  'image.filter': 'Filter',
+  'image.strength': 'Strength',
+  'image.resetEdits': 'Reset edits',
+  'image.empty': 'Open a picture to look at it, edit it and export a copy.',
 })
