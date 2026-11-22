@@ -9,6 +9,7 @@
  */
 import { applyGradeRgba8 } from './colour/bake'
 import { IDENTITY_ADJUSTMENTS, identityGrade, isIdentityAdjustments, type GradeAdjustments } from './colour/gradeSpec'
+import { pressureAt } from './imageBrush'
 import { cleanMask, maskCoverageAt, MAX_MASK_POINTS, type VectorMask } from './montage/maskOps'
 
 export const IMAGE_MASK_FEATURE = 'image-masks'
@@ -24,13 +25,17 @@ export const MASK_COMBINES: readonly MaskCombine[] = ['add', 'subtract', 'inters
 
 export interface PaintStroke {
   /** Normalised 0..1 of the picture. */
-  points: { x: number; y: number }[]
+  points: { x: number; y: number; /** Pen pressure 0..1 (IMG-brushes); absent = full. */ p?: number }[]
   /** Brush radius as a fraction of the picture's longer side. */
   radius: number
   /** 0 = very soft edge .. 1 = hard. */
   hardness: number
   /** True removes paint (eraser). */
   erase?: boolean
+  /** IMG-brushes, all optional (absent = the 1.7.3 look): ceiling of the stroke, per-stamp build-up, stamp spacing (x radius). */
+  opacity?: number
+  flow?: number
+  spacing?: number
 }
 
 export type ImageMaskSource =
@@ -68,16 +73,20 @@ const cleanId = (raw: unknown, fb: string): string => (typeof raw === 'string' &
 function cleanStroke(raw: unknown): PaintStroke | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
-  const pts: { x: number; y: number }[] = []
+  const pts: PaintStroke['points'] = []
   for (const p of Array.isArray(o.points) ? o.points : []) {
     if (pts.length >= MAX_STROKE_POINTS) break
     if (p && typeof p === 'object' && finite((p as { x?: unknown }).x) && finite((p as { y?: unknown }).y)) {
-      pts.push({ x: clamp01((p as { x: number }).x), y: clamp01((p as { y: number }).y) })
+      const pr = (p as { p?: unknown }).p
+      pts.push({ x: clamp01((p as { x: number }).x), y: clamp01((p as { y: number }).y), ...(finite(pr) ? { p: num(pr, 0.05, 1, 1) } : {}) })
     }
   }
   if (pts.length < 1) return null
   const s: PaintStroke = { points: pts, radius: num(o.radius, 0.002, 0.5, 0.03), hardness: num(o.hardness, 0, 1, 0.5) }
   if (o.erase === true) s.erase = true
+  if (finite(o.opacity) && o.opacity < 1) s.opacity = num(o.opacity, 0.05, 1, 1)
+  if (finite(o.flow) && o.flow < 1) s.flow = num(o.flow, 0.05, 1, 1)
+  if (finite(o.spacing)) s.spacing = num(o.spacing, 0.05, 1, 0.25)
   return s
 }
 
@@ -172,10 +181,16 @@ export function rasterizePaint(strokes: PaintStroke[], picW: number, picH: numbe
   const { w, h } = paintRasterSize(picW, picH)
   const data = new Uint8Array(w * h)
   const long = Math.max(w, h)
+  let acc: Uint8Array | null = null
   for (const s of strokes) {
-    const r = Math.max(1, s.radius * long)
-    const step = Math.max(0.5, r * 0.25)
-    const stamp = (cx: number, cy: number): void => {
+    const baseR = Math.max(1, s.radius * long)
+    const flow = s.flow ?? 1
+    const cap = Math.round((s.opacity ?? 1) * 255)
+    // A stroke with flow/opacity builds up in its own buffer (capped at its opacity), then joins the paint; plain strokes stamp directly.
+    const layered = flow < 1 || cap < 255
+    if (layered) { if (!acc) acc = new Uint8Array(w * h); else acc.fill(0) }
+    const stamp = (cx: number, cy: number, pr: number): void => {
+      const r = Math.max(1, baseR * pr)
       const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(w - 1, Math.ceil(cx + r))
       const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(h - 1, Math.ceil(cy + r))
       const inner = r * s.hardness
@@ -184,20 +199,34 @@ export function rasterizePaint(strokes: PaintStroke[], picW: number, picH: numbe
           const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy)
           if (d > r) continue
           const k = d <= inner ? 1 : (r - d) / Math.max(1e-6, r - inner)
-          const v = Math.round(k * 255)
           const i = y * w + x
-          data[i] = s.erase ? Math.max(0, data[i]! - v) : Math.max(data[i]!, v)
+          if (!layered) {
+            const v = Math.round(k * 255)
+            data[i] = s.erase ? Math.max(0, data[i]! - v) : Math.max(data[i]!, v)
+          } else {
+            const cur = acc![i]!
+            acc![i] = Math.min(cap, Math.round(cur + (255 - cur) * k * flow))
+          }
         }
       }
     }
-    let px = s.points[0]!.x * w, py = s.points[0]!.y * h
-    stamp(px, py)
-    for (let i = 1; i < s.points.length; i++) {
-      const qx = s.points[i]!.x * w, qy = s.points[i]!.y * h
+    const spacing = s.spacing ?? 0.25
+    const pts = s.points
+    let px = pts[0]!.x * w, py = pts[0]!.y * h, pp = pressureAt(pts[0]!)
+    stamp(px, py, pp)
+    for (let i = 1; i < pts.length; i++) {
+      const qx = pts[i]!.x * w, qy = pts[i]!.y * h, qp = pressureAt(pts[i]!)
       const len = Math.hypot(qx - px, qy - py)
+      const step = Math.max(0.5, baseR * Math.min(pp, qp) * spacing)
       const n = Math.max(1, Math.ceil(len / step))
-      for (let j = 1; j <= n; j++) stamp(px + ((qx - px) * j) / n, py + ((qy - py) * j) / n)
-      px = qx; py = qy
+      for (let j = 1; j <= n; j++) stamp(px + ((qx - px) * j) / n, py + ((qy - py) * j) / n, pp + ((qp - pp) * j) / n)
+      px = qx; py = qy; pp = qp
+    }
+    if (layered) {
+      for (let i = 0; i < data.length; i++) {
+        const v = acc![i]!
+        if (v) data[i] = s.erase ? Math.max(0, data[i]! - v) : Math.max(data[i]!, v)
+      }
     }
   }
   return { w, h, data }

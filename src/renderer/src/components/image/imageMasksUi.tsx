@@ -10,6 +10,7 @@ import {
   MAX_LOCAL_ADJUSTMENTS, MAX_STROKE_POINTS, MAX_STROKES, defaultLocalAdjustment, simplifyLasso,
   type ImageMaskPart, type LocalAdjustment, type MaskCombine, type PaintStroke
 } from '../../../../shared/imageMasks'
+import { BRUSH_PRESETS, DEFAULT_BRUSH, pressureOf, smoothPoints, type BrushParams, type BrushPoint } from '../../../../shared/imageBrush'
 import type { QuickEditStack } from '../../../../shared/imageQuickEdit'
 import type { GradeAdjustments } from '../../../../shared/colour/gradeSpec'
 
@@ -35,8 +36,8 @@ export interface MaskTools {
   setTool: (t: MaskTool) => void
   combine: MaskCombine
   setCombine: (c: MaskCombine) => void
-  brush: { radius: number; hardness: number }
-  setBrush: (b: { radius: number; hardness: number }) => void
+  brush: BrushParams
+  setBrush: (b: BrushParams) => void
   select: (id: string | null) => void
   add: (kind: Kind) => void
   patch: (p: Partial<LocalAdjustment>) => void
@@ -53,7 +54,7 @@ export function useImageMasks(stack: QuickEditStack, edit: (patch: Partial<Quick
   const [activeId, setActiveId] = useState<string | null>(null)
   const [tool, setTool] = useState<MaskTool>('none')
   const [combine, setCombine] = useState<MaskCombine>('add')
-  const [brush, setBrush] = useState({ radius: 0.04, hardness: 0.5 })
+  const [brush, setBrush] = useState<BrushParams>(DEFAULT_BRUSH)
   const active = list.find((l) => l.id === activeId) ?? null
   const set = (next: LocalAdjustment[]): void => edit({ local: next.length ? next : undefined })
   const put = (l: LocalAdjustment): void => set(list.map((x) => (x.id === l.id ? l : x)))
@@ -93,18 +94,24 @@ export function useImageMasks(stack: QuickEditStack, edit: (patch: Partial<Quick
 /** Pointer capture layer over the picture. Normalised coordinates are relative to the shown (edited) picture. */
 export function MaskOverlay({ m }: { m: MaskTools }): React.JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
-  const [pts, setPts] = useState<{ x: number; y: number }[]>([])
+  const [pts, setPts] = useState<BrushPoint[]>([])
   if (m.tool === 'none') return null
-  const norm = (e: React.PointerEvent): { x: number; y: number } => {
+  const norm = (e: React.PointerEvent): BrushPoint => {
     const r = ref.current!.getBoundingClientRect()
-    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))), y: Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height))) }
+    const p = m.tool === 'lasso' ? undefined : pressureOf(e.pointerType, e.pressure, m.brush.pressure)
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))), y: Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height))), ...(p === undefined ? {} : { p }) }
   }
   const end = (): void => {
     if (pts.length >= 1) {
       if (m.tool === 'lasso') {
         if (pts.length >= 3) m.commitPart({ kind: 'shape', shape: { id: nextId('s'), shape: 'polygon', points: simplifyLasso(pts) } })
       } else {
-        m.commitPart({ kind: 'paint', strokes: [{ points: pts.slice(0, MAX_STROKE_POINTS), radius: m.brush.radius, hardness: m.brush.hardness, ...(m.tool === 'eraser' ? { erase: true } : {}) }] })
+        const b = m.brush
+        m.commitPart({ kind: 'paint', strokes: [{
+          points: simplifyLasso(smoothPoints(pts, b.smoothing), MAX_STROKE_POINTS) as PaintStroke['points'], radius: b.radius, hardness: b.hardness,
+          ...(b.opacity < 1 ? { opacity: b.opacity } : {}), ...(b.flow < 1 ? { flow: b.flow } : {}), ...(b.spacing !== DEFAULT_BRUSH.spacing ? { spacing: b.spacing } : {}),
+          ...(m.tool === 'eraser' ? { erase: true } : {})
+        }] })
       }
     }
     setPts([])
@@ -151,7 +158,15 @@ export function MasksPanel({ m }: { m: MaskTools }): React.JSX.Element {
           ) : (
             <>
               <Slider label="Brush size" value={Math.round(m.brush.radius * 200)} min={1} max={60} reset={8} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, radius: v / 200 })} />
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} role="group" aria-label="Brush presets">
+                {BRUSH_PRESETS.map((p) => <Button key={p.id} onClick={() => m.setBrush({ ...p.params })} data-testid={`brush-preset-${p.id}`}>{p.name}</Button>)}
+              </div>
               <Slider label="Hardness" value={Math.round(m.brush.hardness * 100)} min={0} max={100} reset={50} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, hardness: v / 100 })} />
+              <Slider label="Opacity" value={Math.round(m.brush.opacity * 100)} min={5} max={100} reset={100} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, opacity: v / 100 })} />
+              <Slider label="Flow" value={Math.round(m.brush.flow * 100)} min={5} max={100} reset={100} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, flow: v / 100 })} />
+              <Slider label="Spacing" value={Math.round(m.brush.spacing * 100)} min={5} max={100} reset={25} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, spacing: v / 100 })} />
+              <Slider label="Smoothing" value={Math.round(m.brush.smoothing * 100)} min={0} max={95} reset={20} format={(v) => `${v}%`} onChange={(v) => m.setBrush({ ...m.brush, smoothing: v / 100 })} />
+              <Checkbox label="Pen pressure" checked={m.brush.pressure} onChange={(v) => m.setBrush({ ...m.brush, pressure: v })} />
             </>
           )}
           <span className="ui-hint">Drag over the picture{a ? ` to change “${a.name ?? 'this adjustment'}”` : ' to start a new local adjustment'}.</span>

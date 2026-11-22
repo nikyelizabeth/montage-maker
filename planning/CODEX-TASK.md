@@ -1,46 +1,53 @@
-﻿## STATE (updated 2026-11-22 by claude-opus)
-Last commit: see Output (FIX-R12b-reference-match-width commit)
-Done: 1, 2, 3, 4
-Next action: none (task done); follow-ups listed in planning/reports/FIX-R12b-reference-match-width.md
-Failing: none in scope (r12b-monitor-speakers.mjs overflow FAIL is the Monitoring layout, out of scope, see report)
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: see git log (IMG-brushes)
+Done: cp1 cp2 cp3
+Next action: none, task done (follow-up idea: save-current-brush preset button)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Output: commit with subject "FIX-R12b-reference-match-width: ... (Claude)" on develop (see git log)
-Model: opus
-Agents: claude-opus
-Id: FIX-R12b-reference-match-width
-Release: 1.6.12
+Id: IMG-brushes
+Release: 1.7.3
 Lane: A
-Size: small
-Depends: UIREVIEW-R12b-reference-match
-Owns: src/renderer/src/components/music/MasteringPanel.tsx (root className only), src/renderer/src/styles.css (Mastering box selectors only), src/renderer/**/music/**/reference*, planning/app/checks/reference-match.mjs, planning/app/shots/reference-match*, docs/help/music/images/reference-match*, planning/reports/FIX-R12b-reference-match-width.md
-Must-not-touch: referenceMatch.ts measurement method; Monitoring panel layout (Speakers + Cue stay side by side, lane B 9002c807b); stable checkout/data; runner/release scripts
-Tests: npm run typecheck; test/referenceMatch.test.ts; FULL npm test before the commit (CSS change, manager rule 2026-11-10); planning/app/checks/reference-match.mjs at 1366x768 + 1440x900 via hw.ps1 check
+Model: sonnet
+Agents: claude
+Size: medium
+Overlap-ok: yes
+Depends: IMG-masks
+Owns: Image Studio brush engine (size/hardness/opacity/flow/spacing; pen pressure via Pointer Events; smoothing; brush presets); stroke storage as additive data; help; tests; harness shots; symbols from contract ledger
+Must-not-touch: stable checkout/data; runner/release scripts; queues; second pipeline; full custom brush-tip designer; GPL; purchases; docs/automation/exposed-commands.json
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-brushes*.test.ts (create or map); protected encryption tests never quarantined
+Patent: none
 
-## Goal
-Fix the high finding of planning/reports/UIREVIEW-R12b-reference-match.md: since lane B 9002c807b made `.monitor-speakers` a
-2-up flex box (`flex: 1 1 140px`, styles.css ~877) for Monitoring, every Mastering box (which reuses `.monitor-speakers`) is laid
-out two per row. Reference match is 191 px wide (was 404), Strength "Full" and the Reference profile line are clipped, move rows wrap.
+# Goal
+Ship slim **IM-7 brush engine** for mask paint and retouch tools: size, hardness, opacity, flow, spacing, pen pressure, optional tilt if Pointer Events expose it, stroke smoothing, and Mirage-authored brush presets. Strokes are additive undoable data.
 
-## Checkpoints
-1. Mastering boxes one per row again at full Tools-column width: add a modifier class to MasteringPanel's root (e.g.
-   `mixer-monitor mixer-mastering`) and `.mixer-mastering > .monitor-speakers { flex: 1 1 100%; }` (use tokens; do not touch
-   the Monitoring rule). Done when the harness reports the Reference match panel `w >= 360` in all 7 themes at 1366x768 and
-   1440x900, and a Monitoring shot (existing monitoring check or a quick Read of the Tools â€º Monitoring area) still shows
-   Speakers + Cue side by side.
-2. Clipping gone: Gentle / Normal / Full all visible, Reference and Mix profile lines wrap (no overflow under the scroll bar),
-   each move row one line (`h <= 28`). Done when the harness asserts: panel `scrollWidth <= clientWidth`, the Full segment's right
-   edge inside the panel, move rows `h <= 28`; and the shots are Read (light, mirage, hc at both sizes).
-3. Harness: raise the width check from `w > 200` to `w >= 360`; add a shot that frames the comparison table
-   (`reference-match-table-<theme>-<size>.png`, scroll the table into view). Done when both sizes print `passAll`.
-4. Help image `docs/help/music/images/reference-match.png` re-shot from the fixed layout (`npm run help:shot -- <shot> <dest>`);
-   full npm test + typecheck green; report with real output; Status done; CODEX-LOG line.
+# Acceptance
+- Brush params drive mask paint (and later retouch tools) consistently; presets save/load additively.
+- Pressure works when hardware reports it; mouse fallback documented.
+- No main-thread freezes on large canvases (budget tests).
+- Help + shots (desktops 2/3/4); nothing in exposed-commands.json; decoy deny.
+- Custom brush-tip designer stays deferred.
 
-## Manager decisions (carried over, claude-opus review)
-- Review-loop cap: this is the single fix round for the width regression; no further UIREVIEW is queued after it. Remaining
-  visual polish goes to queue-hold.
-- No Ctrl K "Reference match" command (reached via music.masteringPanel).
-- Capture flow stays as is ("Press Play to capture" hint = optional polish, not in this task).
-- Out of scope (note only): Tools header wrapping, mixer strip "WIDTH" label clipping.
+# Done when
+Targeted tests quote real output; typecheck green; help/shots present.
+
+# Checkpoints
+1. Name brush param schema + storage; wire to mask paint. Done when ledger matches.
+2. Implement engine + presets + pressure path. Done when tests quote real output.
+3. Help/shots + typecheck + targeted.
+
+# Manager rules (1.7.3 Image for creators)
+- Non-destructive: originals never modified; edit stacks/masks/brush strokes stored as additive data; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
+- Merges (HDR/panorama/focus stack): licence-clean only (MIT/BSD/Apache; LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision.
+- Social templates / thumbnail maker: bundled licence-clean fonts/assets only; no brand logos or trademarked platform artwork; platform sizes as dated in-repo tables; no network calls (no template/asset downloads), no posting to platforms.
+- AI-assisted retouch/selection only via local models on explicit user opt-in (downloads only on opt-in); no cloud inference.
+- Large-image budget respected (memory/time budgets with tests; no main-thread freezes).
+- UI follows the approved mockups' design intent; test windows on desktops 2/3/4 only.
+- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels; protected media never written as plaintext.
+- Extend the 1.7.2 Image Studio â€” never fork a second image pipeline.
+
+# Manager decisions
+- Slim IM-7 only; tip designer deferred.
