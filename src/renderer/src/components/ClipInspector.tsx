@@ -1567,6 +1567,19 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
         <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
         <span>Change the clip's length with the speed</span>
       </label>
+      <div className="row">
+        <label className="field">
+          <span>Freeze for</span>
+          <input type="number" min={0.1} max={600} step={0.5} value={freezeFor} onChange={(e) => setFreezeFor(Math.max(0.1, Number(e.target.value) || 2))} />
+          <span className="value">s</span>
+        </label>
+        <button
+          onClick={() => setNote(freezeAt(playhead, freezeFor) ? null : 'Put the playhead on a video clip first.')}
+          title="Splits the clip at the playhead and inserts a still of that frame for the time given"
+        >
+          Freeze frame at playhead
+        </button>
+      </div>
       <label className="field check" title={`Plays the used part of the video backwards (up to ${MAX_REVERSE_SOURCE} s). Reversed clips are silent.`}>
         <input type="checkbox" checked={rev === 'true'} disabled={frozen} onChange={(e) => run({ reverse: e.target.checked }, 'Reverse')} />
         <span>Reverse</span>
@@ -1589,19 +1602,6 @@ function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipIn
         <span>Mute this clip's sound</span>
       </label>
       <p className="muted small">Sound follows the speed with its pitch kept (it is the sound's tempo that changes). Reversed clips and freeze frames are silent.</p>
-      <div className="row">
-        <label className="field">
-          <span>Freeze for</span>
-          <input type="number" min={0.1} max={600} step={0.5} value={freezeFor} onChange={(e) => setFreezeFor(Math.max(0.1, Number(e.target.value) || 2))} />
-          <span className="value">s</span>
-        </label>
-        <button
-          onClick={() => setNote(freezeAt(playhead, freezeFor) ? null : 'Put the playhead on a video clip first.')}
-          title="Splits the clip at the playhead and inserts a still of that frame for the time given"
-        >
-          Freeze frame at playhead
-        </button>
-      </div>
       {rampedCount > 0 && (
         <p className="muted small" data-testid="speed-ramp-badge">
           {rampedCount === 1 ? 'This clip has' : `${rampedCount} of these clips have`} a speed curve ({speedBadge(videos.find((c) => activeRamp(c))!)}); it replaces the constant speed above.

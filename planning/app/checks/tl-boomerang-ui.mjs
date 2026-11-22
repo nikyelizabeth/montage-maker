@@ -90,6 +90,22 @@ try {
 
   const off = await app.ev(`${HELPERS} clk(q('boomerang-toggle')); await sleep(700); const c = clipNow(); return { boom: c.boomerang ?? null, checked: q('boomerang-toggle')?.checked }`)
   check('toggle off restores plain play', off?.boom === null && off.checked === false, off)
+
+  // M1: Freeze for + Freeze frame at playhead sit with Reverse/Boomerang; freeze shot shows the badge on the clip
+  const fr = await app.ev(`${HELPERS} await select();
+    const btn = [...document.querySelectorAll('button')].find((b) => /Freeze frame at playhead/.test(b.textContent));
+    const boom = q('boomerang-toggle');
+    btn?.scrollIntoView({ block: 'center' });
+    await sleep(300);
+    const rb = btn?.getBoundingClientRect(); const bb = boom?.getBoundingClientRect();
+    const together = !!rb && !!bb && rb.top >= 0 && rb.bottom <= innerHeight && bb.top >= 0 && bb.bottom <= innerHeight;
+    window.__mmPlayhead?.set?.(1);
+    clk(btn); await sleep(800);
+    return { together, found: !!btn }`)
+  check('Freeze + Boomerang controls visible together', fr?.found && fr.together, fr)
+  const f3 = path.join(SHOTS, `tl-freeze-advanced-${size}.png`)
+  await app.shot(f3)
+  check('shot freeze', existsSync(f3), f3)
 } finally {
   await app.stop()
 }

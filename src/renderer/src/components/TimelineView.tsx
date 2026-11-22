@@ -4562,7 +4562,7 @@ function drawTimelineRowConformBadges(d: PanelRowsDrawCtx, row: Model['rows'][nu
   for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
     const b = row[i]
     const badge = speedBadge(b.clip)
-    if (!badge.startsWith('Conform')) continue
+    if (!badge) continue // Conform, Freeze, Boomerang, Rev, speed: all stay readable over thumbnails
     const x = X(b.x0)
     const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
     const label = badge
