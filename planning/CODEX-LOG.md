@@ -1,4 +1,5 @@
 2026-11-22 | TL-compound | Agent: Claude | see git log | partial | flattenCompounds nested preview/export resolution wired (render.ts, engine, monitorPainter), compound.test 7/7, typecheck clean; UI half queued as TL-compound-b
+2026-11-22 | AI-A-project-operations | Agent: Claude | none | waiting | Depends AI-P-provider-registry not done (still queued as planning/queue/5203-AI-P-provider-registry.md, no report); no code changed
 2026-11-22 | FIX-develop-full-suite-20261122 | Agent: Claude | see git log | done | ClipInspector boomerang controls -> shared Checkbox/Slider (45->43 raw); shortcut snapshot + timecode test already green; full npm test 7010/0 fail; report planning/reports/FIX-develop-full-suite-20261122.md
 2026-11-22 | TL-freeze-reverse-b | Agent: Claude | see git log | done | boomerang harness 9 PASS; export lacked boomerang (timeline field + FFmpeg ping-pong chain added), real-FFmpeg frame test equals remapTime; MAP; report planning/reports/TL-freeze-reverse-b.md
 2026-11-22 | FIX-TL-retime-ui-review | Agent: claude | eab06a33a | partial | M1 unit row + M2 sticky Apply footer in SpeedRampEditor; typecheck/speedRampMath/harness pass; key row not seen in shots; report planning/reports/FIX-TL-retime-ui-review.md
@@ -163,3 +164,5 @@
 2026-11-22 | IN-offload | Agent: Claude | see git log | done | verified card offload: dual-dest copy + SHA-256 verify, report, eject gate, File>Import>Ingest dialog; ingest tests 10/10, harness 13 PASS at 1366x768+1280x800; npm test 1 unrelated fail (ClipInspector raw-controls allowlist 45>43 from TL-retime-ui)
 2026-11-22 | IN-sync | Agent: Claude | 9b13f110f | partial | pure sync core (TC/BWF/waveform, refuses ambiguity) 6/6 tests, typecheck green; worker/IPC/panel queued as IN-sync-b
 2026-11-22 | IX-AAF-licence | Agent: Claude | (this commit) | done | AAF deferred (licences unverified); spec/DEPENDENCIES/DEFERRED updated; capability-off test 1/1, typecheck green
+2026-11-22 | AI-A-project-operations | Agent: Claude | none | waiting | Depends AI-P-provider-registry still queued (5203, Status: queued); second waiting, no code changed
+2026-11-22 | FIX-TL-sequence-tabs-review | Agent: Claude | see git log | partial | Light/HC/single-seq shots Read, omit decision documented, harness 10 PASS; decoy/protected assert not done

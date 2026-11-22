@@ -40,6 +40,7 @@ try {
 
   const none = await app.ev(`return { n: ${tabs}.length }`)
   check('single-sequence-no-strip', none.n === 0, none)
+  await app.shot(path.join(shotsDir, `tl-sequence-tabs-single-${size}.png`))
 
   const made = await app.ev(`
     const r = await window.__mmOps.apply({ v: 1, label: 'Add sequence', ops: [{ id: 's', op: 'sequence.create', args: { name: 'Sequence 2' } }] }, 'user');
@@ -58,6 +59,12 @@ try {
   check('switch-selects-second', sw.sel?.[1] === 'true' && sw.sel?.[0] === 'false', sw)
 
   await app.shot(path.join(shotsDir, `tl-sequence-tabs-${size}.png`))
+  // FIX-TL-sequence-tabs-review M1: Light and High contrast frames (same state: Sequence 2 active).
+  for (const [name, skin, contrast] of [['light', 'light', false], ['hc', 'mirage', true]]) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(skin)}; r.dataset.theme = ${JSON.stringify(skin === 'light' ? 'light' : 'dark')}; ${contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 600)); return true`)
+    await app.shot(path.join(shotsDir, `tl-sequence-tabs-${name}-${size}.png`))
+  }
+  await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
 
   const edit = await app.ev(`
     const r = await window.__mmOps.apply({ v: 1, label: 'Marker in seq 2', ops: [{ id: 'm', op: 'marker.add', args: { t: 0.5, name: 'S2', color: '#3b82f6' } }] }, 'user');

@@ -289,3 +289,11 @@ Format:
 - Why better: no duplicate Play on one screen; shortcuts and registry commands unchanged.
 - Tier: Flexible
 - Evidence: typecheck + transportBarClass test only; harness DOM check not run (see report).
+
+## FIX-TL-sequence-tabs-review: unreadable extra sequences are omitted from the tab strip
+- Task: FIX-TL-sequence-tabs-review · Commit: see report
+- Board said: none (no board for the strip).
+- We did: kept `openableSequences` omitting a sequence whose arrangement this build cannot read (no notice). The data stays in the project file untouched; the strip only lists what can be opened and edited.
+- Why better: a dead tab would offer an action that cannot work, and a toast on every project open is noise; nothing is deleted or rewritten, so a newer build still sees the sequence.
+- Tier: Flexible
+- Evidence: test/sequenceNav.test.ts ('openableSequences skips unreadable entries'); single-sequence and Light/High-contrast shots in planning/app/shots/tl-sequence-tabs-*.png.
