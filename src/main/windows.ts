@@ -69,7 +69,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'pictureOutput:state': 'editor',
   'pictureOutput:displayGone': 'editor',
   // CAP-schedule: timer fire so the editor can attach MediaRecorder after main starts the session.
-  'capture:schedule-fire': 'editor'
+  'capture:schedule-fire': 'editor',
+  // BC-chat-alerts: sanitized chat events for the Live workspace's Chat and alerts panel.
+  'live:chat-event': 'editor'
 }
 
 export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'

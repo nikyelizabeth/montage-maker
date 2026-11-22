@@ -17,6 +17,17 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.7.0: Live Studio core (first slice, off by default)
+- **Live Studio is not switched on in this release.** It sits behind a development flag that cannot be turned on in an installed app, so you will not see a Live workspace yet. The notes below describe what is built and tested for later.
+- **Scenes and sources**: a scene model with sources, a local program record through the shared capture engine, and OBS scene-collection import that only reads the file.
+- **Browser sources**: only web addresses you add yourself, in a sandbox that keeps nothing between sessions. Protected profiles and protected media refuse them.
+- **Filters and templates**: live-safe filters, and scene templates with a title and colours.
+- **Privacy curtain**: one action puts a safe slate in place of the picture. It is enforced again in the main process, so hidden content never leaves, and Stop always works.
+- **Auto-framing and blur**: face tracking uses an optional face model you download yourself with a button. Nothing is fetched on its own. Blur and background removal use a simple method; no segmentation model is included.
+- **Virtual camera**: a test sink only. No driver is installed, and Windows, macOS and Linux report the virtual camera as **unavailable**.
+- Everything starts from your action, with a visible indicator and one-click Stop.
+- Not in this release: broadcasting or streaming to any service (1.7.1, also off), a virtual camera for other apps (needs a signed driver and an owner decision), and background-removal models. Real camera and device checks have not been done yet.
+
 ## Release 1.6.24: Documents core (first slice)
 - **Documents workspace** inside a project: documents open, edit and recover with the project; in a protected project they stay inside the encrypted project data.
 - **Script, mind maps and math**: script writing, mind maps and LaTeX math rendered with KaTeX (MIT).

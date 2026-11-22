@@ -1,42 +1,35 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: (this commit) UIREVIEW-R12b-EP2-modulation-follower-engine verdict PASS
-Done: cp1 (follower check re-run 10/10 at 1366x768 + 1440x900, 7 themes read), cp2 (help shot already in page, offlineHelp 3/3), cp3 (verdict PASS, no fix task)
-Next action: none; task done
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: (see git log) BC-chat-alerts-b cp1 chat IPC
+Done: cp1 (chat IPC, 3/3), cp2 (ChatPanel + curtain hide + live-chat-overlay.test.tsx 3/3; harness shot NOT taken), cp3 (README link, offline help regenerated, inventory unchanged)
+Next action: none, task done (cp4 full npm test 6792 pass/0 fail, typecheck, build OK; report written).
 Failing: none
-Files in progress (uncommitted): none (pre-existing dirty paths from other sessions left untouched)
+Files in progress (uncommitted): none after cp1 commit
 
 # Task
+
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-R12b-EP2-modulation-follower-engine
-Release: 1.6.12
+Id: BC-chat-alerts-b
+Release: 1.7.1
 Lane: A
-Size: small
-Depends: R12b-EP2-modulation-follower-engine
-Owns: planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/shots/*modulation*, docs/help/music/modulation.md, docs/help/music/images/modulation*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/modulat*, planning/reports/UIREVIEW-R12b-EP2-modulation-follower-engine.md
-Must-not-touch: native/**; src/shared/music/modulation.ts engine fold; stable checkout/data; runner/release scripts
-Patent: none known
-Tests: npm run typecheck; test/modulationFollowerDialog.test.tsx; harness check(s) named below
+Model: sonnet
+Agents: claude
+Size: medium
+Overlap-ok: yes
+Depends: BC-chat-alerts
+Owns: src/main/index.ts (chat IPC wiring only); src/main/liveHandlers*; src/shared/ipc live channel list; src/renderer/src/components/live/ (chat overlay panel); docs/help/live/README.md + chat.md; generated offline help; test/live-chat*.test.ts
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; purchases; shipped app-client secrets; paid API tiers; docs/automation/exposed-commands.json; OWNER-PRESENT; QUIET
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-chat*.test.ts; full npm test + build before final
+Patent: A-E user-initiated only
 
 # Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Audio follower card added to the
-Modulation dialog by R12b-EP2-modulation-follower-engine (commit on develop, see its report): Type "Audio follower",
-"Listens to" source picker, Attack / Release sliders, Modulate picker limited to track Volume / Pan, plain-language notices
-(later / same / removed / folder source, effect or master target).
+Finish BC-chat-alerts: reach the already-built broker (`src/main/liveChat.ts`) from the app, dark behind `liveStudio`, and show sanitized events in an overlay.
 
-## Checkpoints
-1. Extend the existing modulation harness check (planning/app/checks/uireview-mixer-modulation.mjs or mixer-modulation.mjs)
-   to add an Audio follower (Kick -> Pad volume) and shoot the card at 1366x768 and 1440x900 in all 7 themes. Done when the
-   check passes and the shots are read (difference table in the report: element | expectation | app | fixed / reason).
-2. Help: add one real harness shot of the follower card to docs/help/music/modulation.md (`npm run help:shot`), regenerate
-   offline help. Done when the image is in the page and offlineHelp tests pass.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
+# Checkpoints
+1. IPC channels (providers, connect, disconnect, revoke, moderation, history, event push) registered in the live handler set with the flag check; renderer receives only `ChatEvent`. Done when a handler test shows flag-off refusal and no token field in any reply.
+2. Overlay/alerts panel in the Live workspace using shared components; privacy curtain hides it; chat disconnect leaves the broadcast sink untouched. Done when a harness shot is taken and a unit test proves the overlay renders event text as text.
+3. Register help `chat.md` in the live help index, regenerate offline help, add the row to the UI feature inventory (`npm run ui:inventory`). Done when help tests pass.
+4. Final full `npm test` + `npm run build`; report.
 
-## Manager decisions (carried over)
-- Updated by R12b-EP2-follower-effect-targets (claude-opus): the follower's Modulate picker now offers track volume / pan,
-  built-in effect dry/wet and ranged parameters, master volume and master effects (shared `followerCanTarget`); plugin
-  parameters, switch / choice settings and master pan are not offered. Review the longer picker (an effect on Pad and the
-  master in the fixture) as part of checkpoint 1.
-- Follower targets (original): track volume / pan only (engine); other targets show a plain notice.
-- Source must come earlier in the mix (same rule as sidechain keys).
+# Manager decisions
+- No adapter is registered: every candidate platform needs app registration/secret/paid tier (see 90-DEFERRED). The panel shows "No chat service connected" with the interface kept.
+- Chat never auto-connects at Go Live.

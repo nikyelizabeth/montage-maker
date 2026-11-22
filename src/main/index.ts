@@ -257,6 +257,7 @@ import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
 import { createLiveBrowserBroker } from './liveBrowser'
 import { createLiveCredentialStore } from './liveCredentials'
+import { createLiveChatBroker } from './liveChat'
 import { LiveNetworkSink } from './liveNetworkSink'
 import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
 import { CaptureController } from './captureController'
@@ -2549,8 +2550,17 @@ function registerIpc(): void {
       profileKey: () => path.basename(app.getPath('userData')),
       sessionFactory: (partition) => session.fromPartition(partition) as unknown as import('./liveBrowser').LiveBrowserSession
     })
+    // BC-chat-alerts: broker with no adapters (every provider needs an app secret / paid tier; deferred). Never auto-connects.
+    const liveCredentialStore = createLiveCredentialStore(() => liveNotifyDir)
+    const liveChat = createLiveChatBroker({
+      adapters: [],
+      credentials: liveCredentialStore,
+      enabled: () => devLiveStudioFlag(process.env, app.isPackaged)
+    })
+    liveChat.onEvent((ev) => { broadcast('live:chat-event', ev) })
     const liveHandlers = createLiveHandlers({
       controller: captureController,
+      chat: liveChat,
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
       load: async () => {
         try { return JSON.parse(await readFile(liveFile, 'utf8')) as unknown } catch { return null }
@@ -2564,7 +2574,7 @@ function registerIpc(): void {
       browser: liveBrowser,
       notifications: liveNotifications,
       // Go Live: no connection exists until the person presses Go Live (live:go-live); the key is sealed with the OS.
-      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: createLiveCredentialStore(() => liveNotifyDir) }
+      broadcast: { sink: new LiveNetworkSink({ bin: FFMPEG_BIN }), credentials: liveCredentialStore }
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
     // Auto-framing tracker: a downscaled frame in, a subject box (or null) out. Refuses (null) when the flag is off, protected, invalid.

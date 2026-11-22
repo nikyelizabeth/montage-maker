@@ -32,6 +32,13 @@ type LiveApi = {
   goLiveFrame: (rgba: Uint8Array) => Promise<unknown>
   goLiveStop: () => Promise<unknown>
   goLiveStatus: () => Promise<unknown>
+  chatProviders: () => Promise<unknown>
+  chatConnect: (provider: string, userInitiated: boolean) => Promise<unknown>
+  chatDisconnect: (provider: string) => Promise<unknown>
+  chatRevoke: (provider: string, userInitiated: boolean) => Promise<unknown>
+  chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }) => Promise<unknown>
+  chatHistory: () => Promise<unknown>
+  onChatEvent: (cb: (e: unknown) => void) => () => void
 }
 type ModelsApi = {
   status: () => Promise<ModelsStatus>
@@ -72,6 +79,14 @@ export const liveService = {
   goLiveFrame: (rgba: Uint8Array): Promise<unknown> => api().goLiveFrame(rgba),
   goLiveStop: (): Promise<unknown> => api().goLiveStop(),
   goLiveStatus: (): Promise<unknown> => api().goLiveStatus(),
+  /** Chat/alerts (BC-chat-alerts): sanitized ChatEvent values only; no token ever reaches the renderer. */
+  chatProviders: (): Promise<unknown> => api().chatProviders(),
+  chatConnect: (provider: string, userInitiated: boolean): Promise<unknown> => api().chatConnect(provider, userInitiated),
+  chatDisconnect: (provider: string): Promise<unknown> => api().chatDisconnect(provider),
+  chatRevoke: (provider: string, userInitiated: boolean): Promise<unknown> => api().chatRevoke(provider, userInitiated),
+  chatModerationSet: (m: { blockedNames: string[]; blockedWords: string[] }): Promise<unknown> => api().chatModerationSet(m),
+  chatHistory: (): Promise<unknown> => api().chatHistory(),
+  onChatEvent: (cb: (e: unknown) => void): (() => void) => api().onChatEvent(cb),
   /** Auto-framing tracker (local worker): one downscaled frame -> subject box or null. */
   track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
     api().track(frame),

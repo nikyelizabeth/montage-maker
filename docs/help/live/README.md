@@ -22,6 +22,8 @@ You can import an OBS Studio scene-collection JSON you exported yourself. See [I
 
 You can send the program to a server you type yourself. See [Go Live](go-live.md).
 
+The **Chat and alerts** panel shows chat and alerts as plain text when a chat service is connected. It never connects by itself and never touches your broadcast. See [Chat and alerts](chat.md).
+
 ## How to use it
 
 1. Open the Live page. Add a scene, then add sources (camera, display, window, image, text or browser) and tick **Add to scene** for the ones you want.
