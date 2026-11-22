@@ -1,39 +1,34 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: d15a75c5c (this task's commit follows)
-Done: checkpoints 1-3
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
+Last commit: see git log (TL-compound-b cp1-2)
+Done: cp1 (commands timeline.groupCompound/ungroupCompound/openCompound/parentSequence in commands.ts, store/compoundNav.ts, clip context-menu entries, held from automation in commandMeta.ts, fixtures + command map doc), cp2 (Parent crumb in SequenceTabs.tsx + styles.css)
+Next action: cp3 harness (group, open crumb, edit child, return, trim parent, undo, ungroup, save-reopen, preview vs export parity) in planning/app/checks/, then cp4 full npm test + docs/MAP.md regenerate + report planning/reports/TL-compound-b.md + CODEX-LOG line
+Failing: none (typecheck + commands/automation/shortcutSnapshot/uiReachability/compound tests pass)
+Files in progress (uncommitted): none after the cp1-2 commit
 
 # Task
 
-Status: done
-Id: FIX-QA-1.8.0-health
-Release: 1.8.0
+Status: ready
+Id: TL-compound-b
+Release: 1.8.1
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: QA-1.8.0
-Owns: src/renderer/src/components/TextPanel.tsx; src/renderer/src/components/ModelDialog.tsx; src/renderer/src/components/LibraryView.tsx; src/renderer/src/components/timelineViewPointerMove.ts; planning/reports/FIX-QA-1.8.0-health.md
-Must-not-touch: scripts/health/baseline (never `health:check --update` to hide it); stable checkout/data; behaviour changes
-Tests: npm run typecheck; npm run health:check; tests covering the four files; full npm test before last commit
+Depends: TL-compound
+Owns: src/renderer/src/components/ compound breadcrumb / group-ungroup chrome on timeline+inspector+context menu; src/shared/commands.ts compound commands; test/ compound UI fixtures; planning/reports/TL-compound-b.md; planning/app/checks/ one harness
+Must-not-touch: multicam model; docs/help (B); docs/automation/exposed-commands.json; stable data; runner; src/main/render.ts (flatten already wired)
+Tests: npm run typecheck; test/compound.test.ts; harness group/open/edit/return/trim/ungroup/undo/save-reopen; full suite before stage end
 Patent: none
 
 # Goal
-`npm run health:check` fails on develop with 4 new serious regressions (QA-1.8.0, 2026-11-22). Reduce complexity back under baseline by behaviour-preserving extraction of helpers; do not update the baseline.
-
-# Failures (verbatim)
-- Complexity grew in already-high function: src/renderer/src/components/TextPanel.tsx::TextInspector#1 61 -> 67
-- Complexity grew in already-high function: src/renderer/src/components/ModelDialog.tsx::ModelDialog#1 45 -> 50
-- NEW high-complexity function: src/renderer/src/components/LibraryView.tsx::Browser#1 = 42 (threshold 40)
-- NEW high-complexity function: src/renderer/src/components/timelineViewPointerMove.ts::applyTimelinePointerDrag#1 = 41 (threshold 40)
+Finish TL-compound: the UI half. Render/preview side is DONE (TL-compound commit: `flattenCompounds` in src/shared/oplayer/compound.ts, wired in render.ts `batchArrangement`, preview `engine.ts` and `monitorPainter.ts`).
 
 # Checkpoints
-1. timelineViewPointerMove.ts::applyTimelinePointerDrag below 41: extract one drag-kind branch into a helper. Done when health:check no longer lists it and the timeline pointer tests pass.
-2. LibraryView Browser, TextInspector, ModelDialog: extract helpers/hooks to get back to <=40 / <= baseline. Done when `npm run health:check` prints no FAIL line.
-3. Full npm test + typecheck green; commit.
+1. Register commands `compound.group` / `compound.ungroup` (+ open compound) in src/shared/commands.ts (ops `compound.group|ungroup` exist in defs.ts); context menu + Inspector entries; respect track locks. Done when command-registry tests pass.
+2. Breadcrumb on the timeline: open a compound host as its sequence (existing active-sequence/tabs), "Parent" crumb returns and selects the host. Done when harness shows open/edit child/return.
+3. Harness: group scene range, open breadcrumb, change child, return, trim parent, undo, ungroup, save-close-reopen; preview vs export frame within ARCH-3 tolerance for a nested project. Done when quoted output passes.
+4. Typecheck + targeted tests + full suite; MAP regenerate; commit.
 
 # Manager decisions
-- Behaviour-preserving only; no UI change, so no screenshots needed.
+- Known limits of `flattenCompounds` (record in report): host effects/filter are not applied over the group; partial trims of reverse/boomerang children at the host window edge drop that child; batch>0 arrangements are not flattened.

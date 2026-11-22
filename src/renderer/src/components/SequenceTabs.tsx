@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
 import { setActiveSequence, useProjectState } from '../store/project'
+import { crumbs, hasParent, registerCompoundCommands, returnToParent } from '../store/compoundNav'
 import { addSequence, openableSequences, registerSequenceCommands, stepSequenceId } from '../store/sequenceNav'
 
 /**
@@ -11,12 +12,28 @@ import { addSequence, openableSequences, registerSequenceCommands, stepSequenceI
 export function SequenceTabs(): React.JSX.Element | null {
   const s = useProjectState()
   useEffect(() => registerSequenceCommands(), [])
+  useEffect(() => registerCompoundCommands(), [])
   const list = openableSequences(s.canonical)
   if (list.length < 2) return null
   const active = s.activeSequence ?? MAIN_SEQUENCE_ID
   const go = (id: string): void => setActiveSequence(id)
+  const trail = hasParent(s.canonical, active) ? crumbs(s.canonical, active) : []
   return (
-    <div
+    <>
+      {trail.length > 1 && (
+        <nav className="tl-seq-crumbs" aria-label="Compound clip path">
+          <button type="button" className="tl-seq-crumb-up" title="Back to the parent sequence (selects the compound clip)" onClick={() => void returnToParent()}>
+            ◂ Parent
+          </button>
+          {trail.map((c, i) => (
+            <span key={c.id} className="tl-seq-crumb" aria-current={i === trail.length - 1 ? 'location' : undefined}>
+              {i > 0 && <span aria-hidden="true"> › </span>}
+              {c.name}
+            </span>
+          ))}
+        </nav>
+      )}
+      <div
       className="tl-seq-tabs"
       role="tablist"
       aria-label="Sequences"
@@ -45,5 +62,6 @@ export function SequenceTabs(): React.JSX.Element | null {
         +
       </button>
     </div>
+    </>
   )
 }

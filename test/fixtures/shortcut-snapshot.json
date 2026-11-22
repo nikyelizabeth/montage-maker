@@ -3258,6 +3258,34 @@
       "Edit > Timeline"
     ]
   },
+  "timeline.groupCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.ungroupCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.openCompound": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timeline.parentSequence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "timeline.newSequence": {
     "shortcut": null,
     "also": [],

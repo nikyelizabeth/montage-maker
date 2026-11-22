@@ -74,6 +74,7 @@ import { lockRefusalForRefs } from '../../../shared/montage/laneLock'
 import { effectiveCommands, localCommandForKey } from '../store/keymap'
 import { platformOf } from '../store/menuItems'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
+import { selectedCompound } from '../store/compoundNav'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
 import type { Layer } from '../../../shared/montage/model'
@@ -475,6 +476,16 @@ function buildTimelineSceneStripContextMenuItems(
   return items
 }
 
+/** Group / Ungroup / Open compound entries for the selected clips (the same commands as Ctrl K). */
+function compoundMenuItems(refs: ClipRef[]): MenuItem[] {
+  const compound = selectedCompound(store.getState().project, refs)
+  const entry = (id: string, disabled: boolean): MenuItem => ({ label: commandById(id)?.label ?? id, title: commandById(id)?.description, disabled, onSelect: () => void runCommand(id) })
+  const items: MenuItem[] = [entry('timeline.groupCompound', refs.length < 2)]
+  if (compound) items.push(entry('timeline.ungroupCompound', false), entry('timeline.openCompound', false))
+  items.push({ separator: true, label: '' })
+  return items
+}
+
 function buildTimelineClipContextMenuItems(
   refs: ClipRef[],
   item: MediaItem,
@@ -551,6 +562,7 @@ function buildTimelineClipContextMenuItems(
         onSelect: () => acts.toggleDisable()
       },
       { separator: true, label: '' },
+      ...compoundMenuItems(refs),
       {
         label: commandById('timeline.delete')?.label ?? 'Lift',
         title: commandById('timeline.delete')?.description ?? 'Lift the clip(s) and leave a gap (Delete)',
