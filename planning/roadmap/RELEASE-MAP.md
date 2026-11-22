@@ -1,5 +1,7 @@
-# Release map (authoritative, updated 2026-11-06 04:20 PT; 1.8.x renumbered with Linked variations, Audio post-production and Localization added)
+﻿# Release map (authoritative, updated 2026-11-06 04:20 PT; 1.8.x renumbered with Linked variations, Audio post-production and Localization added)
 Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), then depth; every studio >= 9 at 1.0 (G9 gap-closers). See OWNER-BREADTH-FIRST-2026-11-06.txt. Releases target about 6-8 feature tasks; planners split by user-visible slice and update this file. Version numbers in older addenda/notes are superseded: resolve by MILESTONE NAME. Published versions never change.
+
+> **Manager 2026-11-18 22:06 PT (owner OK 22:01 "do what you think is best"): actual shipped numbering is one ahead of the rows below after the 1.6.12 split.** Shipped: 1.6.14 = Pro DAW editing row (1.6.13 below), 1.6.15 = Combined music+video (1.6.14 row), 1.6.16 = Music-video tools (1.6.15 row). Next, SWAPPED for speed: **1.6.17 = Core editing workflow** (1.6.17 row; mostly built already), **1.6.18 = AI foundation** (1.6.16 row), **1.6.19 = Shared colour** (1.6.18 row). Later rows shift by one accordingly.
 
 | Version | Milestone | Queue |
 |---|---|---|
@@ -43,8 +45,12 @@ Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), th
 | 1.8.8 | Immersive audio (object authoring, 3D panner, binaural monitoring, ADM BWF, calibration; Dolby only if licensed) | PLAN 5120 |
 | 1.8.9 | Audio post-production (ADR, Foley, SFX spotting, dialogue conforming, cue sheets, DME delivery; + spectral repair, owner 2026-11-12) | PLAN 5160 |
 | 1.8.10 | Advanced AI (+ continuity assistant, morph cut, dubbing, routing, project actions, songwriting helpers, practice mode, quick actions) | PLAN 5200 |
-| 1.8.11 | Localization (language versions: titles, graphics, captions, dubbing, mixes, change tracking) | PLAN 5240 |
-| (after 1.8.11) | Game Audio toolset, 2-3 releases: G1 game assets + SFX variations + loop designer; G2 Unity/Unreal/Godot export profiles + dialogue banks; G3 adaptive music designer; later engine bridges, cinematic round-trip, 3D acoustics. NOT our own runtime (owner 2026-11-11) | PLAN 5260 |
+| 1.8.11 | Localization part A (language versions as linked variations: titles, graphics, captions, change tracking, per-language export presets, help/demo) | PLAN 5240 done: tasks 5242-5252, gates 5273/5275/5276/5277 in queue |
+| 1.8.11b (after 1.8.11; runner version set by the manager at prep, no free semver slot) | Localization part B (voice-over/dubbing with consent, per-language audio mixes, voice/mix change tracking and export, UX-11 right-to-left shell + studios, maintenance, help/demo) | tasks 5277za-5277zi, gates 5277zw/zx/zy in queue, 5277zz R-release in queue-hold until prep |
+| 1.8.11c (after 1.8.11b; runner version set by the manager at prep, no free semver slot) | Game Audio G1: game asset manifest contract, batch game-ready exports, asset validation, SFX variation generator, seamless loop + ambience designer (offline), help/demo | PLAN 5260 done: tasks 5278a1-5278a6, gates 5278aw/ax/ay in queue, 5278az R-release in queue-hold until prep |
+| 1.8.11d | Game Audio G2: Unity/Unreal/Godot export profiles, dialogue line database, Whisper alignment + takes, dialogue bank export, help/demo | tasks 5278b1-5278b5, gates 5278bw/bx/by in queue, 5278bz in queue-hold |
+| 1.8.11e | Game Audio G3: adaptive music model + open JSON format, designer, game-state simulator, stems + definition export, help/demo | tasks 5278c1-5278c5, gates 5278cw/cx/cy in queue, 5278cz in queue-hold |
+| 1.8.11f | Game Audio later: engine licence check, engine bridges (per engine, only if licence `go`), cinematic round-trip, 3D acoustic environments (offline bake), help/demo. NOT our own runtime, no Wwise/FMOD/console SDKs (owner 2026-11-11) | tasks 5278d1-5278d5, gates 5278dw/dx/dy in queue, 5278dz in queue-hold; later milestones 1.8.12+ not renumbered |
 | 1.8.12 | Image design (typography, paths, styles, mockups, print, collage, vector, pixel art, animated, 16/32-bit HDR) | PLAN 5280 |
 | 1.8.13 | Export and publishing (+ player: casting, media keys, subtitle timing/styling, visualizer, lyrics, mini-player; render queue, short-form, media QC, background/batch/network render, direct publishing, auto-chapters, metadata privacy) | PLAN 5320 |
 | 1.8.14 | Extreme resolution (16K/32K offline; starts with a go/no-go) | PLAN 5360 |

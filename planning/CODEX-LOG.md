@@ -46,3 +46,4 @@
 2026-11-21 | QA-1.7.1b | Agent: Claude | none | partial | health:check OK, typecheck/build/MAP clean; npm test 6848 pass/1 fail (untracked planning/app/checks/image-sync-diag.mjs lacks check tag; Manager: delete)
 2026-11-21 | PREP-1.7.1 | Agent: Claude | (this commit) | done | version 1.7.1, What's new section, static checks only (no new deps, no GPL/libobs), typecheck clean, checkRegistry now passes
 2026-11-21 | IMG-large-budget | Agent: claude | 9b96e6d11 | partial | 100 MP / memory guard, sliced non-blocking graded export, 6 budget tests pass, typecheck clean; graded export ~4.8 s/MP -> 1400a10e; build not run
+2026-11-21 | PLAN-game-audio | Agent: Claude | (this commit) | done | Game Audio planned as 1.8.11c/d/e/f: 34 queue/queue-hold files (5278a-d), SHARED-ACCEPTANCE, RELEASE-MAP updated, planning only
