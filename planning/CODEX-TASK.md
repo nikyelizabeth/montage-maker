@@ -1,34 +1,33 @@
-﻿## STATE (updated 2026-11-22T14:35:00Z by cursor)
-Last commit: 60662d986 UIREVIEW-STAB-image: PASS residue review (0 high/medium) (cursor)
-Done: UIREVIEW-STAB-image (PASS 0 high/medium; report planning/reports/UIREVIEW-STAB-image.md)
+﻿## STATE (updated 2026-11-22T14:50:00Z by cursor)
+Last commit: (pending) UIREVIEW-STAB-live: PASS residue review (0 high/medium) (cursor)
+Done: UIREVIEW-STAB-live (PASS 0 high/medium; report planning/reports/UIREVIEW-STAB-live.md)
 Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): planning/reports/UIREVIEW-STAB-live.md; planning/CODEX-TASK.md; planning/CODEX-REPORT.md; planning/CODEX-LOG.md
 
 # Task
 
 Status: done
-Id: UIREVIEW-STAB-image
+Id: UIREVIEW-STAB-live
 Release: 1.7.4
 Lane: B
 Model: opus
 Agents: claude-opus,cursor
 Size: medium
 Overlap-ok: yes
-Depends: STAB-image-residue
-Owns: planning/reports/UIREVIEW-STAB-image.md; FIX follow-up file naming only (manager places)
+Depends: STAB-live-residue
+Owns: planning/reports/UIREVIEW-STAB-live.md; FIX follow-up naming only (manager places)
 Must-not-touch: product code (review-only); stable checkout/data; queues except naming FIX Ids; weakening baselines
-Tests: read board/app shots from STAB-image-residue report; visual difference table required
+Tests: read Live shots from STAB-live-residue; difference table required
 Patent: none
-Output: 60662d986
+Output: (pending commit)
 
 # Goal
-Independent UI review of Image residue fixes: dialog layout, metadata honesty cues, creators polish leftovers. PASS only with 0 high; mediums follow review-loop cap (one FIX + re-review).
+Independent UI review of Live residue: privacy notify-warn, templates help→`?`, browser honesty, help-index Chat link. Check usability + honesty, not only pixels.
 
 # Acceptance
-- Difference table (element | expected | app | fixed/MISSING-with-reason).
-- Verdict PASS/FAIL; FIX Id named if medium/high remain.
-- Themes checked for touched screens (Mirage + Light or HC at minimum).
+- Difference table + verdict; FIX Id if medium/high remain (one FIX round cap).
+- Mirage + one other theme for touched screens.
 
 # Done when
 Review report committed; Status done.
