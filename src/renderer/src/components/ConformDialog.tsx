@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button, Dialog } from '../ui'
-import { libraryConform } from '../store/libraryConform'
 import type { LibraryConformPreview } from '../../../shared/ingest/conform'
+import { libraryConformApply } from '../store/library'
 
 interface Props {
   preview: LibraryConformPreview
@@ -23,7 +23,7 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
     setBusy(true)
     setError('')
     try {
-      const r = await libraryConform.apply(preview.token)
+      const r = await libraryConformApply(preview.token)
       onApplied(r.changed)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

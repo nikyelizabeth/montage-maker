@@ -11,6 +11,9 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
 - [Speed curves (ramps)](speed-ramps.md) — Inspector speed curve over time (presets, Apply = one undo; not optical flow)
+- [Sequence tabs](sequences.md) — more than one timeline in a project (strip when ≥2; Ctrl K New / Next / Previous)
+- [Compound clips](compound-clips.md) — group neighbouring clips, open inside, Parent crumb; preview = export flatten
+- [Multicam editing](multicam-editing.md) — Video switch bar (angles + reference/follow audio); not Music Video Takes
 - [Freeze, reverse and boomerang](freeze-reverse-boomerang.md) — reverse, forward/back boomerang, freeze frame at playhead
 - [Film look](film-look.md) — Grain, Soft glow, and Vignette (first-slice film-style looks; no brand names)
 - [Blend modes](blend-modes.md) — overlay / background layer blend registry (preview = export; no brand names)

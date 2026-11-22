@@ -36,7 +36,6 @@ import {
 import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { getBinding, registerCommands } from '../store/commands'
 import { ConformDialog } from './ConformDialog'
-import { libraryConform } from '../store/libraryConform'
 import type { LibraryConformPreview } from '../../../shared/ingest/conform'
 import { requestEditInImageStudio } from '../store/imageHandoff'
 import { addCaptionsFromAsset } from '../store/texts'
@@ -49,7 +48,15 @@ import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { EmptyState } from './EmptyState'
 import { LIBRARY_NONE, libraryFirstModel, libraryNonePhase } from '../../../shared/emptyStates'
-import { clearLastImport, refreshLibrary, useImports, useLibrary, useLibraryUnavailable } from '../store/library'
+import {
+  clearLastImport,
+  libraryConformPreview,
+  libraryConformUndo,
+  refreshLibrary,
+  useImports,
+  useLibrary,
+  useLibraryUnavailable
+} from '../store/library'
 import { enqueuePlayer, playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
@@ -686,7 +693,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const [canUndoConform, setCanUndoConform] = useState(false)
   async function startConform(): Promise<void> {
     const ids = sel().filter((a) => a.storage.type === 'reference').map((a) => a.id)
-    const p = await libraryConform.preview(ids)
+    const p = await libraryConformPreview(ids)
     if (p) setConform(p)
   }
 
@@ -1199,7 +1206,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           <Button
             title="Put the items you just conformed back at their previous locations"
             onClick={async () => {
-              const ok = await libraryConform.undo()
+              const ok = await libraryConformUndo()
               setCanUndoConform(false)
               onNotice(ok ? 'Conform undone.' : 'Nothing to undo.')
             }}

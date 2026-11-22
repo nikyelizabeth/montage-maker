@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import type { LibraryConformPreview } from '../../../shared/ingest/conform'
 import { isProtectedPath, protectedDisplayName, type AssetView, type ImportProgress, type LibrarySnapshot } from '../../../shared/library'
 import { setLibraryTitles } from '../../../shared/titles'
 import type { AudioTrack, MediaItem } from '../../../shared/types'
@@ -228,4 +229,19 @@ export async function checkLibraryCloudSync(): Promise<CloudSyncCheckResult | nu
   } catch {
     return null
   }
+}
+
+/** Preview offline→online conform for reference assets (folder picker + plan; nothing changes until apply). */
+export async function libraryConformPreview(ids: string[]): Promise<LibraryConformPreview | null> {
+  return window.api.library.conformPreview(ids)
+}
+
+/** Apply the last previewed conform plan (matched items only). */
+export async function libraryConformApply(token: number): Promise<{ changed: number }> {
+  return window.api.library.conformApply(token)
+}
+
+/** Undo the last applied conform in this session. */
+export async function libraryConformUndo(): Promise<boolean> {
+  return window.api.library.conformUndo()
 }
