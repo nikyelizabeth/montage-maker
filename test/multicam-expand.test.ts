@@ -60,6 +60,28 @@ test('unknown group keeps the host clip; no multicam returns the same object; in
   assert.equal(JSON.stringify(a), snap)
 })
 
+test('expanded spans tile the window on the frame grid: no gap/overlap, cuts on whole frames (25 and 29.97 fps)', () => {
+  for (const f of [FPS['25'], FPS['29.97']]) {
+    let g = addGroup(undefined, 'Show')!.groups
+    g = addAngle(g, 'mc1', 'srcA', { offset: 0 })!.groups
+    g = addAngle(g, 'mc1', 'srcB', { offset: 1 })!.groups
+    g = cutToAngle(g, 'mc1', 1.2, 'a2', f)!.groups
+    g = cutToAngle(g, 'mc1', 2.7, 'a1', f)!.groups
+    const host = { id: 'h', sourceId: null, start: 0, duration: 5, hold: 0, filter: 'none', in: 0, multicamRef: 'mc1' } as unknown as ClipInstance
+    const a = { scenes: [{ id: 's', panels: [{ id: 'p', index: 0, mirrorOf: null, clips: [host] }] }], multicam: g } as unknown as Arrangement
+    const out = expandMulticam(a, { fps: f }).scenes[0]!.panels[0]!.clips
+    assert.ok(out.length >= 3)
+    let t = 0
+    for (const c of out) {
+      assert.ok(Math.abs(c.start - t) < 1e-6, `contiguous at ${c.start}`)
+      t = c.start + c.duration
+    }
+    assert.ok(Math.abs(t - 5) < 1e-6)
+    const fr = f!.num / f!.den
+    for (const c of out.slice(1)) assert.ok(Math.abs(c.start * fr - Math.round(c.start * fr)) < 1e-5, `cut ${c.start} on frame`)
+  }
+})
+
 test('flattenCompounds (shared by preview and export) expands multicam at the project fps and memoises', () => {
   const a = arr()
   const p = { arrangement: a, render: { fps: 25 } }

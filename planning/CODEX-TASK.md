@@ -2,7 +2,9 @@
 Last commit: see git log (MC-switch-export: multicam.cut / multicam.setAudioMode ops)
 Done: CP1 design (planning/reports/MC-switch-export.md); pure `oplayer/multicamSwitch.ts` + test (8/8); `ClipInstance.multicamRef` + `oplayer/multicamExpand.ts` wired into shared `flattenCompounds` (render + preview) + test/multicam-expand.test.ts (5/5); undoable ops `multicam.cut` + `multicam.setAudioMode` in oplayer/defs.ts + test/multicam-ops.test.ts (2/2)
 Also done: renderer store `store/multicamNav.ts` (cut to angle 1-9, next/prev, audio mode via ops; group time offset by selected multicam clip) + 13 `multicam.*` commands in commands.ts/command map doc, registered from SequenceTabs; test/commands.test.ts 29/29, typecheck green, ui:inventory regenerated.
-Next action: (1) reference-audio continuity for audioMode 'reference' (span audio currently follows its angle; needs a separate audio path since clips in a panel are sequential); (3) monitor + switch-lane UI; (4) harness + decoded-frame parity at cuts (see compoundParity.test.ts pattern); (5) full npm test + build.
+Also done (2026-11-22, Claude): frame-grid tiling test for expanded spans at 25 and 29.97 fps (multicam-expand.test.ts 6/6).
+Decision: reference-audio continuity NOT implemented by muting spans (would silence them). It needs a separate audio path (panel clips are sequential; clip `muteAudio` + overlay `sound` or a music-track bridge are the candidates; overlays are visual layers, so prefer an audio-only lane). Needs its own design before code.
+Next action: (1) design + implement the separate reference-audio path for audioMode 'reference'; (3) monitor + switch-lane UI; (4) harness + decoded-frame parity at cuts (see compoundParity.test.ts pattern, real FFmpeg frames); (5) full npm test + build.
 
 Failing: none
 Files in progress (uncommitted): none
