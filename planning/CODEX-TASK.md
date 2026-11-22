@@ -1,49 +1,38 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (QA-1.7.3 partial)
-Done: checkpoints 1-3 (suite run, FIX tasks filed, report planning/reports/QA-1.7.3.md)
-Next action: runner promotes 1500z2a/1500z2b FIX tasks, then 1500z2c QA-1.7.3b re-run.
-Failing: health:check (ImageWorkspace#1 complexity 58); REVIEW HIGH dest binding open
+Last commit: see git log (FIX-REVIEW-1.7.3-dest)
+Done: cp1, cp2, cp3
+Next action: none; task done
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: QA-1.7.3
+Id: FIX-REVIEW-1.7.3-dest
 Release: 1.7.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: large
+Size: medium
 Overlap-ok: yes
-Depends: REVIEW-1.7.3, FIX-REVIEW-1.7.3-ml
-Owns: planning/reports/QA-1.7.3.md; docs/FLAKY.md entries only for fail-then-pass (never quarantine protected/encryption)
-Must-not-touch: stable checkout/data; publishing; weakening gates; live install/uninstall; GPL/Lensfun; purchases
-Tests: npm run typecheck; full npm test; npm run build; build:native + test:native if native touched; npm run health:check; npm run audit:release; npm run bench:budgets; npm run journeys; npm run docs:map:check; design:check / qa:ui as applicable; image masks/brushes/retouch/filters/merges/thumbnail/social suites
-Patent: no network AI; distribution notices only
+Depends: none
+Owns: src/main/index.ts (image:studio-merge / -thumbnail / -social-export / -social-open handlers only); src/main/imageMerges.ts; src/main/imageThumbnail.ts; src/main/imageSocialTemplates.ts; test/image*.test.ts for the new guard; planning/reports/FIX-REVIEW-1.7.3-dest.md
+Must-not-touch: stable checkout/data; publishing; docs/automation/exposed-commands.json; weakening any guard
+Tests: npm run typecheck; the image merge/thumbnail/social test files plus a new guard test
+Patent: none
 
 # Goal
-QA gate for Image for creators: all runnable checks green; no critical/high open; hardware you lack = â€œuntestedâ€, not a blocker unless it hides critical/high risk. Confirm protected/encryption suites never quarantined. Confirm non-destructive + licence-clean merges + bundled templates + large-image budgets.
+Close the HIGH from planning/reports/REVIEW-1.7.3.md: renderer-supplied `dest` paths are not bound to a save dialog. Main must only write to a path it obtained from a save dialog this session (record the dialog's `filePath` in a main-side allow-set / token, consume it on use) and must refuse any dest inside userData / profile / keyring / protected store; thumbnail also needs the `isProtectedPath(dest)` refusal that merge and social already have. Keep existing guards (dest != source, extension match, no overwrite, `.part` then rename).
 
 # Acceptance
-- Result: done only with no critical/high open.
-- Quote real command output for typecheck, npm test, build, health, audit:release, bench:budgets, journeys.
-- Failing-then-passing tests recorded in FLAKY.md; protected/security failures are bugs.
-- Explicit confirmation: no second image pipeline; no GPL/Lensfun; no brand logos; nothing in exposed-commands.json; decoy deny.
+- A dest that did not come from a save dialog in this session is refused for merge, thumbnail, social-export and social-open.
+- A dest inside app data / profile / key folders is refused.
+- Unit tests for both refusals and for the happy path.
 
 # Done when
-QA report quotes green suite (or files FIX for critical/high); Status done only when clean.
+New guard test and existing image tests pass; typecheck clean; report written.
 
 # Checkpoints
-1. Run automated suite + health + audit + benches + journeys + image suites; record verbatim.
-2. Triage failures; file FIX tasks for critical/high before claiming done.
-3. Write QA report; Status done only when clean.
-
-# Manager rules (1.7.3 Image for creators)
-- Non-destructive: originals never modified; edit stacks/masks/brush strokes stored as additive data; project/Library format changes additive only (optional fields + requires-features); no destructive migrations.
-- Merges (HDR/panorama/focus stack): licence-clean only (MIT/BSD/Apache; LGPL only dynamically linked); no GPL/AGPL; no purchases; no Lensfun until the owner's LEGAL-lensfun decision.
-- Social templates / thumbnail maker: bundled licence-clean fonts/assets only; no brand logos or trademarked platform artwork; platform sizes as dated in-repo tables; no network calls (no template/asset downloads), no posting to platforms.
-- AI-assisted retouch/selection only via local models on explicit user opt-in (downloads only on opt-in); no cloud inference.
-- Large-image budget respected (memory/time budgets with tests; no main-thread freezes).
-- UI follows the approved mockups' design intent; test windows on desktops 2/3/4 only.
-- Nothing added to docs/automation/exposed-commands.json; decoy sessions must not reach new image channels; protected media never written as plaintext.
-- Extend the 1.7.2 Image Studio â€” never fork a second image pipeline.
+1. Add the allow-set helper and wire the four handlers; tests.
+2. Refuse app-data/profile/key folders; thumbnail protected-path check; tests.
+3. Report, set Status done, add a CODEX-LOG line.

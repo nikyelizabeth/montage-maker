@@ -353,6 +353,7 @@ import { importLutFile, listLuts, loadLutCube, removeLut } from './library/lutSt
 import { createPackIndexer } from './library/samplePacks'
 import { PRODUCTION_SOUND_PACK_PINS, SoundPackService } from './library/soundPackService'
 import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
+import { grantImageDest, withImageDest } from './imageDestGrant'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -2548,10 +2549,13 @@ function registerIpc(): void {
       targets: list.map((t) => ({ path: typeof t?.path === 'string' ? t.path : '', stack: t?.stack }))
     })
   })
+  // REVIEW-1.7.3 fix: Image Studio dests must come from a main-side save dialog and stay out of app-data folders.
+  const imageDestBlockedRoots = (): string[] => [app.getPath('userData'), app.getPath('sessionData'), app.getPath('logs'), app.getPath('crashDumps')]
   // IMG-merges: panorama / HDR / focus stack via the same Jobs list; always a NEW file; decoy default-deny.
   handle('image:studio-merge', (_e, req: unknown) => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
-    return enqueueImageMerge(req)
+    const dest = req && typeof req === 'object' ? (req as { dest?: unknown }).dest : undefined
+    return withImageDest(dest, imageDestBlockedRoots(), () => enqueueImageMerge(req))
   })
   handle('image:studio-merge-pick', async () => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return [] as string[]
@@ -2573,7 +2577,9 @@ function registerIpc(): void {
       defaultPath: `${label}${imageExportExt(o.format)}`,
       filters: [{ name: o.format.toUpperCase(), extensions: [imageExportExt(o.format).slice(1)] }]
     })
-    return res.canceled || !res.filePath ? null : res.filePath
+    if (res.canceled || !res.filePath) return null
+    grantImageDest(res.filePath)
+    return res.filePath
   })
   // IMG-thumbnail: template thumbnail export (new file only; decoy default-deny; no network / no logos).
   handle('image:studio-thumbnail-save', async (_e, specRaw: unknown) => {
@@ -2585,11 +2591,13 @@ function registerIpc(): void {
       defaultPath: thumbnailDefaultFileName(cleaned.value),
       filters: [{ name: cleaned.value.format.toUpperCase(), extensions: [imageExportExt(cleaned.value.format).slice(1)] }]
     })
-    return res.canceled || !res.filePath ? null : res.filePath
+    if (res.canceled || !res.filePath) return null
+    grantImageDest(res.filePath)
+    return res.filePath
   })
   handle('image:studio-thumbnail', async (_e, src: unknown, dest: unknown, specRaw: unknown, edits?: unknown) => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
-    return exportThumbnail(src, dest, specRaw, undefined, edits)
+    return withImageDest(dest, imageDestBlockedRoots(), () => exportThumbnail(src, dest, specRaw, undefined, edits))
   })
   // IMG-social-templates: gallery open/export (new draft/file only; decoy default-deny; no network / no logos).
   handle('image:studio-social-save', async (_e, docRaw: unknown) => {
@@ -2601,15 +2609,17 @@ function registerIpc(): void {
       defaultPath: socialTemplateDefaultFileName(cleaned.value),
       filters: [{ name: cleaned.value.format.toUpperCase(), extensions: [imageExportExt(cleaned.value.format).slice(1)] }]
     })
-    return res.canceled || !res.filePath ? null : res.filePath
+    if (res.canceled || !res.filePath) return null
+    grantImageDest(res.filePath)
+    return res.filePath
   })
   handle('image:studio-social-open', async (_e, docRaw: unknown, dest: unknown) => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
-    return materializeSocialTemplateDraft(docRaw, dest)
+    return withImageDest(dest, imageDestBlockedRoots(), () => materializeSocialTemplateDraft(docRaw, dest))
   })
   handle('image:studio-social-export', async (_e, docRaw: unknown, dest: unknown, edits?: unknown) => {
     if (!devImageStudioFlag(process.env, app.isPackaged)) return { ok: false as const, reason: 'Image Studio is not available.' }
-    return exportSocialTemplate(docRaw, dest, undefined, edits)
+    return withImageDest(dest, imageDestBlockedRoots(), () => exportSocialTemplate(docRaw, dest, undefined, edits))
   })
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
