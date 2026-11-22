@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (STAB-music-daw-polish N2)
-Done: checkpoint 1 (checklist in planning/reports/STAB-music-daw-polish.md), 3589i1c N2
-Next action: hw.ps1 harness works; do 3589i1c N1 + L-a..L-g, then 3554n1b1c mixer items, 3511c1c, 3554eb1c with 7-theme re-shoots (help-panel bottom already landed, hold file stale).
+Last commit: see git log (STAB-music-daw-polish L-f)
+Done: checkpoint 1 (checklist in planning/reports/STAB-music-daw-polish.md), 3589i1c N2, L-f
+Next action: do 3589i1c N1 + L-a..L-e, L-g with a fx-editors-dyn-time.mjs re-shoot via hw.ps1, then 3554n1b1c mixer items, 3511c1c, 3554eb1c with 7-theme re-shoots (help-panel bottom already landed, hold file stale).
 Failing: none
 Files in progress (uncommitted): none
 

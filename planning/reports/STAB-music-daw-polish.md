@@ -7,7 +7,8 @@ Result: partial
 |---|---|---|
 | 3589i1c N2: Note value looks active while sync is off | 3589i1c-POLISH-builtin-fx-editors-dynamics-time.md | FIXED: `InsertEditor.tsx` marks Note value `data-inactive` + tooltip "Used only while Tempo/Rate sync is on" when sync is off (delay/chorus/flanger); still a Tab stop, never aria-disabled |
 | 3589i1c N1: sync switch far from Rate | same | already adjacent to Note value in the table order (sync, note are consecutive in `syncParams`); position vs Rate in chorus/flanger needs a render reorder + shot review. LEFT in hold |
-| 3589i1c L-a..L-g (CSS/label polish) | same | LEFT in hold: need harness re-shoot (7 themes) |
+| 3589i1c L-f inactive knob in High contrast | same | FIXED (CSS only): `insertStrip.css` `:root[data-contrast='high'] .fx-param[data-inactive] { opacity: 0.7 }`; not re-shot in HC (no harness evidence of the look) |
+| 3589i1c L-a..L-e, L-g (CSS/label polish) | same | LEFT in hold: need harness re-shoot (7 themes) |
 | 3554n1b1c mixer review (L1-L3, L5, L6, help, HC focus) | 3554n1b1c-POLISH-mixer-review.md | LEFT in hold: Opus task, CSS + harness shots + full npm test needed |
 | 3712c1bc R12b VCA spill @1366 | 3712c1bc (not found in queue-hold glob) | LEFT: no hold file found under planning/queue-hold/*POLISH* |
 | 3511c1c Export Normal+Advanced | 3511c1c-POLISH-export-normal-and-advanced.md | LEFT in hold: layout items need harness |
@@ -20,7 +21,7 @@ Reason for the remainder: this session could only run simple commands (no hw.ps1
 ## Tests (real output)
 - `npm run typecheck`: clean (tsc --noEmit, no errors).
 - `node --import ./test/ts-hooks.mjs --test test/insertEditor.test.tsx`: tests 19, pass 19, fail 0 (extended test "tempo sync: ..." now asserts Note value `data-inactive` + title with sync off and none with sync on for delay, chorus, flanger).
-- Full `npm test`/build: not run (not last commit of the stage).
+- Session 2 (CSS L-f): `npm run typecheck` clean; full `npm test`: tests 6951, pass 6939, fail 0 (rest skipped). Build not run.
 
 ## Not done / follow-ups
 Remaining subset items above stay in queue-hold; exposed-commands.json untouched.
