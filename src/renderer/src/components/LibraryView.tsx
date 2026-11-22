@@ -36,6 +36,7 @@ import {
 import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { getBinding, registerCommands } from '../store/commands'
 import { ConformDialog } from './ConformDialog'
+import { libraryConform } from '../store/libraryConform'
 import type { LibraryConformPreview } from '../../../shared/ingest/conform'
 import { requestEditInImageStudio } from '../store/imageHandoff'
 import { addCaptionsFromAsset } from '../store/texts'
@@ -685,7 +686,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const [canUndoConform, setCanUndoConform] = useState(false)
   async function startConform(): Promise<void> {
     const ids = sel().filter((a) => a.storage.type === 'reference').map((a) => a.id)
-    const p = await window.api.library.conformPreview(ids)
+    const p = await libraryConform.preview(ids)
     if (p) setConform(p)
   }
 
@@ -1195,21 +1196,21 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         )}
         <div className="topbar-spacer" />
         {!picker && canUndoConform && (
-          <button
+          <Button
             title="Put the items you just conformed back at their previous locations"
             onClick={async () => {
-              const ok = await window.api.library.conformUndo()
+              const ok = await libraryConform.undo()
               setCanUndoConform(false)
               onNotice(ok ? 'Conform undone.' : 'Nothing to undo.')
             }}
           >
             Undo conform
-          </button>
+          </Button>
         )}
         {!picker && (
-          <button title="Point offline or moved items at the original files in a folder you choose. Matches by content, reel and timecode, then name; refuses anything unclear." onClick={() => void startConform()}>
+          <Button title="Point offline or moved items at the original files in a folder you choose. Matches by content, reel and timecode, then name; refuses anything unclear." onClick={() => void startConform()}>
             Conform to originals…
-          </button>
+          </Button>
         )}
         {!picker && missing.length > 0 && (
           <button

@@ -114,6 +114,13 @@ export function testPickMedia(env: Record<string, string | undefined>, isPackage
   return files.length ? files : null
 }
 
+/** Test-only counterpart for a native "choose folder" dialog (Conform to originals): MM_TEST_PICK_FOLDER holds one folder path (same conditions). */
+export function testPickFolder(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_PICK_FOLDER']
+  return p && p.trim() ? p : null
+}
+
 /** Test-only counterpart for the sampler "Import patch or SFZ" dialog: MM_TEST_PICK_PATCH holds one .json/.sfz path (same conditions). */
 export function testPickPatch(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
   if (!testHooksOn(env, isPackaged)) return null

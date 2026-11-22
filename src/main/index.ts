@@ -81,7 +81,7 @@ import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSoc
 import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
 import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
-import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickFolder, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { registerTranscriber } from '../shared/mediaIndex'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
@@ -3381,7 +3381,8 @@ function registerIpc(): void {
   })
   // Conform to originals (CF-conform-b): the folder is always chosen through the native dialog; the renderer never passes a path.
   handle('library:conformPreview', async (_e, ids: string[]) => {
-    const res = await dialog.showOpenDialog(win!, { title: 'Folder with the original files…', properties: ['openDirectory'] })
+    const hooked = testPickFolder(process.env, app.isPackaged)
+    const res = hooked ? { canceled: false, filePaths: [hooked] } : await dialog.showOpenDialog(win!, { title: 'Folder with the original files…', properties: ['openDirectory'] })
     if (res.canceled || !res.filePaths[0]) return null
     return conformPreview(Array.isArray(ids) ? ids.map(str) : [], res.filePaths[0])
   })

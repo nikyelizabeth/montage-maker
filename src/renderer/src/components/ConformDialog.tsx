@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Dialog } from '../ui/Dialog'
+import { Button, Dialog } from '../ui'
+import { libraryConform } from '../store/libraryConform'
 import type { LibraryConformPreview } from '../../../shared/ingest/conform'
 
 interface Props {
@@ -22,7 +23,7 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
     setBusy(true)
     setError('')
     try {
-      const r = await window.api.library.conformApply(preview.token)
+      const r = await libraryConform.apply(preview.token)
       onApplied(r.changed)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -37,9 +38,9 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
       onClose={onClose}
       actions={
         <>
-          <button onClick={onClose}>Cancel</button>
-          <button
-            className="primary"
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            kind="primary"
             disabled={!counts.matched || busy}
             title={
               counts.matched
@@ -49,7 +50,7 @@ export function ConformDialog({ preview, onApplied, onClose }: Props): React.JSX
             onClick={() => void apply()}
           >
             Conform {counts.matched.toLocaleString()} items
-          </button>
+          </Button>
         </>
       }
     >

@@ -2,13 +2,14 @@
 Last commit: see git log (CF-conform-b CP2: ConformDialog + library.conform command)
 Done: CP1 audit; CP2a src/shared/ingest/conform.ts + test/ingest-conform.test.ts 11/11; CF-conform-b CP1 src/main/ingest/conform.ts + test/ingest-conform-main.test.ts 2/2; service conformPreview/conformApply/conformUndo in src/main/library/service.ts, IPC library:conformPreview/Apply/Undo (folder via native dialog), preload library.conform*; typecheck green
 CP2 UI done: src/renderer/src/components/ConformDialog.tsx; Library bar buttons "Conform to originals…" / "Undo conform" + command library.conform (held from automation, in command map doc, shortcut snapshot + ui inventory fixtures updated); commands/commandSearch/shortcutSnapshot/uiReachability/automation tests green
-Next action: one harness check planning/app/checks/cf-conform-ui.mjs (temp library with reference assets + temp originals folder, MM_DATA under %TEMP%; shots cf-conform-*.png in Quick/Standard/Pro showing match, apply, mismatch report; must answer the native folder dialog via a test hook like testPickMedia), then full npm test + build, planning/reports/CF-conform.md, close PF2-3 ledger gap, set Status done
+Harness cf-conform-ui.mjs ALL PASS (Quick + Advanced), MM_TEST_PICK_FOLDER hook, store/libraryConform.ts, shared Button, docs:map regenerated, PF2-3 ledger row marked shipped, report CF-conform.md done
+Next action: none (task done); follow-up queued: planning/queue/1800c-CF-conform-help.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: CF-conform
 Release: 1.8.2
 Lane: A
@@ -50,3 +51,10 @@ Targeted tests + harness quote real output; typecheck green; ledger gap for PF2-
 # Manager decisions
 - Merge 4900+4901 into this Id.
 - New ingest conform path â€” do not overload slow-mo montage/conform.ts.
+
+
+## Runner automatic check FAILED (2026-11-22T14:06:12)
+After commit(s) c872e1b..4767632: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261122-140541.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+## Manager notes (14:27)
+- Lane B integration fails on develop: src/renderer/src/components/ConformDialog.tsx has 2 raw controls (allowed 0) and the UI layer allowlist ratchet fails. Replace them with shared ui components and run test/ui/qaUi.test.ts before finishing. Also clear the lint:boundaries failure from 14:06.
