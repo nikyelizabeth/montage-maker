@@ -19,5 +19,8 @@ Result: partial (design only, no code changed)
 - Rejected: (B) physical swap op (breaks MAIN identity/referrers), (C) 390-site refactor (later).
 - Open: cycle detection for nested `sequenceRef` is TL-compound's job.
 
+## Session 2 (claude)
+Added `store/sequenceView.ts` + `test/sequenceView.test.ts` (3 pass). Store wiring deferred: `emit`, delta listeners, `mirror`, `markSaved`, `load` all treat `state.project` as the saved project, so a published view needs a separate canonical field and saver switch first (see STATE). No code changed this session. Agent: claude. Result: partial.
+
 ## Not done
 Checkpoints 2-3 (implementation, harness, tests, commit). Task stays `Status: ready`; STATE has the next action.
