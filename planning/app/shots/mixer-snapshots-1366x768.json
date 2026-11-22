@@ -22,43 +22,43 @@
       "bg": "rgb(23, 26, 33)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "studio": {
       "bg": "rgb(22, 24, 29)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "hardware": {
       "bg": "rgb(20, 22, 26)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "light": {
       "bg": "rgb(255, 255, 255)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "gray": {
       "bg": "rgb(54, 57, 63)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "pink": {
       "bg": "rgb(40, 23, 35)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     },
     "hc": {
       "bg": "rgb(10, 10, 15)",
       "opaque": true,
       "inWindow": true,
-      "width": 440
+      "width": 455
     }
   },
   "recallMsg": null,
@@ -78,16 +78,57 @@
   },
   "many": {
     "items": 8,
-    "scrollH": 847,
-    "clientH": 536,
-    "max": "537.6px",
+    "scrollH": 521,
+    "clientH": 281,
+    "max": "283.266px",
     "vh": 768,
     "shadow": "rgba(0, 0, 0, 0.35) 0px 4px 12px 0px",
-    "panelTop": 458,
+    "panelTop": 460,
+    "panelBottom": 744,
     "headerBottom": 460,
     "panelZ": 200,
     "toastZ": 300,
-    "inWindow": true
+    "inWindow": true,
+    "openerTop": 426,
+    "statusTop": 748,
+    "barBottom": 72
+  },
+  "rowsByTheme": {
+    "mirage": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "studio": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "hardware": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "light": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "gray": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "pink": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    },
+    "hc": {
+      "rows": 10,
+      "bad": [],
+      "scrolls": true
+    }
   },
   "manyByTheme": {
     "mirage": true,
@@ -269,10 +310,18 @@
     },
     {
       "name": "S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it",
-      "pass": false
+      "pass": true
+    },
+    {
+      "name": "C1 8-snapshot panel stays between the studio bar and the status strip (menu row, top bar and status text uncovered)",
+      "pass": true
     },
     {
       "name": "8-snapshot panel open in every theme shot",
+      "pass": true
+    },
+    {
+      "name": "C2 scrolling panel: every snapshot/template row and the Name row on one line (every theme)",
       "pass": true
     },
     {
@@ -280,5 +329,5 @@
       "pass": true
     }
   ],
-  "passAll": false
+  "passAll": true
 }
