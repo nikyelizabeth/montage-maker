@@ -1,49 +1,50 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (TL-retime-render)
-Done: cp1 audit, cp2 export ramp setpts + cache key + parity test
-Next action: none (optional: real ffmpeg ramp render compare)
+﻿## STATE (updated 2026-11-22 by claude)
+Last commit: 1ef99f32f log: TL-retime-render (Claude)
+Done: checkpoint 1 (audit + design, senior-engineer reviewed; plan in planning/reports/TL-sequence-tabs.md)
+Next action: implement design A' (editView + patch-path rewrite in store/project.ts edit(), renderer-only activeSequence, per-sequence view map, SequenceTabs.tsx, export sequenceId param), starting with a pure tested editView/rewritePatchPaths module.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none from this task (test/fixtures/ui-feature-inventory.json was already dirty on entry; not mine)
 
 # Task
 
-Status: done
-Id: TL-retime-render
-Release: 1.8.0
+Status: ready
+Id: TL-sequence-tabs
+Release: 1.8.1
 Lane: A
 Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: TL-retime-map, TL-retime-ui
-Owns: src/main/segmentGraph.ts remap path; src/renderer/src/preview/engine.ts remapTime consumers; src/shared/montage/audio.ts rate/mute policy for remapped clips; src/main/mix.ts only if audioEvents need ramp-aware rate; tests for preview/export agreement; planning/reports/TL-retime-render.md
-Must-not-touch: native RT audio thread waits; optical-flow paid SDK; multicam; docs/automation/exposed-commands.json; stable data; runner scripts; lane B help
-Tests: npm run typecheck; targeted segmentGraph/preview/speed/audio tests; preview vs export compare for ramp fixtures; full npm test + build before final if last A of stage
+Depends: TL-p2-contract
+Owns: src/renderer/src/components/ sequence tab strip / timeline shell wiring for active sequence only; src/renderer/src/store/ per-sequence selection/playhead/view state; src/shared/commands.ts sequence navigation commands; test/ sequence-tab fixtures; planning/reports/TL-sequence-tabs.md; planning/app/checks/ for one harness if needed
+Must-not-touch: docs/help (lane B); multicam implementation; compound breadcrumb UI (TL-compound); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; lane B UIREVIEW files
+Tests: npm run typecheck; targeted sequence/store tests; harness create/switch/undo/save-reopen/export-target; full npm test + build before final if last A feature of stage
 Patent: none
 
 # Goal
-**Preview/export parity** for variable speed maps + **audio policy** (pitch-preserve via existing atempo chain where safe, or mute â€” explicit; reverse/freeze remain silent per current Remap rules). Fold old TL-retime-audio into this Id. RT audio thread never waits on IPC/disk.
+Ship **sequence tabs + accessible command-search navigation** on top of existing `sequence.*` ops. Switching keeps per-sequence selection/playhead/view state and never alters another sequence or music content. Explicit active sequence and export target.
 
 # Acceptance
-- Same curve â†’ same source times in preview engine and export graph (tests quote diffs â‰¤ control).
-- Audio policy documented in help-bound report; video-only projects still never start audio service.
-- Cache invalidation for remapped clips; protected caches encrypted.
+- Harness: two sequences with distinct media; switch; undo; save/close/reopen; export each intended sequence.
+- Keyboard/list alternative; Quick/Standard/Pro and â‰¤1280Ã—800; screenshots.
+- Old projects with only MAIN sequence unchanged.
 
 # Done when
-Quoted test + compare output; typecheck green; no RT-safety test weakened.
+Targeted tests + harness quote real output; typecheck green; ledger gap for tabs closed.
 
 # Checkpoints
-1. Audit remapTime / timeRemap / audioEvents for constant speed; extend for curves. Done when plan written.
-2. Implement graph + preview + audio policy. Done when parity tests pass quoted.
-3. Full suite if final A commit of stage; commit.
+1. Audit TL-p2-contract + sequences.ts + TimelineView selection. Done when patch plan + Owns confirmed.
+2. Implement tabs + per-sequence view state + commands. Done when harness acceptance passes.
+3. Typecheck + targeted tests; commit.
 
-# Manager rules (1.8.0 Advanced timeline part 1)
+# Manager rules (1.8.1 Advanced timeline part 2 + multicam)
 - Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs.
 - Real-time audio thread never waits; DAW RT safety tests unchanged.
 - Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.0.
+- PREP task MUST bump package.json/package-lock.json to 1.8.1.
+- Hardware tests only with OWNER-PRESENT.
 
 # Manager decisions
-- Old 4819 + 4820 merge here.
-- Frame blending optional licence-clean only; optical flow deferred.
+- Merge old 4847 acceptance into this Id; do not keep a parallel 48xx task.
+- Sequence model already-done â€” UI only.
