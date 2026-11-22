@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (this commit) 1.8.3 captions: 4925-CA-K9-timed-track cp2b UI entry + SRT/VTT export
-Done: cp1 audit, cp2 engine, cp2b UI: Library More > "Add captions to the montage" (IPC text:captionsFromAsset), Text panel Export .srt/.vtt (IPC text:saveSubtitles), help page; full npm test green after fixing the raw-controls allowlist
-Next action: cp3 remaining: in-app harness check (add captions from a transcribed item, export .srt), Preview-vs-export frame diff, screenshots planning/app/shots/4925-*.png, stale badge UI, npm run build, then report Result done.
+Last commit: 39560dc21 1.8.3 captions: 4925-CA-K9-timed-track cp2b Library Add captions + SRT/VTT export (Claude)
+Done: cp1 audit, cp2 engine, cp2b UI, full npm test (6966/6978 pass, 0 fail) + npm run build green
+Next action: none here; harness check, screenshots, frame diff, stale badge moved to queue/4925b-CA-K9-timed-track-harness.md.
 Failing: none
 Files in progress (uncommitted): none from this task (other dirty planning/ files pre-existed)
 
 # Task
 
-Status: ready
+Status: done
 Id: 4925-CA-K9-timed-track
 Release: 1.8.3
 Lane: A

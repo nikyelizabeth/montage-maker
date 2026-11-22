@@ -149,3 +149,4 @@
 2026-11-22 | TL-retime-map | Agent: Claude | see git log | done | SF-1 ramp model (Remap.ramp, requires speed-ramp, setClipRamp, clip.ramp op); 27+74 targeted tests pass, typecheck clean
 2026-11-22 | TL-jl-drag | Agent: Claude | d19c7662c | partial | J/L sound strip drawn + edge drag (one undo, clamped); jl.test.ts 11/11, typecheck clean; harness/shots deferred to queue/TL-jl-dragb-harness.md
 2026-11-22 | 4925-CA-K9-timed-track | Agent: Claude | see git log | partial | cp1 audit + cp2 engine: captions.ts, op text.addCaptions, TextScript.captions stale marker; captions/oplayer/text tests 26/26, typecheck clean; UI entry, SRT/VTT button, frame diff, full suite pending
+2026-11-22 | 4925-CA-K9-timed-track | Agent: Claude | 39560dc21 | partial | full npm test 6966/6978 pass 0 fail, build OK; harness/shots/frame diff/stale badge queued as 4925b

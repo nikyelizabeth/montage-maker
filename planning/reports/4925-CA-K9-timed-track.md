@@ -33,5 +33,10 @@ src/shared/montage/captions.ts (new), src/shared/montage/model.ts (`captions?`),
 - Timing tolerance / speed benchmark on real speech (hardware unverified)
 - Protected-media captions remain deferred (fail-closed)
 
+## Final validation (this session, Agent: Claude)
+- `npm test`: tests 6978, pass 6966, fail 0, skipped 12
+- `npm run build`: built OK (only the pre-existing INEFFECTIVE_DYNAMIC_IMPORT warning)
+- Harness check, screenshots, frame diff, stale badge: NOT run (still in "Not done").
+
 ## Follow-up
-Task stays `Status: ready`; remaining checkpoint 3 work is the Next action in STATE.
+Result stays partial. Remaining work is queued as planning/queue/4925b-CA-K9-timed-track-harness.md. Task set to done.
