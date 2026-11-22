@@ -1,20 +1,23 @@
-# CF-conform report
+# CF-conform (offline-to-online conform) — partial
+
 Agent: Claude
 Result: partial
 
 ## Done
-- Audit: relink today = `relinkAssets` (src/main/library/service.ts) via `scan.relink` (same name + size). Assets carry `sha256`, `hashSource`, `reel`, `tcStart`. Slow-mo `src/shared/montage/conform.ts` untouched.
-- `src/shared/ingest/conform.ts` (new, pure): `matchOffline`, `planConform`, `conformReport`. Order: content hash, reel + start TC, clip name (+ length). Ambiguous, missing, mismatch (hash conflict, frame rate, range beyond original, length, same reel other TC) are reported with reasons and never applied; profile boundary excludes other-profile originals.
-- `test/ingest-conform.test.ts`: renamed file, duplicate names, reel/rate, partial range, hash conflict, missing original, profile boundary, plan + report.
+- Pure matcher `src/shared/ingest/conform.ts` (hash, reel+TC, name; refuses ambiguous/missing/mismatch), 11 tests.
+- Main side `src/main/ingest/conform.ts`: `scanOriginals`, `offlineFromAsset`, `applyConform` (all-or-nothing, exact undo), 2 tests.
+- Library service `conformPreview` / `conformApply` / `conformUndo` (`src/main/library/service.ts`); IPC `library:conformPreview|Apply|Undo`; the folder is always chosen through the native dialog, the renderer passes no path. Saves through `saveChanged`, so protected areas stay encrypted. Source files are never moved, written or deleted.
+- UI: `ConformDialog.tsx`, Library bar buttons "Conform to originals…" and "Undo conform", command `library.conform` (Ctrl K). Held from automation, listed in the command map doc, shortcut snapshot and UI inventory fixtures updated.
 
-## Tests (real output)
-- `node --import ./test/ts-hooks.mjs --test test/ingest-conform.test.ts`: tests 11, pass 11, fail 0.
+## Evidence
 - `npm run typecheck`: clean.
+- `test/ingest-conform.test.ts` + `test/ingest-conform-main.test.ts`: 13 pass, 0 fail.
+- `commands`, `commandSearch`, `shortcutSnapshot`, `uiReachability`, `automation` tests: pass after the fixture updates (shortcutSnapshot + uiReachability + commandSearch: 19/19).
 
-## Not done (follow-up CF-conform-b)
-- Main-side candidate scan (hash/probe of a chosen folder) and apply as ONE undoable project transaction, protected projects staying encrypted.
-- Media > Conform to originals dialog, `conform.*` commands (not added to exposed-commands.json), harness match, apply, mismatch report, Quick/Standard/Pro shots.
-- Full npm test + build (not run; last A feature of stage not reached).
+## Not done
+- Harness check and Quick/Standard/Pro screenshots (`planning/app/shots/cf-conform-*`): needs a native folder-dialog test hook. Not run, so no screenshot claims.
+- Full `npm test` and `npm run build`: not run this session.
+- PF2-3 ledger gap not yet closed; the task stays `Status: ready`.
+- Service-level test for `conformPreview`/`conformApply` against a real library store.
 
-## Codex decisions
-- New ingest module, slow-mo conform not overloaded. Name matching never wins over a known differing hash.
+Follow-up: none queued; the task continues from STATE in CODEX-TASK.md.
