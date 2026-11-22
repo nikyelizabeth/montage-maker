@@ -1,35 +1,39 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (IMG-core-d, Claude)
-Done: 1, 2, 3, 4 (harness checks ALL PASS; command-binding bug fixed; help + offline help; full tests 6846/0 fail; build OK)
-Next action: none (task done; see planning/reports/IMG-core-d.md)
-Failing: none
+﻿## STATE (updated 2026-11-21 by claude-opus)
+Last commit: (this commit) UIREVIEW-R12b-multiband: verdict PASS, crossover lines clear the axis ticks
+Done: 1, 2, 3
+Next action: none - task done (verdict PASS, no fix task; low items held in the report)
+Failing: none (docs:map:check stale only from unrelated dirty test/ files in the working tree; not committed)
 Files in progress (uncommitted): none
 
-# Task
-
 Status: done
-Id: IMG-core-d
-Release: 1.7.2
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-R12b-multiband
+Release: 1.6.12
 Lane: A
-Model: sonnet
-Agents: claude
 Size: small
-Overlap-ok: yes
-Depends: IMG-core-c
-Owns: planning/app/checks/image-studio*.mjs, docs/help/image/*, help screenshots, offline help
-Must-not-touch: stable checkout/data; runner/release scripts; queues; second image pipeline; docs/automation/exposed-commands.json; src/ (unless the harness shows a real bug)
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/image-studio*.test.ts; full npm test + build before final
-Patent: none
+Depends: R12b-multiband
+Owns: planning/app/checks/*multiband*.mjs, planning/app/shots/*multiband*, docs/help/music/strip-multiband.md, docs/help/music/images/strip-multiband*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/multiband*, planning/reports/UIREVIEW-R12b-multiband.md
+Must-not-touch: native/**; src/shared/audioInserts.ts parameter table / ids; stable checkout/data; runner/release scripts
+Patent: none known
+Tests: npm run typecheck; test/multibandEditor.test.tsx; planning/app/checks/strip-multiband.mjs (1366x768 + 1440x900)
 
 # Goal
-Finish IMG-core-c checkpoint 2: a working harness check with real screenshots, help images, offline help.
+Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Multiband compressor editor added by
+R12b-multiband (see planning/reports/R12b-multiband.md): band drawing above the knobs (log 20 Hz..20 kHz, crossover lines,
+per-band gain line, ratio / "off" labels, look-ahead note) with the shared GR meter; Bands 3/4/5 segmented; only the
+crossovers and band controls in use shown; generic knob grid for 20 (3 bands) to 32 (5 bands) controls.
+No board exists for this editor: review against docs/spec/ux-guidelines.md and the other built-in effect editors.
 
-# Checkpoints
-1. Fix `planning/app/checks/image-studio-ui.mjs` (exists, currently FAILS in navigation, not in the app). With `MM_FLAG_IMAGE_STUDIO=1` + `MM_TEST_HOOKS=1` flags are on (`window.api.flags()` shows imageStudio:true) and the page list contains "Image", but synthetic `click` events on `nav.home-tabs` buttons and on Ctrl K option rows do NOT run their command (the page stays Home; Enter in Command Search runs the first row, "Burn to discâ€¦"). Use real CDP input (`Input.dispatchMouseEvent` as in `planning/app/checks/lib/fresh.mjs` ~l.149) or ArrowDown+Enter to the "Image" row, then navigate to Library the same way. Done when the check prints ALL PASS: Image empty state; Library right-click (`.card` with `contextmenu`) > "Edit in Image Studio" opens `[data-testid="image-preview"]`; shots in 2 themes (mirage, light) saved under `planning/app/shots/image-studio-*.png`. Remove the DIAG lines.
-2. Player entry: in the same check (or a second one) open a picture in the Player (`openPlayer`), Actions menu shows "Edit in Image Studio" (`[data-action="editInImageStudio"]`) with the flag on, and not with the flag off.
-3. Copy shots with `npm run help:shot -- <planning/app/shots/x.png> docs/help/image/images/x.png`, reference them from `docs/help/image/image-studio.md`, regenerate offline help, run the MAP check.
-4. Full `npm test` + `npm run build` once before the last commit; fidelity/UI self-check does not apply (dev-flag shell, no board).
+## Checkpoints
+1. Run planning/app/checks/strip-multiband.mjs at 1366x768 and 1440x900 (shots in all 7 themes + 5-band shot + GR shot),
+   Read the shots. Done when the difference table (element | expectation | app | fixed / reason) is in the report.
+2. Usability: with 5 bands the editor shows 32 knobs in one grid - judge whether per-band grouping (e.g. a band selector
+   or one row per band) is needed; keyboard Tab order and focus ring on the Bands segment. Done when the verdict names it.
+3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
 
-# Manager decisions
-- Capture has no still result (records video/audio only): no Capture entry point; do not add one.
-- Export drops all metadata; slim shell only; no layers.
+## Manager decisions (carried over from R12b-multiband, claude-opus)
+- Minimum-phase Linkwitz-Riley crossovers only; linear phase not built (needs long FIR latency + per-insert buffers);
+  listed under Limits in the help page.
+- One GR meter (most reduction of any band); per-band meters would need a Meter/protocol change - not in scope.
+- Bands and Look-ahead are choices (not automatable): band count restarts state, look-ahead changes the PDC latency.

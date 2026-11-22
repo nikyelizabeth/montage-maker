@@ -15,6 +15,8 @@ const H = 96
 const TOP = [11, 23]
 const AXIS_Y = H - 3
 const RATIO_Y = H - 17
+/** Crossover lines end here: a clear gap above the axis tick labels (font ~9-10 units high, baseline AXIS_Y). */
+const AXIS_LINE_END = AXIS_Y - 15
 const x = (f: number): number => (Math.log10(Math.min(20000, Math.max(20, f)) / 20) / 3) * W
 const y = (db: number): number => H / 2 - (Math.max(-24, Math.min(24, db)) / 24) * (H / 2 - 26)
 const tickText = (f: number): string => (f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`)
@@ -37,7 +39,8 @@ export function MultibandVisual({ ins, meter }: { ins: MusicInsert; meter: React
           const right = x(b.lo) > W * 0.8
           return (
             <g key={b.n}>
-              <line className="fx-dyn-thr" data-testid="fx-mb-crossover" x1={x(b.lo)} x2={x(b.lo)} y1={0} y2={H} />
+              {/* stops above the axis label row, so a crossover near 100 Hz / 1 kHz / 10 kHz never strikes through the tick text */}
+              <line className="fx-dyn-thr" data-testid="fx-mb-crossover" x1={x(b.lo)} x2={x(b.lo)} y1={0} y2={AXIS_LINE_END} />
               <text className="fx-mb-xlabel" data-testid="fx-mb-crossover-label" x={x(b.lo) + (right ? -3 : 3)} y={TOP[i % 2]} textAnchor={right ? 'end' : 'start'}>{mbHz(b.lo)}</text>
             </g>
           )

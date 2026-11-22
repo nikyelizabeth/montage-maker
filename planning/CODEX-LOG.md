@@ -1,3 +1,5 @@
+2026-11-21 | UIREVIEW-R12b-multiband | Agent: claude-opus | see git log | done | verdict PASS: strip-multiband 18/18 at 1366x768 + 1440x900 before and after fix, shots read; medium (crossover lines struck through 100 Hz / 1 kHz ticks) fixed in multibandVisual + test 8/8, help shot refreshed; per-band rows adequate, Tab order + rings OK; 3 low held, no fix task
+2026-11-21 | FIX-REVIEW-1.7.1-ml | Agent: claude | 3939ba0f6 | done | scheduled Go Live now needs liveStudio flag + acked editor (entry defers, fires on ack), shared go-live path + LIVE notify; typecheck clean, 24/24 live tests
 2026-11-21 | BC-chat-alerts | Agent: claude | see git log | partial | sanitizer/buffer/broker + 10 adversarial tests pass, typecheck clean; no provider qualifies (all deferred); IPC/overlay/help index/full test+build moved to 1200z3-BC-chat-alerts-b
 2026-11-21 | PREP-1.7.0 | Agent: claude | see git log | done | what's-new 1.7.0 entry (Live Studio dark, no RTMP/vcam-driver claims), offline help regenerated, typecheck + help tests 11/11; QA-1.7.0b done + REVIEW PASS confirmed; ready for R-release-1.7.0
 2026-11-21 | QA-1.7.0 | Agent: claude | no commit | partial | typecheck, npm test 6776/6788 pass 0 fail, build, audit, journeys, budgets OK; health:check FAIL (obsImport complexity 72) and docs:map:check stale; queued 1200z1 fix + 1200z2 re-run
@@ -34,3 +36,6 @@
 2026-11-21 | IMG-core-c | Agent: claude | 16f6a4bbc+ | partial | Player "Edit in Image Studio" (flag-gated), typecheck clean, image-studio tests 7/0, build OK; harness check written but navigation fails -> 1400a10d
 2026-11-21 | FIX-tests-sealed-assistant-and-clean-tree | Agent: claude | b79761f6b | partial | sealed test needle p1 matched random ciphertext (fixed); assistantSuggest not reproducible; npm test 6812/0 twice, typecheck clean; generated outputs committed
 2026-11-21 | IMG-core-d | Agent: claude | (this commit) | done | fixed unbound workspace.image/image.editIn commands (real app bug), 2 harness checks ALL PASS, help+offline help+MAP, npm test 6846/0, build OK
+2026-11-21 | REVIEW-1.7.1 | Agent: claude | none (report only) | done | 1 HIGH: scheduled Go Live lacks editor/flag guard -> FIX-REVIEW-1.7.1-ml (proposed in report); decoy, key handling, user-initiated gating OK
+2026-11-21 | QA-1.7.1 | Agent: claude | none | waiting | FIX-REVIEW-1.7.1-ml never existed/ran (HIGH open); created queue/1300z1b-FIX-REVIEW-1.7.1-ml.md; no checks run
+2026-11-21 | QA-1.7.1 | Agent: claude | none | waiting | FIX-REVIEW-1.7.1-ml (queue 1300z1b) still queued, HIGH open; no checks run (2nd waiting)
