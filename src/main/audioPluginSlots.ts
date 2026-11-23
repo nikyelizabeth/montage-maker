@@ -5,7 +5,7 @@
  * service's `pluginSlot` events into slot notices for the renderer (only ids, plugin names and fixed texts; no paths).
  * Electron-free; works with any AudioService. One instance per playback session (the main window's music session).
  */
-import { INSTRUMENT_SLOT, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
+import { INSTRUMENT_SLOT, isInstrumentSlot, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
 import { STATE_NOT_RESTORED_NOTICE, decodeBase64 } from '../shared/plugins/pluginState'
 import { StateAssembler, stateChunks, validatePluginStateEvent, type PluginStateEvent } from '../shared/plugins/pluginStateProtocol'
 import { validatePluginEditorEvent, type PluginEditorEvent, type PluginEditorOp } from '../shared/plugins/pluginEditorProtocol'
@@ -289,6 +289,13 @@ export class PluginSlotRelay {
     return out
   }
 
+  /** MX-racksd2: the rack slots k (service slot -1 - k) the service runs for `chain` now. */
+  rackSlots(chain: string): Set<number> {
+    const out = new Set<number>()
+    for (const k of this.running.keys()) { const [c, slot] = splitKey(k); if (c === chain && slot < 0) out.add(-1 - slot) }
+    return out
+  }
+
   /** Brings the service's slots in line with `section`. Calls run one after the other. */
   sync(section: SectionLike): Promise<void> {
     this.last = section
@@ -395,7 +402,7 @@ export class PluginSlotRelay {
    */
   private async stagedLaunch<L extends { trusted: boolean; path: string }>(w: HostedSlot, planned: L): Promise<{ stage: string | null; launch: L } | null> {
     if (planned.trusted) return { stage: null, launch: planned }
-    const after = w.slot === INSTRUMENT_SLOT ? 'The track is silent.' : 'Audio passes through.'
+    const after = isInstrumentSlot(w.slot) ? 'The track is silent.' : 'Audio passes through.'
     const stager = this.deps.stager
     if (!stager) { this.refused(w, `${w.plugin.name} could not start. ${STAGE_TEXT['no-stager']} ${after}`); return null }
     if (this.needSweep) { this.needSweep = false; await stager.sweep().catch(() => undefined) }
@@ -541,7 +548,7 @@ export class PluginSlotRelay {
     if (e.state === 'crashed' && (e.reason === 'crashed' || e.reason === 'hung')) this.deps.pluginFailed?.(r.uid, e.reason)
     this.deps.emit({
       chain: e.track, slotId: r.slotId, pluginName: r.name, state: e.state,
-      message: slotStateText(r.name, e.state, e.reason, r.trusted, e.slot === INSTRUMENT_SLOT, e.detail), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
+      message: slotStateText(r.name, e.state, e.reason, r.trusted, isInstrumentSlot(e.slot), e.detail), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
       ...(e.cpu !== undefined ? { metrics: { cpu: e.cpu, peakCpu: e.peakCpu ?? e.cpu, memoryMb: e.memoryMb ?? 0, underruns: e.underruns ?? 0, hostLate: e.hostLate } } : {}),
       ...(e.outputBuses !== undefined ? { outputBuses: e.outputBuses } : {}), ...(e.outputs !== undefined ? { outputs: e.outputs } : {}), // DAW-G2
     })

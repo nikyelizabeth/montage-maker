@@ -4,6 +4,8 @@
  * scan cache by uid (+ category); the binary is re-checked by handle in the service (size/mtime from the cache entry).
  */
 import { getStandardLayout } from '../music/channelLayout'
+import { RACK_HOSTED_LIMIT } from '../music/rack'
+import { rackServiceSlot, rackSlotIds, trackRack } from '../music/rackWire'
 import { containerNameFor, loadDecision, type ProjectPluginPolicy, type SandboxSubject } from '../sandbox/policy'
 import { negotiateBus } from './busNegotiation'
 import { readChain, slotView, type PluginRef, type PluginStateBlob } from './pluginState'
@@ -52,7 +54,8 @@ export interface SlotSkip { chain: string; slotId: string; message: string }
 export const HOSTED_LIMIT_NOTICE = `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now. Audio passes through this slot.`
 /** DAW-E3b: a track plays one hosted instrument (the first instrument slot of its chain). */
 export const ONE_INSTRUMENT_NOTICE = 'Not running: a track plays one instrument plugin (the first one in its list).'
-export const MASTER_INSTRUMENT_NOTICE = 'Not running: an instrument plugin needs an instrument track.'
+export const RACK_INSTRUMENT_NOTICE = 'Not running: a rack layer needs an instrument plugin.'
+export const MASTER_INSTRUMENT_NOTICE ='Not running: an instrument plugin needs an instrument track.'
 
 interface SectionLike { tracks?: unknown; master?: unknown }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -72,10 +75,10 @@ export function installedPlugins(cache: ScanCache): PluginDescription[] {
 export function hostedSlots(section: SectionLike, installed: readonly PluginDescription[]): { slots: HostedSlot[]; skipped: SlotSkip[] } {
   const slots: HostedSlot[] = []
   const skipped: SlotSkip[] = []
-  const chains: { chain: string; raw: unknown; midi: boolean }[] = []
-  if (Array.isArray(section.tracks)) for (const t of section.tracks) if (isObj(t) && typeof t['id'] === 'string') chains.push({ chain: t['id'], raw: t['pluginSlots'], midi: t['type'] === 'instrument' }) // same rule as the model's setPluginSlots
-  if (isObj(section.master)) chains.push({ chain: MASTER_CHAIN, raw: section.master['pluginSlots'], midi: false })
-  for (const { chain, raw, midi } of chains) {
+  const chains: { chain: string; raw: unknown; midi: boolean; rack: boolean; ids: string[] }[] = []
+  if (Array.isArray(section.tracks)) for (const t of section.tracks) if (isObj(t) && typeof t['id'] === 'string') chains.push({ chain: t['id'], raw: t['pluginSlots'], midi: t['type'] === 'instrument', rack: trackRack(t) !== null, ids: rackSlotIds(t) }) // same rule as the model's setPluginSlots
+  if (isObj(section.master)) chains.push({ chain: MASTER_CHAIN, raw: section.master['pluginSlots'], midi: false, rack: false, ids: [] })
+  for (const { chain, raw, midi, rack, ids } of chains) {
     const c = readChain(raw)
     if (c.status !== 'ok') continue
     let n = 0
@@ -84,6 +87,15 @@ export function hostedSlots(section: SectionLike, installed: readonly PluginDesc
       if (r.status !== 'ok') continue
       const view = slotView(r, installed)
       if (view.engine !== 'host') continue
+      if (rack) { // MX-racksd2: a rack track hosts its first RACK_HOSTED_LIMIT plugins as instruments at slots -1 - k (k = list index)
+        const k = ids.indexOf(r.slot.id)
+        if (k < 0 || k >= RACK_HOSTED_LIMIT) { skipped.push({ chain, slotId: r.slot.id, message: HOSTED_LIMIT_NOTICE }); continue }
+        if (r.slot.plugin.category !== 'instrument') { skipped.push({ chain, slotId: r.slot.id, message: RACK_INSTRUMENT_NOTICE }); continue }
+        const mixR = Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1
+        const foundR = installed.find((p) => p.uid === r.slot.plugin.uid && p.category === r.slot.plugin.category)
+        slots.push({ chain, slot: rackServiceSlot(k), slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix: mixR, restore: view.restoreState && r.slot.state ? r.slot.state : null, keepBlob: view.status === 'version-differs', pluginVersion: foundR?.version ?? r.slot.plugin.version })
+        continue
+      }
       const mix = Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1
       const found = installed.find((p) => p.uid === r.slot.plugin.uid && p.category === r.slot.plugin.category)
       const state = {
