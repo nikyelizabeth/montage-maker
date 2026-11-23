@@ -1,49 +1,25 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (MX-effects-pack)
-Done: cp1 audit, cp2 five inserts (20..24) + sync/ping-pong verified, cp3 typecheck + targeted + native dsp tests, MAP n/a (no module added to docs/MAP.md contracts)
-Next action: none for this task; follow-ups listed in planning/reports/MX-effects-pack.md (factory presets, help page in lane B)
-Failing: none
-Files in progress (uncommitted): none of mine (baselines / styles.css / nodeEdit.ts were dirty before this task)
-
-# Task
+﻿# Task
 
 Status: done
-Id: MX-effects-pack
-Release: 1.8.7
+Id: QA-1.8.5b
+Release: 1.8.5
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
-Size: large
-Overlap-ok: yes
-Depends: MX-contract
-Owns: src/shared/audioInserts.ts (+ related insert param tables); native/audio-service DSP for new insert types only (phaser, auto-filter, transient shaper, stereo imager, bitcrusher/lo-fi) and verified delay/chorus/flanger tempo-sync/ping-pong params; src/renderer insert editors for those types only; test/audio-inserts*.test.ts / native insert fixtures; docs/MAP.md if regenerated; planning/reports/MX-effects-pack.md
-Must-not-touch: racks/launcher/expression/tempo UI files (other MX-*); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; replacing shipped EQ/dynamics/convReverb; RT allocations/locks; hardware device settings
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<insert-related>.test.ts; native insert parity via planning/hw.ps1 when DSP touched; full npm test + build:native before final if last A DSP commit of stage
-Patent: record DSP notes in report
+Size: small
+Depends: QA-1.8.5
+Owns: scripts/ui-audit/featureReport.ts; src/renderer/src/components/music/Arrangement.tsx (complexity only); planning/reports/QA-1.8.5b.md
+Must-not-touch: scripts/health baseline (never run --update); stable checkout/data; queues
+Tests: npm run typecheck; npm run health:check; tests covering featureReport and Arrangement (node --import ./test/ts-hooks.mjs --test ...)
 
 # Goal
-Ship the **effects pack** remainder (MS-1): add missing creative inserts (phaser, auto-filter, transient shaper, stereo imager, bitcrusher/lo-fi) with bypass/automation/PDC/render parity; **verify** existing delay/reverb/chorus/flanger tempo-sync and ping-pong are real parameters (not preset-only). Fold drafts 508003â€“508006 + FX half of 508010.
-
-# Acceptance
-- New types appear in INSERT_TYPES + native FxType with fixture coverage (impulse/modulation/quantize where applicable).
-- Existing delay/chorus/flanger sync/ping-pong proven or fixed; no second insert bus.
-- Automation, bypass, latency reporting, preview/export parity; additive project fields only.
-- Behind `musicStudio`; nothing in exposed-commands.json; no RT alloc/lock on audio thread.
-
-# Done when
-Targeted tests quote real output; typecheck green; ledger gaps for effects pack closed.
+Clear the two health:check failures found by QA-1.8.5 so the 1.8.5 gate can close.
 
 # Checkpoints
-1. Audit MX-contract + INSERT_TYPES + Dsp.h. Done when patch plan written.
-2. Implement missing inserts + verify sync/ping-pong. Done when acceptance fixtures pass.
-3. Typecheck + targeted/native tests; MAP; commit.
-
-# Manager rules (1.8.7 Music expansion)
-- Additive only; no RT alloc/lock; no GPL; OWNER-PRESENT for real-device soak if claimed.
-- PREP version = next after 1.8.6 (ask manager if unclear); R Depends PREP + R-release-1.8.6.
+1. `commandBucket` in scripts/ui-audit/featureReport.ts (complexity 53, threshold 40): replace the branching with a lookup table or split into helpers, behaviour unchanged. Done when its tests pass and health:check no longer lists it.
+2. `Arrangement` (40 -> 41): remove one branch by extracting a small helper, no behaviour or visual change; clips keep thumbnails/waveforms. Done when health:check reports no growth there.
+3. Run typecheck and `npm run health:check`; it must print no FAIL. Then write the report with `Result: done`.
 
 # Manager decisions
-- Merge four draft effect tasks into one Id; do not re-queue shipped delay/reverb/chorus/flanger as greenfield.
-
-## Manager notes
-- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.
+- Do not update the health baseline. Reduce complexity instead.
+- No product or UI change; harness paused.
