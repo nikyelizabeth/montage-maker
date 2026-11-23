@@ -25,6 +25,7 @@ import { PluginEditorsList } from './PluginEditorsList'
 import { LoopBrowserHost } from './LoopBrowserHost'
 import { AdrCueHost } from './AdrCuePanel'
 import { SfxSpottingHost } from './SfxSpottingPanel'
+import { DialogueConformHost } from './DialogueConformPanel'
 import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -403,6 +404,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <LoopBrowserHost />
       <AdrCueHost />
       <SfxSpottingHost />
+      <DialogueConformHost />
     </div>
   )
 }

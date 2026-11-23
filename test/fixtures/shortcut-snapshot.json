@@ -2646,6 +2646,13 @@
     "local": false,
     "menu": []
   },
+  "music.dialogueConform": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.showKeyboard": {
     "shortcut": null,
     "also": [],

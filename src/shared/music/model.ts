@@ -43,6 +43,7 @@ import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
 import { AdrError, isEmptyAdr, parseAdr, type AdrSection } from './adrCues'
+import { applyDialogueConform, DialogueConformError, isEmptyPictureChangeMap, parsePictureChangeMap, type ConformMove, type PictureChangeMap } from './dialogueConform'
 import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
@@ -219,6 +220,8 @@ export interface MusicSection {
   objectAudio?: ObjectAudioSection
   /** POST-ADR, optional: the ADR cue list (see `adrCues.ts`). Absent when empty, so older projects resave unchanged. */
   adr?: AdrSection
+  /** POST-conform, optional: the picture-change map for dialogue conform (see `dialogueConform.ts`). Absent when empty, so older projects resave unchanged. */
+  pictureChange?: PictureChangeMap
   [unknown: string]: unknown
 }
 
@@ -475,6 +478,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
     ['objectAudio', () => parseObjectAudio(s.objectAudio)],
     ['adr', () => parseAdr(s.adr)],
+    ['pictureChange', () => { if (s.pictureChange !== undefined) parsePictureChangeMap(s.pictureChange) }],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
@@ -704,6 +708,10 @@ export type MusicCommand =
   | { op: 'setObjectAudio'; objectAudio: unknown | null }
   /** POST-ADR: replaces the whole ADR cue list (one undo step). null or an empty list removes the key. */
   | { op: 'setAdr'; adr: unknown | null }
+  /** POST-conform: replaces the picture-change map (null or an empty list removes the key). */
+  | { op: 'setPictureChange'; pictureChange: unknown | null }
+  /** POST-conform: applies a previewed dialogue conform (moves/trims of existing clips) and consumes the map, as one undo step. Sources are never modified. */
+  | { op: 'conformDialogue'; moves: ConformMove[] }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -859,6 +867,8 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setSurroundPan: 'Change surround pan',
   setObjectAudio: 'Change objects',
   setAdr: 'Change ADR cues',
+  setPictureChange: 'Change picture changes',
+  conformDialogue: 'Conform dialogue',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -1863,11 +1873,31 @@ function runSetAdr(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setAdr' }>
   return isEmptyAdr(next) ? (rest as MusicSection) : { ...s, adr: next }
 }
 
+/** POST-conform: replaces the picture-change map. */
+function runSetPictureChange(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPictureChange' }>): MusicSection | Refusal {
+  const { pictureChange: _old, ...rest } = s
+  if (cmd.pictureChange === null) return s.pictureChange === undefined ? s : (rest as MusicSection)
+  let next: PictureChangeMap
+  try { next = parsePictureChangeMap(cmd.pictureChange) } catch (e) { return no(e instanceof DialogueConformError ? e.message : 'The picture changes are invalid') }
+  return isEmptyPictureChangeMap(next) ? (rest as MusicSection) : { ...s, pictureChange: next }
+}
+
+/** POST-conform: moves/trims clips per a previewed plan and removes the map (so it cannot be applied twice); one undo restores both. */
+function runConformDialogue(s: MusicSection, cmd: Extract<MusicCommand, { op: 'conformDialogue' }>): MusicSection | Refusal {
+  if (!Array.isArray(cmd.moves) || cmd.moves.length === 0 || cmd.moves.length > MUSIC_CAPS.clips) return no('There is nothing to conform.')
+  let tracks: MusicTrack[]
+  try { tracks = applyDialogueConform(s.tracks, cmd.moves) } catch (e) { return no(e instanceof DialogueConformError ? e.message : 'The conform plan is invalid') }
+  const { pictureChange: _old, ...rest } = s
+  return { ...(rest as MusicSection), tracks }
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
   if (cmd.op === 'setObjectAudio') return runSetObjectAudio(s, cmd)
   if (cmd.op === 'setAdr') return runSetAdr(s, cmd)
+  if (cmd.op === 'setPictureChange') return runSetPictureChange(s, cmd)
+  if (cmd.op === 'conformDialogue') return runConformDialogue(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)

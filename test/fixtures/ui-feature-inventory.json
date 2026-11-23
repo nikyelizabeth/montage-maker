@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 586,
+    "commands": 587,
     "menuEntries": 260,
     "withShortcut": 140,
     "localShortcuts": 159,
-    "commandSearchOnly": 334,
+    "commandSearchOnly": 335,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -9122,6 +9122,51 @@
           "kind": "panel",
           "where": "Ctrl K › Spot sound effects… (Labs: SFX spotting)",
           "label": "Spot sound effects…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.dialogueConform",
+      "label": "Conform dialogue to picture change…",
+      "shortLabel": "Conform",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "DialogueConformHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Conform dialogue to picture change…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform)",
+          "label": "Conform dialogue to picture change…",
           "via": "registry"
         }
       ],

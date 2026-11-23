@@ -200,6 +200,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.dialogueConform',
+    name: 'Dialogue conform',
+    description:
+      '1.8.9 work-ahead: after a picture change, preview and apply the moves and trims for your dialogue clips from a list of picture inserts and deletes (one undo step, sources untouched). Ctrl K › Conform dialogue to picture change. Not the Library conform. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.objectAudio',
     name: 'Object audio',
     description:
