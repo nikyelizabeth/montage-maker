@@ -3,6 +3,11 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-22 Documents + Video — owner pass repro2 (FIX-ui-owner-pass-studios-repro2)
+- Documents: "Created <kind> document." (and mind map, storyboard, math, PDF) now goes to the app notification toast (`pushToastNotification`) instead of the in-workspace status line; failures stay inline. Shot: owner-pass-documents-created-mirage-1366x768.png (bell badge 1, no `documents-status`).
+- 1-item preview with a 2-panel layout: not reproduced in the harness (fixture had two media items, both panels filled); the preview keeps the layout's panels as drawn. KEEP, no change; revisit only with an owner project that shows it.
+- Wide windows (2560x1440, 5120x1440): Video Quick/Advanced and Music Video keep their gutters; no padding change.
+
 ## 2026-11-22 Music — Mixer owner pass (FIX-mixer-layout-owner-pass; broken-things pass only, Mixer V3 redesign follows)
 - Task: FIX-mixer-layout-owner-pass · Lane A · Agent: Claude. Tier: Flexible (placement, grouping, labels), brand/visual identity untouched.
 - What: (1) Mix page strips (92-176 px) are followed directly by Master and the LUFS card (MixerV2), no isolated Master at the far edge. (2) Tools area is a grid of whole panels (auto-fit 280 px columns, Monitoring/Mastering two columns wide), panel headings left-aligned, no sideways scroll; docked Tools capped at 32vh/300 px and, on windows under 820 px high, the strip board keeps 340 px and the Mix page scrolls to the Tools. (3) The unfinished Master assistant (Warm/Balanced/Open/Create master) is removed from the UI until the DSP exists. (4) GR/WIDTH/PHASE label column widened (WIDTH no longer cut to "WIDTI"); values stay "—" until the engine reports them. (5) Strip and tool numbers use the UI font with tabular figures (segment font read 0.0 as 8.8). (6) Filter tabs never wrap. (7) Empty insert slots show "+" (not "–"); the pan ring carries a "Pan" caption.

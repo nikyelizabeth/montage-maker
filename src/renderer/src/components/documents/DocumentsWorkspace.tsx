@@ -28,6 +28,7 @@ import { markdownPreviewSafe, safeViewerFor } from '../../../../shared/documents
 import { Button, TextArea, TextField } from '../../ui'
 import { EmptyState } from '../EmptyState'
 import { useProjectState } from '../../store/project'
+import { pushToastNotification } from '../../store/notifications'
 import {
   deleteDocument,
   discardDocumentDraft,
@@ -307,7 +308,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus(
+    pushToastNotification(
       format === 'script' ? 'Created script document.' : format === 'markdown' ? 'Created Markdown document.' : 'Created text document.'
     )
   }
@@ -319,7 +320,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created mind map.')
+    pushToastNotification('Created mind map.')
   }
 
   const createStoryboard = (): void => {
@@ -329,7 +330,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created storyboard.')
+    pushToastNotification('Created storyboard.')
   }
 
   const createMath = (): void => {
@@ -339,7 +340,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created math document.')
+    pushToastNotification('Created math document.')
   }
 
   const createPdf = (): void => {
@@ -350,7 +351,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
         return
       }
       setWs((s) => openTab(s, id))
-      setStatus('Created PDF document.')
+      pushToastNotification('Created PDF document.')
     })()
   }
 
