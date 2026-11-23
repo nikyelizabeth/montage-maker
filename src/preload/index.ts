@@ -1173,6 +1173,8 @@ const api = {
     },
     /** POST-delivery-wiring: save the post cue sheet (CSV or text) through the save dialog; sealed `.mmenc` when the project is protected. Reply `{ ok, file, sealed }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
     saveCueSheet: (kind: 'csv' | 'txt', text: string, base: string): Promise<unknown> => ipcRenderer.invoke('postCue:save', kind, text, base),
+    /** POST-spectral-render: render a clip's saved spectral recipe from its real source into a new audio file. Reply `{ ok, made, bytes }` or `{ ok: false, error, stale? }`. */
+    spectralRender: (section: unknown, trackId: string, clipId: string, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:spectral:render', section, trackId, clipId, refs),
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
       /** DAW-D16b: `mode` 'realtime' records the track while the transport plays it (forced by main for real-time-only inserts). */

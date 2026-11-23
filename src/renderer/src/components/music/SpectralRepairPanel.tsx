@@ -3,7 +3,9 @@ import { readMusic } from '../../../../shared/music/model'
 import { applyRegions, regionFromSelection, spectrogram, SpectralRepairError, parseSpectral, type Spectrogram, type SpectralMode, type SpectralRecipe, type SpectralRegion } from '../../../../shared/music/spectralRepair'
 import { registerCommands } from '../../store/commands'
 import { musicCommand } from '../../store/musicEdits'
-import { useProjectState } from '../../store/project'
+import { getDocumentSerial, getState, useProjectState } from '../../store/project'
+import { sectionRefs } from '../../../../shared/audioPlayback'
+import { spectralRenderCommands, type RepairedAudio } from '../../../../shared/music/spectralCommands'
 import { Button, Dialog, Select, TextField } from '../../ui'
 import { InfoTip } from '../InfoTip'
 import { labsFlagEnabled } from '../LabsSettingsSection'
@@ -12,7 +14,7 @@ import { labsFlagEnabled } from '../LabsSettingsSection'
  * POST-spectral spectral repair (Ctrl K › Spectral repair…, Labs: Spectral repair). Pick an audio clip, load its source file for
  * analysis, see the spectrogram, mark time/frequency regions (drag, or type the numbers), choose Reduce or Fill, and save the recipe on
  * the clip (one undo step). The source file is never modified. The decoded audio and the spectrogram live in this panel's memory only and
- * are dropped when it closes; nothing is written to disk here. Rendering a repaired file is an offline main-process job (not in this cut).
+ * are dropped when it closes; nothing is written to disk here. "Render repaired copy" is an offline main-process job (audio:spectral:render) that re-reads the real source, checks its hash and writes a new file (encrypted for a protected project).
  */
 export const SPECTRAL_LABS_ID = 'labs.spectralRepair'
 const MAX_SECONDS = 120
@@ -165,6 +167,27 @@ export function SpectralRepairPanel({ onClose }: { onClose: () => void }): React
     } catch (e) { setNote(e instanceof Error ? e.message : 'Could not play the preview.') }
   }
 
+  /** Offline job in main: decodes the clip's real source, checks its hash against the saved recipe, writes a repaired COPY and swaps the clip to it (one undo). */
+  const renderCopy = async (): Promise<void> => {
+    if (!section || !existing || regions !== null) return
+    setBusy(true); setNote('Making the repaired copy…')
+    try {
+      const serial = getDocumentSerial()
+      const reply = (await window.api.audio.spectralRender(section, trackId!, clipId!, sectionRefs(section))) as { ok?: boolean; error?: string; stale?: boolean; made?: RepairedAudio } | undefined
+      if (!reply?.ok || !reply.made) { setNote(reply?.error ?? 'The repaired copy could not be made.'); return }
+      const after = readMusic(getState().project.music)
+      if (serial !== getDocumentSerial() || after.status !== 'ok') { setNote('The project changed while the copy was being made. Nothing was changed.'); return }
+      const cmd = spectralRenderCommands(after.section, trackId!, clipId!, reply.made)
+      if ('reason' in cmd) { setNote(cmd.reason); return }
+      const why = musicCommand(cmd)
+      setNote(why ?? 'The clip now plays the repaired copy. Your original file is untouched; Undo switches back.')
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'The repaired copy could not be made.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Dialog title="Spectral repair" size="L" onClose={onClose} className="spectral-dialog" actions={<Button data-testid="spectral-close" onClick={onClose}>Close</Button>}>
       <div className="spectral-head">
@@ -210,6 +233,7 @@ export function SpectralRepairPanel({ onClose }: { onClose: () => void }): React
           )}
           <div className="spectral-actions">
             <Button onClick={listen} disabled={!loaded || list.length === 0} data-testid="spectral-listen" title="Hear the first 20 seconds with the repair applied; nothing is saved">Listen to repair</Button>
+            <Button onClick={() => void renderCopy()} disabled={busy || !existing || regions !== null} data-testid="spectral-render" title={existing ? (regions !== null ? 'Save the repair on the clip first' : 'Make a new audio file with the saved repair applied and play it on this clip (one undo step); the original file is not changed') : 'Save a repair on the clip first'}>Render repaired copy</Button>
             <Button kind="primary" onClick={save} disabled={!loaded} data-testid="spectral-save" title="Save the regions as a recipe on the clip (one undo step)">Save repair on clip</Button>
           </div>
           {note ? <p className="ui-hint" role="status" aria-live="polite" data-testid="spectral-note">{note}</p> : null}

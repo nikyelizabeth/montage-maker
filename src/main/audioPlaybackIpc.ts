@@ -26,7 +26,7 @@ import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '
 import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
-import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
+import { MAX_REF_LENGTH, mediaKey, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
 import { applyVcas } from '../shared/music/vca'
 import { applyModulation } from '../shared/music/modulation'
 import { exportWavSizeProblem } from '../shared/channelMask'
@@ -39,6 +39,7 @@ import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { writeDmeManifest } from './dmeManifest'
+import { renderSpectralRepair } from './spectralRender'
 import { cueSheetFileName } from '../shared/music/postCueSheet'
 import { planDmeDelivery } from '../shared/music/dmeDelivery'
 import { notifyJobs, registerExternalJobs } from './jobs'
@@ -905,6 +906,36 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     return deriveFromPlan(planned.plan, refs, undefined, offlineTransform(planned.plan))
+  })
+
+  /**
+   * POST-spectral-render: renders a clip's saved spectral recipe from its real source into a NEW audio file (encrypted for a
+   * protected profile, no plaintext temp). The window sends the section, the track/clip and the media refs; the recipe, the clip and
+   * the source hash are all read or computed here. Reply `{ ok, made: { source, clipId }, bytes }` or `{ ok: false, error, stale? }`.
+   */
+  handle('audio:spectral:render', async (_e, raw: unknown, trackRaw: unknown, clipRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof trackRaw !== 'string' || typeof clipRaw !== 'string' || trackRaw.length > 200 || clipRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const recipe = m.section.spectral?.recipes.find((r) => r.trackId === trackRaw && r.clipId === clipRaw)
+    const clip = m.section.tracks.find((t) => t.id === trackRaw && t.type === 'audio')?.clips?.find((c) => c.id === clipRaw)
+    if (!recipe || !clip) return { ok: false, error: 'Save a spectral repair on this clip first.' }
+    const ref = refs[mediaKey(clip.media)]
+    if (!ref) return { ok: false, error: 'The clip\'s audio file is not available.' }
+    const domain = activeAudioProtectionDomain()
+    if (!domain && (isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
+    const media = await resolveMedia(ref, m.section.sampleRate)
+    if (!media.ok) return { ok: false, error: media.error }
+    const dir = path.join(app.getPath('userData'), 'derived-audio')
+    await mkdir(dir, { recursive: true })
+    const dest = domain
+      ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
+      : plainDest(dir)
+    const sourceName = (m.section.sources ?? []).find((s) => s.id === clip.media.id)?.name ?? 'clip'
+    const r = await renderSpectralRepair({ recipe, media: { input: media.input, sourceChannels: media.sourceChannels }, bin: FFMPEG, sampleRate: m.section.sampleRate, dest, newId: () => randomUUID(), name: `Repaired ${sourceName}`.slice(0, 200) })
+    return r.ok ? { ok: true, made: { source: r.source, clipId: randomUUID() }, bytes: r.bytes } : { ok: false, error: r.error, ...(r.stale ? { stale: true } : {}) }
   })
 
   async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {
