@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
 Last commit: see git log (FIX-mixer-tools-float-move-resize)
-Done: code, unit tests, full npm test
-Next action: run harness check + Mirage/Light 1366x768 shots for the floating tools panel.
+Done: code, unit tests, full npm test, harness check mixer-tools-float-ui.mjs (4/4 pass), Mirage + Light shots, qaUi/shortcut/automation/uiSecurity 113/113
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: FIX-mixer-tools-float-move-resize
 Release: 1.8.4b
 Lane: A
