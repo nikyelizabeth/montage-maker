@@ -42,6 +42,7 @@ import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
+import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
@@ -213,6 +214,8 @@ export interface MusicSection {
   comps?: Comp[]
   /** NOTES-contract, optional: notes pinned to a time or range (samples). Stamps `requires: ['project-notes']`. */
   timelineNotes?: TimelineNote[]
+  /** IMM-objects, optional: objects and beds (see `objectAudio.ts`). Absent when empty, so older projects resave unchanged. */
+  objectAudio?: ObjectAudioSection
   [unknown: string]: unknown
 }
 
@@ -467,6 +470,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
     ['sources', () => validateSources(s.sources)],
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
+    ['objectAudio', () => parseObjectAudio(s.objectAudio)],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
@@ -693,6 +697,7 @@ export type MusicCommand =
   | { op: 'setMasterFormat'; format: SurroundPanFormat | null }
   /** R12b: merges `pan` into the track's surround panner settings (missing fields keep their value or the default). */
   | { op: 'setSurroundPan'; id: string; pan: Partial<SurroundPan> }
+  | { op: 'setObjectAudio'; objectAudio: unknown | null }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -846,6 +851,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setPanLaw: 'Change pan law',
   setMasterFormat: 'Change master format',
   setSurroundPan: 'Change surround pan',
+  setObjectAudio: 'Change objects',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -1828,9 +1834,21 @@ function runSurround(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMaste
   return mapTrack(s, t.id, (x) => ({ ...x, surroundPan: pan }))
 }
 
+/** IMM-objects: replaces the whole object/bed section (one undo step). null or an empty section removes the key. */
+function runSetObjectAudio(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setObjectAudio' }>): MusicSection | Refusal {
+  const { objectAudio: _old, ...rest } = s
+  if (cmd.objectAudio === null) return s.objectAudio === undefined ? s : (rest as MusicSection)
+  let next: ObjectAudioSection
+  try { next = parseObjectAudio(cmd.objectAudio) } catch (e) { return no(e instanceof ObjectAudioError ? e.message : 'object audio is invalid') }
+  const ids = new Set(s.tracks.map((t) => t.id))
+  for (const x of [...next.objects, ...next.beds]) if (!ids.has(x.trackId)) return no(`${x.name}: no such track`)
+  return isEmptyObjectAudio(next) ? (rest as MusicSection) : { ...s, objectAudio: next }
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
+  if (cmd.op === 'setObjectAudio') return runSetObjectAudio(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)

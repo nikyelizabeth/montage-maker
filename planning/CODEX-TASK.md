@@ -1,43 +1,51 @@
-﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) FIX-NOTES-timeline-review cp3
-Done: cp1 (point chips show text), cp2 (clip-note tag shows note; inline ClipNoteEditor), cp3 (Notes lane / Badges toolbar chips); report written
-Next action: none (task done); re-review planning/queue/2170a05b-UIREVIEW-NOTES-timeline-b.md runs next.
+﻿## STATE (updated 2026-11-23 by Claude)
+Last commit: see git log (IMM-objects TS model + gain law)
+Done: cp1 audit, cp2 model + TS law + setObjectAudio, cp3 typecheck + targeted tests
+Next action: run planning/queue/2350a10b-IMM-objects-native-ui.md (native renderer, automation lanes, protocol, UI)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Kind: fix
-Model: opus
-Agents: claude-opus
-Id: FIX-NOTES-timeline-review
-Release: project-notes
+Id: IMM-objects
+Release: 1.8.8
 Lane: A
-Size: small
-Depends: UIREVIEW-NOTES-timeline
-Owns: src/renderer/src/components/notes/, src/renderer/src/store/timelineNotes.ts, src/renderer/src/store/markerEdits.ts, src/renderer/src/components/TimelineView.tsx (clip-note tag + notes.clipNote only), src/renderer/src/components/music/ (Music studio sub-bar only, for the lane/badge toggles), test/notesTimeline.test.tsx, test/fixtures/ui-feature-inventory.json, planning/reports/UI-FEATURE-INVENTORY.md, docs/MAP.md, planning/reports/FIX-NOTES-timeline-review.md, planning/queue-hold/2170a05b-UIREVIEW-NOTES-timeline-fix.md
-Must-not-touch: native/, project format/contracts (shared/music/projectNotes.ts schema), baselines, planning/reports/fidelity/SIGNOFF.md
+Model: opus
+Agents: claude
+Size: large
+Overlap-ok: yes
+Depends: IMM-contract
+Owns: src/shared/music/objectAudio.ts (new); src/shared/music/model.ts (+ additive object/bed fields only); src/shared/music/commands.ts / automation*.ts as needed for object position automation; native/audio-service/src/ObjectRenderer.h (new); native/audio-service/src/SurroundPanner.h (extend distance/size only if contract requires â€” never fork law); src/shared/audioProtocol.ts + src/main/audioService* wiring for object render only; src/renderer/src/components/music/ObjectPanner*.tsx (new); src/renderer/src/components/music/SurroundPanner.tsx (reuse hooks only); src/shared/commands.ts registry entries for object panner; test/objectAudio*.test.ts / native object fixtures; docs/MAP.md if regenerated; planning/reports/IMM-objects.md
+Must-not-touch: binaural/ADM/calibration UI files (other IMM-*); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; rebuilding channelLayout registry; RT allocations/locks; hardware device settings; Dolby SDK
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<object-related>.test.ts; native object/surround parity via planning/hw.ps1 when DSP touched; full npm test + build:native before final if last A DSP commit of stage
+Patent: record spatial DSP notes in report
 
 # Goal
-Fix the three medium differences from planning/reports/UIREVIEW-NOTES-timeline.md (boards ProjectNotes.png, ProjectNotes-video.png).
+Ship **object authoring + 3D panner**: optional object/bed data on the music model (stable ids, portable coordinates, automation on the sample clock), native objectâ†’layout render reusing the surround panner law, and a 3D object panner UI (top/side, numeric XYZ, keyboard nudge, automation write). Fold drafts 512004â€“512006 + queue-hold object-* + 5127 UI.
 
-## Checkpoints
-1. **Point notes show their text** (board "cue VO"). Point chips draw the first line of the note (`timelineNoteChipText`), auto width with an ellipsis, capped by the space to the next chip on the same row (keep the 24 px minimum hit target; `laneChips` gives point notes a text width, e.g. up to ~140 px, and still stacks overlaps into rows). Done when: a `notesTimeline` test renders a point note whose chip contains its text and is wider than 24 px; two close point notes don't overlap (separate rows or capped width).
-2. **Video clip-note tag shows the note** (board "reframe for lyric"). The tag shows the marker's note (first line, ellipsis) when it has one, and the name otherwise. `notes.clipNote` focuses the new marker's note field in Markers (or opens a small inline editor) so that typing fills the tag. No new project field. Done when: a test renders a range marker with `note` and the tag text equals the note's first line; a marker without a note still shows its name.
-3. **Visible lane/badge toggles** (board "Notes lane Â· on" / "Badges Â· on" in the Music sub-bar, right side). Add two shared toggle chips (shared `Button`/toggle component, tokens only, `aria-pressed`) bound to `notes.toggleLane` and `notes.toggleBadges` through the command registry (no duplicate implementation). Manager decision: show them in the Music/Music Video sub-bar in Advanced mode and whenever the Notes panel is open; hide them in Quick mode (board caption "beginners: one Notes button"). With the lane on and no notes, the lane shows empty with its "+", so the first note can be made without Ctrl K. Done when: a component test finds both chips in Advanced mode, clicking "Notes lane" shows the empty lane with "+", and they are absent in Quick mode.
+# Acceptance
+- Create/edit/delete objects/beds with undo; finite/range validation; additive save/load; old projects without objects byte-stable on resave; unknown-field retention.
+- Native tests: object at a speaker position feeds that speaker; constant-power sweep; automation at sample boundaries; zero objects = bit-identical to pre-change; stereo/no-object projects load no spatial object stage.
+- Offline render equals live for a deterministic fixture; no RT alloc/lock/IPC/disk on audio thread.
+- UI: registry commands (Ctrl K), shared tokens/components, keyboard + numeric alternatives, all themes; menu row preserved; no second page selector.
+- Behind Music immersive surfaces only as contract specifies; nothing in exposed-commands.json.
 
-Optional if cheap (low): point/region chip colour per note type (cue = accent/blue, idea/change = `--warn`), tokens only, readable in all themes.
+# Done when
+Targeted + native tests quote real output; typecheck green; ledger gaps for objects/3D panner closed; UIREVIEW may follow.
 
-## Checks
-`npm run typecheck`; `node --import ./test/ts-hooks.mjs --test test/notesTimeline.test.tsx`; the UI gate from AGENT-PROMPT rule 8; full `npm test` + `npm run build` before the last commit (CSS changes); `npm run ui:inventory`; `npm run docs:map:check`. Harness: if planning/NO-APP-HARNESS still exists, no app shots. Write "harness paused" and use `npm run mockup:shoot` if useful; otherwise re-shoot Music arrange (Mirage + Light + HC, 1366x768) and the Video timeline with a clip note, then compare with the boards. Respect AGENT-PROMPT rule 11: the tag never hides thumbnails.
+# Checkpoints
+1. Audit IMM-contract + model/automation/SurroundPanner. Done when patch plan + protocol bump (if any) named.
+2. Implement model + DSP + UI. Done when acceptance fixtures pass.
+3. Typecheck + targeted/native tests; MAP; commit; queue note for UIREVIEW-IMM-objects (manager places).
 
-## Follow-up (required)
-Write planning/queue-hold/2170a05b-UIREVIEW-NOTES-timeline-fix.md (Status: queued, Model: opus, Agents: claude-opus, Kind: uireview, Depends: FIX-NOTES-timeline-review), copying the structure of the UIREVIEW-NOTES-timeline task: targets ProjectNotes.png and ProjectNotes-video.png, and checks only these three differences. This is the cap: one UIREVIEW, one FIX, one re-review. Anything still left goes to queue-hold polish, not another FIX.
+# Manager rules (1.8.8 Immersive audio)
+- Additive only; no RT alloc/lock; no GPL; OWNER-PRESENT for real-device soak if claimed.
+- Stereo zero spatial load; never rebuild layout registry.
+- PREP version = next after 1.8.7 (ask manager if unclear); R Depends PREP + R-release-1.8.7.
 
-## Manager decisions (from the review)
-- No project format change: video clip notes stay Marker-based.
-- Toggles are Advanced tier plus "Notes panel open"; Quick mode keeps the single Notes button.
-- Lows not listed above (the "+" in the header, the 'auto' lane default, time-bound clip notes) are accepted as they are.
+# Manager decisions
+- Merge object-model + object-dsp + object-ui into one Id; do not re-queue surround panner as greenfield.
 
-Commit rule: one validated commit per checkpoint, with a subject ending `(<Agent>)`; report planning/reports/FIX-NOTES-timeline-review.md.
+## Manager notes
+- Apply must-fix items for this feature from planning/reports/IMM-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.
