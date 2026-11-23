@@ -3678,6 +3678,33 @@ static Engine::PoolFactory gSuiteFactory (int w)
 // ---- R12b-hardware-inserts: hardware insert (type 17). The device is simulated: a cable takes the send outputs 3-4 back to
 // inputs 1-2 after D frames, the round trip the ping would measure. The insert reports D to PDC, so the track through the
 // hardware lines up with a dry track exactly; without a device it is a pure D-frame delay; bypassed it keeps the latency.
+// AU-creative-fx: an amp reports its oversampling latency to PDC (also bypassed), a cabinet none; both render without allocation.
+static void testAmpCabinetChain()
+{
+    std::printf ("AU-creative-fx: amp + cabinet in a chain (PDC, bypass keeps latency)\n");
+    using mmdsp::FxType;
+    for (FxType t : { FxType::Amp, FxType::Cabinet })
+        for (bool bypass : { false, true })
+        {
+            InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; s.bypass = bypass;
+            mmdsp::defaultParams (t, s.p.data());
+            GraphSpec g; g.master = 1.0f; g.chains = true;
+            auto ta = track ("a", 1.0f, 0.0f, { click (1000, 0.5f) });
+            ta.inserts = { s };
+            g.tracks = { ta };
+            Engine e; e.setSampleRate (48000.0); Controller c (e);
+            CHECK (c.setGraph (g).empty(), "amp/cabinet graph accepted");
+            const int want = mmdsp::latencyFor (t, s.p.data(), 48000.0);
+            CHECK (c.pdcTotal() == want, "PDC reports the amp/cabinet latency (bypassed too)");
+            CHECK ((t == FxType::Amp) == (want > 0), "amp has latency, cabinet none");
+            c.play (0);
+            const Out o = renderAll (e, 4096, 128);
+            bool fin = true;
+            for (float v : o.l) fin = fin && std::isfinite (v);
+            CHECK (fin, "amp/cabinet render finite");
+        }
+}
+
 static void testHardwareInsert()
 {
     std::printf ("R12b-hardware-inserts: hardware insert (cable send 3-4 -> return 1-2, round trip -> PDC, no allocation)\n");
@@ -3894,6 +3921,7 @@ int main (int argc, char** argv)
     testPreFaderMeters();
     testInputTrim();
     testMetronomeClicks();
+    testAmpCabinetChain();
     testHardwareInsert();
     }
     Engine::poolFactory.store (nullptr);

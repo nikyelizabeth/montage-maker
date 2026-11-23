@@ -1,44 +1,47 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by claude)
+Last commit: see git log (AU-creative-fx)
+Done: cp1 native amp/cabinet + protocol 43 + DSP/RT tests; cp2 editors via generic InsertEditor, factory presets, vocal chains + apply/undo; cp3 typecheck, test:dsp/rt/native, full npm test, build, notices
+Next action: none (task done); AU-help-tutorials (lane B) documents amp/cabinet/vocal chains
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: PREP-1.8.4b
-Release: 1.8.4b
+Id: AU-creative-fx
+Release: 1.8.5
 Lane: A
-Model: sonnet
-Agents: claude,cursor
-Size: small
+Model: opus
+Agents: claude
+Size: large
 Overlap-ok: yes
-Depends: FIX-EXPRb-review, R-release-1.8.4, QA-1.8.4b
-Owns: package.json; package-lock.json (**only after manager names the runner version**); planning/reports/PREP-1.8.4b.md; static installer/check notes only (version strings, notices, DEPENDENCIES if any new deps)
-Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json; inventing a semver without manager answer
-Tests: static installer checks only; typecheck if docs/version touched; no live install
-Patent: distribution notices only
+Depends: AU-contract
+Owns: native/audio-service amp/cabinet insert sources only as named by AU-contract; src/shared/audioInserts.ts / audioProtocol.ts additive kinds; src/renderer music fx editors for amp/vocal chain presets; factory vocal-chain presets (licence-clean); test/*amp* *vocalChain* as added; planning/reports/AU-creative-fx.md; docs/MAP.md / docs/THIRD-PARTY-AUDIO.md / DEPENDENCIES if new deps; docs/FLAGS if temporary flag
+Must-not-touch: re-implementing convolution reverb (already shipped); Auto Montage / mix-tools / quantize / ai-music Owns; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; bundling third-party IRs without owner table; GPL DSP
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test relevant new tests; npm run build:native + npm run test:native via planning/hw.ps1 when native touched; full npm test + build before final
+Patent: check PATENT-CHECKLIST (amp sim)
 
 # Goal
-Prep milestone **1.8.4b**. **Do not invent the version string.** In the PREP report, **ask the manager which runner `-Version` to use** (no free semver slot between 1.8.4 and 1.8.5 â€” precedent documented in RELEASE-MAP). Only after the manager answers, bump package.json/package-lock.json to that version. Static installer checks only (NO live install/uninstall). Confirm no GPL/FBX/AE-dialect/network features advertised if deferred; PQ-8 notes if refresh ran at activation.
+Ship **creative audio effects remainder** of MX-15: amp + cabinet simulator for DI guitar/bass, and vocal chain presets (podcast/rap/singing/voice-over) built from existing strip processors. Fold old 5022. **Do not** re-queue convolution (5021 shipped).
 
 # Acceptance
-- Report explicitly asks (and later records) the manager-chosen version; no silent invent.
-- After manager answer: `package.json` / `package-lock.json` version field matches that choice.
-- Static checklist complete; no live install by agents.
-- QA-1.8.4b is Result: done with no critical/high open.
+- Amp/cabinet insert (or documented equivalent) with bypass, latency/PDC, automation; licence-clean factory presets only.
+- Vocal chain presets compose existing MX-6 processors; apply = undoable; protected presets sealed.
+- RT safety unchanged; video-only never starts audio; THIRD-PARTY-AUDIO / DEPENDENCIES updated if anything new.
+- UI editors reuse shared fx editor patterns; all themes.
 
 # Done when
-Version bump committed **only after manager names it**; PREP report committed; static checks listed; ready for runner R-release.
+Native + unit evidence quoted; typecheck green; convolution left untouched except optional preset references.
 
-# Manager rules (1.8.4b 3D + node + expressions)
-- Additive only; protected plaintext forbidden; no GPL/OBS/network claims for deferred items.
-- Nothing in exposed-commands.json.
-- **PREP must ask which version to use rather than inventing one.**
+# Checkpoints
+1. Native/protocol/insert kind + DSP tests. Done when bypass/latency fixtures pass.
+2. Editors + vocal presets + protected. Done when harness or unit proves apply/undo.
+3. typecheck + test:native; notices; commit.
+
+# Manager rules (1.8.5 Audio + Auto Montage)
+- Additive only; protected plaintext forbidden; no GPL/AGPL; no purchased IR packs; RT never waits; nothing in exposed-commands.json; OWNER-PRESENT for real-device.
+- PREP version = next after 1.8.4b (ask manager if unclear); R Depends PREP + R-release-1.8.4b.
 
 # Manager decisions
-- Prep = static only + version bump **after** manager answer.
-- Fold PQ8/debt notes into PREP report; not separate feature tasks.
-
-## Manager notes
-- Depends on the previous release so develop's version is never bumped past a release that has not published yet (release-auto reads the version from develop).
-
-## Manager decision (runner version, 2026-11-22)
-- Map row 1.8.4b ships with runner version **1.8.5** (1.8.4b had no free semver slot, so 3D = 1.8.5 and every later row moved up by one). Bump package.json AND package-lock.json to 1.8.5. The task Ids (PREP-1.8.4b, R-release-1.8.4b) stay as they are.
-
-Manager 2026-11-23 02:22: QA-1.8.4b open HIGH = qa:ui "browser real OS clicks" driver row (fileOk=false), unrelated to 1.8.5 code and not re-runnable while the owner has paused the live app harness. Accepted as a known untested row for 1.8.5; release notes must say "Browser capture real-click check not re-run (harness paused)". Re-run when NO-APP-HARNESS is removed (follow-up QA-1.8.4c in queue-hold).
+- Convolution = shipped (skip 5021); this Id is amp/vocal only.
+- Model opus (native DSP). No separate UIREVIEW unless a wholly new primary screen appears (default: reuse Effects on &lt;track&gt;).

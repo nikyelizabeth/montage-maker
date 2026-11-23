@@ -21,7 +21,7 @@ import type { MusicInsert } from '../src/shared/audioInserts'
 test('hardware insert type: id 17, defaults (send 3-4, return 1-2, not measured), offered in the + Insert menu', () => {
   assert.ok(INSERT_TYPES.includes('hardware'))
   assert.equal(INSERT_TYPE_ID.hardware, 17)
-  assert.equal(MAX_INSERT_KIND, 17)
+  assert.equal(MAX_INSERT_KIND, 19)
   assert.deepEqual(defaultParams('hardware'), [3, 1, 0, 0, 0, 0, 0])
   assert.equal(DEFAULT_MIX.hardware, 1)
   assert.equal(HW_INSERT_CHANNELS, 32)

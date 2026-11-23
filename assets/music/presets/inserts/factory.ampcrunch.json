@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.ampcrunch",
+  "name": "Crunch amp",
+  "type": "amp",
+  "mix": 1,
+  "params": [1, 20, 1, -1, 2, 80, -6, 2]
+}

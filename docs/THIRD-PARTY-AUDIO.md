@@ -42,3 +42,8 @@ ASIO SDK 2.3.4 is internal-test only and git-ignored (`MM_ASIO_SDK_DIR`); releas
 - **JUCE 9.0.5**, vendored at `native/third_party/JUCE` (owner's download; see its `VENDORED.txt`, `LICENSE.md`, `JUCE.spdx.json`). Starter tier (free while revenue < $20,000); nothing bought. Modules linked by `native/audio-service`: juce_core, juce_events, juce_audio_basics, juce_audio_devices (WASAPI shared; DirectSound, ASIO, web browser, curl, MP3 disabled).
 - **Toolchain on the dev machine:** CMake 4.4.5; Visual Studio 17 2022 Build Tools, MSVC 19.38.33133 (cl.exe 14.38.33130), Windows SDK 10.0.22621.0. CMake's Visual Studio generator finds MSVC itself.
 - Build: `npm run build:native` → `native/audio-service/build/Release/mm-audio-service.exe`; tests: `npm run test:native`.
+
+## Amp, cabinet and vocal chains (AU-creative-fx, 2026-11-23)
+- Amp (insert kind 18) and cabinet (kind 19) are original designs written in `native/audio-service/src/Dsp.h` (RBJ-cookbook biquads, tanh shapers, the existing oversampling cascade). No third-party code, no impulse response files, no named-amplifier model data, no GPL/AGPL; **no new dependency**. The cabinet is a synthesised minimum-phase voicing, so no IR pack is bundled or needed (convolution reverb is untouched). UI names are generic (Clean/Crunch/Lead/Bass DI; Open 1x12 ... Bass 8x10).
+- Vocal chains (podcast, rap, singing, voice-over) are compositions of existing factory insert presets (`src/shared/music/vocalChain.ts`); no new processor, no audio, no third-party preset.
+- Patent: amp simulation checked against `planning/legal/PATENT-CHECKLIST.md`: generic static waveshaping plus tone-stack EQ; no model-specific circuit emulation is claimed.

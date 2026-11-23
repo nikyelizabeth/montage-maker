@@ -17,7 +17,7 @@ import type { TempoMap } from '../../../../../shared/music/timebase'
 
 export const INSERT_NAMES: Record<InsertType, string> = {
   eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb',
-  parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'Convolution reverb', deEsser: 'De-esser', multiband: 'Multiband compressor', hardware: 'Hardware insert'
+  parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'Convolution reverb', deEsser: 'De-esser', multiband: 'Multiband compressor', hardware: 'Hardware insert', amp: 'Amp', cabinet: 'Cabinet'
 }
 
 /** Knob resolution on the 0..1 scale: 200 arrow steps end to end (Shift = a tenth, Page = ten). */

@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { readMusic } from '../../../../shared/music/model'
 import { chainChipLabels, type InsertChainPreset } from '../../../../shared/music/insertChainPresets'
+import { VOCAL_CHAINS } from '../../../../shared/music/vocalChain'
 import { pluginWhereUsed, whereUsedSummary } from '../../../../shared/music/pluginWhereUsed'
 import { cpuPercent } from '../../../../shared/music/pdcDisplay'
 import type { PluginRow } from '../../../../shared/plugins/scan'
@@ -13,7 +14,7 @@ import { InfoTip } from '../InfoTip'
 import { getState } from '../../store/project'
 import { slotRuntime, useAllSlotRuntime } from '../../store/plugins'
 import {
-  applyInsertChainPreset, chainTargetId, deleteInsertChainPreset, saveInsertChainPreset, useInsertChainPresets
+  applyInsertChainPreset, applyVocalChainToSelected, chainTargetId, deleteInsertChainPreset, saveInsertChainPreset, useInsertChainPresets
 } from '../../store/insertChainPresets'
 import { useSyncExternalStore } from 'react'
 import * as project from '../../store/project'
@@ -118,6 +119,20 @@ export function InsertChainPresetsPanel(): React.JSX.Element {
           + Save current insert chain
         </Button>
       </div>
+      <h4>Vocal chains</h4>
+      <ul className="mu-plugins-chain-list" data-testid="plugin-vocal-chains">
+        {VOCAL_CHAINS.map((v) => (
+          <li key={v.id} data-testid="plugin-vocal-chain-row">
+            <div className="mu-plugins-chain-body">
+              <strong>{v.name}</strong>
+              <span className="mu-note">{v.summary}</span>
+            </div>
+            <div className="mu-plugins-chain-actions">
+              <Button kind="ghost" data-testid="plugin-vocal-chain-apply" disabled={!target} title={target ? 'Apply to the selected track (one Undo step)' : 'Select a track first'} onClick={() => setMsg(applyVocalChainToSelected(v.id))}>Apply</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
       {msg ? <p className="mu-note" role="status" data-testid="plugin-chain-msg">{msg}</p> : null}
     </section>
   )

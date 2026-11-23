@@ -137,7 +137,7 @@ test('compiled INSTRUMENT_PRESETS match every factory polysynth JSON file (picke
 
 test('every insert preset loads, applies cleanly, and reopens with stable hash', () => {
   const files = listJson('inserts')
-  assert.equal(files.length, 52)
+  assert.equal(files.length, 59)
   const ids = new Set<string>()
   const reopenParts: string[] = []
   for (const file of files) {
@@ -172,7 +172,7 @@ test('every insert preset loads, applies cleanly, and reopens with stable hash',
 })
 
 test('FACTORY_PRESETS covers every bank insert id/name/params (strip parity)', () => {
-  assert.equal(FACTORY_PRESETS.length, 55)
+  assert.equal(FACTORY_PRESETS.length, 62)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   assert.equal(names.size, FACTORY_PRESETS.length, 'factory preset names unique')
   const byId = new Map(FACTORY_PRESETS.map((p) => [p.id, p]))

@@ -1445,6 +1445,70 @@ static double satAliasDbc (int os, double ampDb, int mode = 0)
     return 20.0 * std::log10 ((worst + 1e-30) / mag (k0));
 }
 
+// AU-creative-fx: amp (18) and cabinet (19): latency fixtures, response, bounded output, offline == RT for any block size.
+static void testAmpCabinet()
+{
+    std::printf ("amp + cabinet\n");
+    for (int os : { 1, 2, 4, 8 })
+    {
+        float p[kParams]; defaultParams (FxType::Amp, p);
+        p[0] = 0; p[1] = 0; p[7] = (float) os;
+        const int lat = latencyFor (FxType::Amp, p, kRate);
+        CHECK (lat == oversampleLatency (os), "amp latency = the oversampling cascade");
+        if (os == 8) continue;
+        Buf imp; imp.l.assign (512, 0.0f); imp.r.assign (512, 0.0f); imp.l[10] = imp.r[10] = 0.25f;
+        runT (FxType::Amp, p, imp, 64);
+        CHECK (peakIndex (imp.l, 0, 512) == 10 + lat, "amp impulse peak at the reported latency");
+    }
+    {
+        float p[kParams]; defaultParams (FxType::Cabinet, p);
+        CHECK (latencyFor (FxType::Cabinet, p, kRate) == 0, "cabinet reports no latency");
+        Buf imp; imp.l.assign (512, 0.0f); imp.r.assign (512, 0.0f); imp.l[10] = imp.r[10] = 0.25f;
+        runT (FxType::Cabinet, p, imp, 64);
+        bool fin = true; for (float v : imp.l) fin = fin && std::isfinite (v);
+        CHECK (fin, "cabinet impulse response finite");
+    }
+    // cabinet voicing: the low-pass takes the fizz out (10 kHz well below 1 kHz), the high-pass the rumble (40 Hz below 1 kHz)
+    for (int m = 0; m < 5; ++m)
+    {
+        const std::vector<std::pair<int, float>> set = { { 0, (float) m } };
+        const double mid = gainDb (FxType::Cabinet, set, 1000.0), hi = gainDb (FxType::Cabinet, set, 10000.0), lo = gainDb (FxType::Cabinet, set, 30.0);
+        std::printf ("  cabinet %d: 30 Hz %.1f dB, 1 kHz %.1f dB, 10 kHz %.1f dB\n", m, lo, mid, hi);
+        CHECK (hi < mid - 15.0, "cabinet: 10 kHz at least 15 dB below 1 kHz");
+        CHECK (lo < mid - 6.0, "cabinet: 30 Hz at least 6 dB below 1 kHz");
+    }
+    // amp tone stack (clean voicing, gain 0): treble +12 lifts 8 kHz, bass +12 lifts 60 Hz
+    {
+        const double flat = gainDb (FxType::Amp, { { 0, 0 }, { 1, 0 }, { 7, 1 } }, 8000.0, 0.05);
+        const double tre = gainDb (FxType::Amp, { { 0, 0 }, { 1, 0 }, { 4, 12 }, { 7, 1 } }, 8000.0, 0.05);
+        CHECK (tre > flat + 8.0, "amp treble +12 dB lifts 8 kHz");
+        const double lowFlat = gainDb (FxType::Amp, { { 0, 0 }, { 1, 0 }, { 5, 20 }, { 7, 1 } }, 60.0, 0.05);
+        const double lowBass = gainDb (FxType::Amp, { { 0, 0 }, { 1, 0 }, { 2, 12 }, { 5, 20 }, { 7, 1 } }, 60.0, 0.05);
+        CHECK (lowBass > lowFlat + 8.0, "amp bass +12 dB lifts 60 Hz");
+    }
+    // offline == RT, finite and bounded, for every voicing / cabinet model and any block size
+    bool same = true;
+    for (int v = 0; v < 5; ++v)
+        for (int os : { 1, 2, 4 })
+        {
+            const FxType t = v < 4 ? FxType::Amp : FxType::Cabinet;
+            float p[kParams]; defaultParams (t, p);
+            if (t == FxType::Amp) { p[0] = (float) v; p[1] = 36; p[2] = 4; p[4] = -3; p[7] = (float) os; }
+            else { p[0] = (float) (os + 1); p[1] = 3; }
+            Buf ref = noiseBuf (20000);
+            runT (t, p, ref, 480);
+            for (int block : { 64, 128, 333 })
+            {
+                Buf b = noiseBuf (20000);
+                runT (t, p, b, block);
+                same = same && hashBuf (b) == hashBuf (ref);
+            }
+            bool fin = true; for (float x : ref.l) fin = fin && std::isfinite (x) && std::fabs (x) < 8.0f;
+            CHECK (fin, "amp/cabinet output finite and bounded");
+        }
+    CHECK (same, "amp + cabinet: offline == RT for any block size (bit-identical)");
+}
+
 static void testSaturation()
 {
     std::printf ("saturation\n");
@@ -2076,6 +2140,7 @@ int main()
     testTempoEngine();
     benchTimeFx();
     testSaturation();
+    testAmpCabinet();
     testOversample();
     testOversampleDynamics();
     testUtility();

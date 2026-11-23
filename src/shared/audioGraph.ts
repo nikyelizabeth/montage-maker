@@ -61,7 +61,7 @@ export const KEY_INSERT_KINDS: readonly number[] = [4, 6]
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
 export const MAX_GRAPH_INSERT_PARAMS = 32
-export const MAX_INSERT_KIND = 17
+export const MAX_INSERT_KIND = 19
 /** Wire ids reserved for types that do not exist yet (G4 format note): refused. None at the moment. */
 export const RESERVED_INSERT_KINDS: readonly number[] = []
 /** Kinds and parameter counts a protocol 22 service knows; more needs protocol 23 (BUILTIN_FX_V2_PROTOCOL). */

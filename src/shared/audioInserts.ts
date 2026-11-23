@@ -9,10 +9,10 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware', 'amp', 'cabinet'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17, amp: 18, cabinet: 19 }
 /** Types offered in the "+ Insert" menu (a type whose editor is not finished is left out here while it ships dark). */
 export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES
 /** Hardware insert (native FxType 17): device channels it may address and the largest round trip it reports (kHwCh, kMaxHwLat). */
@@ -304,11 +304,31 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'channels', label: 'Channels', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Stereo', 'Mono'] },
     // the device rate the round trip was measured at (0 = not measured); the engine ignores it, the editor warns when it differs
     { key: 'measuredRate', label: 'Measured at', unit: 'Hz', min: 0, max: 384000, def: 0, hidden: true }
+  ],
+  // amp (native Dsp.h type 18, original design): tightness high-pass -> gain -> oversampled asymmetric shaper -> DC block -> tone
+  // stack (bass shelf 120 Hz, mid bell 700 Hz, treble shelf 3.2 kHz) -> level. Oversampling 2x / 4x / 8x adds the cascade's latency
+  // (SATURATION_LATENCY_FRAMES, reported to PDC); the voicing and oversampling choices are not automatable. Pair with a cabinet.
+  amp: [
+    { key: 'voicing', label: 'Voicing', unit: '', min: 0, max: 3, def: 1, steps: [0, 1, 2, 3], stepLabels: ['Clean', 'Crunch', 'Lead', 'Bass DI'] },
+    { key: 'gain', label: 'Gain', unit: 'dB', min: 0, max: 48, def: 18, automatable: true },
+    { key: 'bass', label: 'Bass', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
+    { key: 'mid', label: 'Mid', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
+    { key: 'treble', label: 'Treble', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
+    { key: 'tight', label: 'Tightness', unit: 'Hz', min: 20, max: 400, def: 80, automatable: true },
+    { key: 'level', label: 'Level', unit: 'dB', min: -24, max: 12, def: -6, automatable: true },
+    oversampleParam(2, true)
+  ],
+  // cabinet (native Dsp.h type 19): a synthesised speaker voicing (high-pass, cone resonance, upper-mid peak, 24 dB/oct low-pass),
+  // minimum-phase IIR: no impulse response files, no latency. Brightness moves the upper-mid peak (mic position).
+  cabinet: [
+    { key: 'model', label: 'Cabinet', unit: '', min: 0, max: 4, def: 2, steps: [0, 1, 2, 3, 4], stepLabels: ['Open 1x12', 'Combo 2x12', 'Closed 4x12', 'Bass 1x15', 'Bass 8x10'] },
+    { key: 'brightness', label: 'Mic brightness', unit: 'dB', min: -6, max: 6, def: 0, automatable: true },
+    { key: 'level', label: 'Level', unit: 'dB', min: -24, max: 12, def: 0, automatable: true }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1, amp: 1, cabinet: 1 }
 
 /** Saturation and compressor latency in frames per oversampling factor: the cascade's. */
 export const SATURATION_LATENCY_FRAMES = OVERSAMPLE_LATENCY_FRAMES
@@ -637,6 +657,15 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.convplate', name: 'Vocal plate', type: 'convReverb', mix: 0.22, params: [4, 20, 80, 100, 200, 0, 0, 0] },
   { id: 'factory.convcathedral', name: 'Cathedral (long)', type: 'convReverb', mix: 0.3, params: [3, 40, 100, 130, 120, 8000, -2, 0] },
   { id: 'factory.convspring', name: 'Guitar spring', type: 'convReverb', mix: 0.3, params: [5, 0, 100, 60, 150, 0, 0, 0] },
+  // amp: voicing (0 clean, 1 crunch, 2 lead, 3 bass DI), gain dB, bass, mid, treble dB, tightness Hz, level dB, oversampling;
+  // cabinet: model (0 open 1x12, 1 combo 2x12, 2 closed 4x12, 3 bass 1x15, 4 bass 8x10), mic brightness dB, level dB
+  { id: 'factory.ampclean', name: 'Clean amp', type: 'amp', mix: 1, params: [0, 6, 1, 0, 2, 60, -4, 2] },
+  { id: 'factory.ampcrunch', name: 'Crunch amp', type: 'amp', mix: 1, params: [1, 20, 1, -1, 2, 80, -6, 2] },
+  { id: 'factory.amplead', name: 'Lead amp', type: 'amp', mix: 1, params: [2, 32, 0, 2, 1, 110, -8, 4] },
+  { id: 'factory.ampbassdi', name: 'Bass DI drive', type: 'amp', mix: 1, params: [3, 10, 2, 0, 0, 35, -5, 2] },
+  { id: 'factory.cabopen', name: 'Open 1x12 cabinet', type: 'cabinet', mix: 1, params: [0, 0, 0] },
+  { id: 'factory.cabclosed', name: 'Closed 4x12 cabinet', type: 'cabinet', mix: 1, params: [2, 0, 0] },
+  { id: 'factory.cabbass', name: 'Bass 8x10 cabinet', type: 'cabinet', mix: 1, params: [4, 0, 0] },
   // de-esser: frequency Hz, threshold dB, range dB, release ms, mode (0 split, 1 wideband), listen
   { id: 'factory.deessvoice', name: 'Voice de-ess', type: 'deEsser', mix: 1, params: [6500, -32, 6, 60, 0, 0] },
   { id: 'factory.deesshigh', name: 'Bright voice de-ess', type: 'deEsser', mix: 1, params: [8000, -36, 8, 50, 0, 0] },
