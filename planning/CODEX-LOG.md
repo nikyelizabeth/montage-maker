@@ -195,3 +195,4 @@ PLACEHOLDER
 2026-11-23 | UIREVIEW-NOTES-suite-docs | claude-opus | report only | waiting | Agent: claude-opus; third waiting check: 2170a08 still ready, no report/shots; should go to queue-hold until it lands
 2026-11-23 | UIREVIEW-NOTES-suite-docs | claude-opus | report only | waiting | Agent: claude-opus; fourth waiting check: 2170a08 still ready, never ran, no report/shots; manager please park this review or run 2170a08 first
 2026-11-23 | IMM-objects | Claude | pending | partial | Agent: Claude; object/bed model + setObjectAudio + TS gain law + 8 tests green; native/automation/UI moved to queue/2350a10b
+2026-11-23 | IMM-objects-native-ui | Claude | pending | partial | Agent: Claude; checkpoint 1 (object lane props + 2 tests, 14/14 green); cp 2-5 moved to queue/2350a10c
