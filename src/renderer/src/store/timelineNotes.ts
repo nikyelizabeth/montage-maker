@@ -51,13 +51,39 @@ export interface LaneChip {
   row: number
 }
 
-/** Pure layout of the lane: chip position and width in px (point notes get a minimum width), overlap rows. */
+/** Widest point chip (board "cue VO": about 140 px); its first line is ellipsised beyond this. */
+export const NOTES_POINT_MAX_W = 140
+/** Rough px per character of the xs chip font plus the chip's padding (layout estimate; CSS ellipsis does the exact cut). */
+const POINT_CHAR_W = 6.5
+const POINT_PAD_W = 18
+/** Gap kept between a point chip and the next note's start when its width is capped. */
+const POINT_GAP = 2
+
+/** Width a point chip wants for its first line: at least the hit target, at most NOTES_POINT_MAX_W. */
+export function pointChipWidth(text: string): number {
+  const chars = timelineNoteChipText(text).length
+  return chars === 0 ? NOTES_CHIP_MIN_W : Math.min(NOTES_POINT_MAX_W, Math.max(NOTES_CHIP_MIN_W, Math.ceil(chars * POINT_CHAR_W + POINT_PAD_W)))
+}
+
+/**
+ * Pure layout of the lane: chip position and width in px, overlap rows. Region chips span their range (minimum hit target); point
+ * chips are as wide as their first line (up to NOTES_POINT_MAX_W), capped by the space to the next note when that space is still a
+ * hit target, otherwise kept whole and stacked onto the next free row.
+ */
 export function laneChips(notes: readonly TimelineNote[] | undefined, sr: number, pps: number): LaneChip[] {
   const px = (s: number): number => (s / sr) * pps
   const ends: number[] = []
-  return sortedTimelineNotes(notes).map((n) => {
+  const sorted = sortedTimelineNotes(notes)
+  return sorted.map((n, i) => {
     const left = px(n.start)
-    const width = Math.max(NOTES_CHIP_MIN_W, n.end !== undefined ? px(n.end) - left : 0)
+    let width: number
+    if (n.end !== undefined) width = Math.max(NOTES_CHIP_MIN_W, px(n.end) - left)
+    else {
+      width = pointChipWidth(n.text)
+      const next = sorted[i + 1]
+      const room = next ? px(next.start) - left - POINT_GAP : Infinity
+      if (room >= NOTES_CHIP_MIN_W) width = Math.min(width, room)
+    }
     let row = ends.findIndex((e) => e <= left)
     if (row < 0) row = ends.length
     ends[row] = left + width

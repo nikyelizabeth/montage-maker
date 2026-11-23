@@ -86,7 +86,15 @@ test('pure: chips (region width, point minimum, overlap rows), next note, chip t
     { id: 'c', text: 'overlaps b', start: 15 * SR, end: 16 * SR }
   ]
   const chips = tl.laneChips(notes, SR, 10)
-  assert.deepEqual(chips.map((c) => [c.id, c.left, c.width, c.point, c.row]), [['a', 20, 24, true, 0], ['b', 100, 100, false, 0], ['c', 150, 24, false, 1]])
+  assert.deepEqual(chips.map((c) => [c.id, c.left, c.width, c.point, c.row]), [['a', 20, 51, true, 0], ['b', 100, 100, false, 0], ['c', 150, 24, false, 1]])
+  // FIX-NOTES-timeline-review cp1: point chips get a text width (cap 140), capped by the room to the next note, else stacked.
+  assert.equal(tl.pointChipWidth(''), 24)
+  assert.equal(tl.pointChipWidth('x'.repeat(50)), tl.NOTES_POINT_MAX_W)
+  const close = tl.laneChips([{ id: 'p1', text: 'cue VO and a long tail', start: 0 }, { id: 'p2', text: 'next cue', start: 6 * SR }], SR, 10)
+  assert.deepEqual(close.map((c) => [c.id, c.width, c.row]), [['p1', 58, 0], ['p2', 70, 0]], 'capped at the next note (60 px - 2 px gap)')
+  const tight = tl.laneChips([{ id: 'p1', text: 'cue VO', start: 0 }, { id: 'p2', text: 'next', start: 1 * SR }], SR, 10)
+  assert.deepEqual(tight.map((c) => [c.id, c.width, c.row]), [['p1', 57, 0], ['p2', 44, 1]], 'no room for a hit target: whole chip, next row')
+  for (const a of tight) for (const b of tight) if (a !== b && a.row === b.row) assert.ok(a.left + a.width <= b.left || b.left + b.width <= a.left, 'no overlap in a row')
   assert.equal(tl.nextTimelineNote(notes, 2 * SR)?.id, 'b')
   assert.equal(tl.nextTimelineNote(notes, 15 * SR), null)
   assert.equal(tl.timelineNoteChipText('first line\nsecond'), 'first line')
@@ -133,6 +141,9 @@ test('lane: hidden with no notes; region + point chips; click jumps to the start
   const chips = qa('notes-lane-chip')
   assert.deepEqual(chips.map((c) => c.dataset.kind), ['point', 'region'])
   assert.equal(chips[1].textContent, SECRET)
+  assert.equal(chips[0].textContent, 'cue VO', 'point chip shows its text')
+  assert.ok(parseFloat(chips[0].style.width) > 24, 'point chip wider than the 24 px hit target')
+  assert.doesNotMatch(chips[0].getAttribute('aria-label') ?? '', /cue VO/)
   assert.doesNotMatch(chips[1].getAttribute('aria-label') ?? '', /SECRET/, 'aria label says where, not the text')
   jumps.length = 0
   await click(chips[1])

@@ -1,54 +1,43 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) NOTES-all-view autocheck fix: typecheck null narrowing in test/notesAllView.test.tsx (after 0a10aed cp1-cp3)
-Done: cp1, cp2, cp3, autocheck typecheck fix
-Next action: none — task done; UIREVIEW 2170a06a (queue-hold) reviews it.
+Last commit: (this commit) FIX-NOTES-timeline-review cp1
+Done: cp1 (point chips show text)
+Next action: cp2 video clip-note tag shows the marker note; then cp3 sub-bar toggles.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
+Kind: fix
 Model: opus
 Agents: claude-opus
-Id: NOTES-all-view
+Id: FIX-NOTES-timeline-review
 Release: project-notes
 Lane: A
-Size: medium
-Depends: NOTES-timeline
-Owns: src/renderer/ (Notes panel / badges / lyrics follow / timeline NOTES lane only â€” keep bounded), src/shared/commands.ts (notes commands only), planning/app/checks/ (notes checks only), planning/app/shots/ (notes shots only), planning/reports/NOTES-all-view.md, docs/help/ only if this slice adds in-app ? links
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); destructive note migration; network/AI; native/
+Size: small
+Depends: UIREVIEW-NOTES-timeline
+Owns: src/renderer/src/components/notes/, src/renderer/src/store/timelineNotes.ts, src/renderer/src/store/markerEdits.ts, src/renderer/src/components/TimelineView.tsx (clip-note tag + notes.clipNote only), src/renderer/src/components/music/ (Music studio sub-bar only, for the lane/badge toggles), test/notesTimeline.test.tsx, test/fixtures/ui-feature-inventory.json, planning/reports/UI-FEATURE-INVENTORY.md, docs/MAP.md, planning/reports/FIX-NOTES-timeline-review.md, planning/queue-hold/2170a05b-UIREVIEW-NOTES-timeline-fix.md
+Must-not-touch: native/, project format/contracts (shared/music/projectNotes.ts schema), baselines, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-Project notes UI slice: All notes filters + done + Jump.
-Boards: ProjectNotes-all.png.
-Refs: ProjectNotes-NOTES.md, DESIGN-project-notes-concept.md.
-Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
-Notes never in logs/errors/automation descriptors.
+Fix the three medium differences from planning/reports/UIREVIEW-NOTES-timeline.md (boards ProjectNotes.png, ProjectNotes-video.png).
 
 ## Checkpoints
-1. All notes view: filter by track/type/status; tick done; Jump. Done when: ProjectNotes-all shot + tests.
-2. Shared components/tokens; register commands (no note body in descriptors). AGENT-PROMPT UI gate tests before final commit.
-3. Report planning/reports/NOTES-all-view.md with fidelity table; git add -f shots.
+1. **Point notes show their text** (board "cue VO"). Point chips draw the first line of the note (`timelineNoteChipText`), auto width with an ellipsis, capped by the space to the next chip on the same row (keep the 24 px minimum hit target; `laneChips` gives point notes a text width, e.g. up to ~140 px, and still stacks overlaps into rows). Done when: a `notesTimeline` test renders a point note whose chip contains its text and is wider than 24 px; two close point notes don't overlap (separate rows or capped width).
+2. **Video clip-note tag shows the note** (board "reframe for lyric"). The tag shows the marker's note (first line, ellipsis) when it has one, and the name otherwise. `notes.clipNote` focuses the new marker's note field in Markers (or opens a small inline editor) so that typing fills the tag. No new project field. Done when: a test renders a range marker with `note` and the tag text equals the note's first line; a marker without a note still shows its name.
+3. **Visible lane/badge toggles** (board "Notes lane Â· on" / "Badges Â· on" in the Music sub-bar, right side). Add two shared toggle chips (shared `Button`/toggle component, tokens only, `aria-pressed`) bound to `notes.toggleLane` and `notes.toggleBadges` through the command registry (no duplicate implementation). Manager decision: show them in the Music/Music Video sub-bar in Advanced mode and whenever the Notes panel is open; hide them in Quick mode (board caption "beginners: one Notes button"). With the lane on and no notes, the lane shows empty with its "+", so the first note can be made without Ctrl K. Done when: a component test finds both chips in Advanced mode, clicking "Notes lane" shows the empty lane with "+", and they are absent in Quick mode.
 
-## Platform fit
-- Reuses: Documents panel/dock patterns, lyric cueAt timing, command registry, sealed project IO
-- Registers: open/close Notes panel, create note, jump (ids only â€” never note body in audited args)
-- Specialised: Music/Video/Music Video notes chrome; lyrics follow playhead
-- Tests: contract round-trip; harness vs ProjectNotes*.png; UI gate tests if UI
-- New shared pattern?: no (prefer existing dock/panel)
-- Workflow: take/edit notes while composing without leaving the studio
-- Priority tier: Primary Notes button; Secondary badges/lane; Advanced All-notes filters; Rare help
-- Map: ui inventory for new commands/panels
-- Deviations: Flexible only; DESIGN-DECISIONS.md
+Optional if cheap (low): point/region chip colour per note type (cue = accent/blue, idea/change = `--warn`), tokens only, readable in all themes.
 
-# Manager decisions
-- Owner approved 2026-11-22. After Mixer V3 (via NOTES-contract Depends).
-- UIREVIEW 2170a06a-UIREVIEW-NOTES-all-view queued in hold. Cap: one FIX + one re-review.
+## Checks
+`npm run typecheck`; `node --import ./test/ts-hooks.mjs --test test/notesTimeline.test.tsx`; the UI gate from AGENT-PROMPT rule 8; full `npm test` + `npm run build` before the last commit (CSS changes); `npm run ui:inventory`; `npm run docs:map:check`. Harness: if planning/NO-APP-HARNESS still exists, no app shots. Write "harness paused" and use `npm run mockup:shoot` if useful; otherwise re-shoot Music arrange (Mirage + Light + HC, 1366x768) and the Video timeline with a clip note, then compare with the boards. Respect AGENT-PROMPT rule 11: the tag never hides thumbnails.
 
-# Done when
-Checkpoints green; Status done.
+## Follow-up (required)
+Write planning/queue-hold/2170a05b-UIREVIEW-NOTES-timeline-fix.md (Status: queued, Model: opus, Agents: claude-opus, Kind: uireview, Depends: FIX-NOTES-timeline-review), copying the structure of the UIREVIEW-NOTES-timeline task: targets ProjectNotes.png and ProjectNotes-video.png, and checks only these three differences. This is the cap: one UIREVIEW, one FIX, one re-review. Anything still left goes to queue-hold polish, not another FIX.
 
+## Manager decisions (from the review)
+- No project format change: video clip notes stay Marker-based.
+- Toggles are Advanced tier plus "Notes panel open"; Quick mode keeps the single Notes button.
+- Lows not listed above (the "+" in the header, the 'auto' lane default, time-bound clip notes) are accepted as they are.
 
-## Runner automatic check FAILED (2026-11-23T12:16:11)
-After commit(s) 4850b91..0a10aed: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-121609.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+Commit rule: one validated commit per checkpoint, with a subject ending `(<Agent>)`; report planning/reports/FIX-NOTES-timeline-review.md.

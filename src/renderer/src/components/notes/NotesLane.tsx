@@ -116,7 +116,7 @@ export function NotesLane({ section, sr, pps, width, headerW, onJump }: { sectio
                 }
               }}
             >
-              {c.point ? '' : timelineNoteChipText(n.text)}
+              {timelineNoteChipText(n.text)}
             </Button>
           )
         })}
