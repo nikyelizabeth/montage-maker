@@ -18,6 +18,7 @@ export const MAIN_BRANCH = 'main'
 export const MAX_BRANCHES = 16
 export const MAX_HISTORY = 100
 export const MAX_NAME = 80
+export const MAX_UNREADABLE = 64
 
 /** The branchable part of a project. Everything else (media list, render settings, panels, seed, notes) is shared. */
 export interface BranchDoc {
@@ -105,10 +106,26 @@ export function cleanBranches(raw: unknown): BranchesBlock | undefined {
   if (!isObj(raw) || !Array.isArray(raw.branches)) return undefined
   const seen = new Set<string>()
   const branches: Branch[] = []
+  // Entries this build cannot use (invalid, duplicate, or beyond the cap) are kept verbatim under `unreadable` so a save
+  // never silently deletes them (additive only). Bounded so a tampered file cannot grow the project.
+  const dropped: unknown[] = Array.isArray(raw.unreadable) ? [...raw.unreadable] : []
+  const drop = (r: unknown): void => {
+    if (dropped.length < MAX_UNREADABLE) dropped.push(r)
+  }
   for (const r of raw.branches) {
-    if (!isObj(r) || typeof r.id !== 'string' || !r.id || seen.has(r.id)) continue
+    if (branches.length >= MAX_BRANCHES) {
+      drop(r)
+      continue
+    }
+    if (!isObj(r) || typeof r.id !== 'string' || !r.id || seen.has(r.id)) {
+      drop(r)
+      continue
+    }
     const name = cleanName(r.name)
-    if (!name) continue
+    if (!name) {
+      drop(r)
+      continue
+    }
     seen.add(r.id)
     const base = cleanDoc(r.base)
     const head = cleanDoc(r.head)
@@ -127,7 +144,6 @@ export function cleanBranches(raw: unknown): BranchesBlock | undefined {
       ...(base ? { base } : {}),
       ...(head ? { head } : {})
     })
-    if (branches.length >= MAX_BRANCHES) break
   }
   if (!seen.has(MAIN_BRANCH) || branches.length < 2) return undefined
   const active = typeof raw.active === 'string' && seen.has(raw.active) ? raw.active : MAIN_BRANCH
@@ -143,7 +159,9 @@ export function cleanBranches(raw: unknown): BranchesBlock | undefined {
   void _a
   void _hi
   void _v
-  return { ...(rest as Record<string, unknown>), v: 1, active, branches, history: history.slice(-MAX_HISTORY) }
+  const { unreadable: _u, ...keep } = rest
+  void _u
+  return { ...(keep as Record<string, unknown>), v: 1, active, branches, history: history.slice(-MAX_HISTORY), ...(dropped.length ? { unreadable: dropped } : {}) }
 }
 
 export const usesBranches = (b: BranchesBlock | undefined): boolean => !!b && b.branches.length > 1
