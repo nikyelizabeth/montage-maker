@@ -163,8 +163,14 @@ function lower(plan: readonly SwitchSegment[], fps: Fps, which: 'video' | 'audio
     if (!angleId || from === null || state !== 'ready') continue
     const sourceId = srcOf(angleId)
     if (!sourceId) continue
-    const start = framesToSeconds(s.startFrame, fps)
-    const duration = framesToSeconds(s.endFrame, fps) - start
+    let start = framesToSeconds(s.startFrame, fps)
+    let duration = framesToSeconds(s.endFrame, fps) - start
+    // The angle does not exist yet (negative source time): delay the span so picture stays in sync; the gap stays black.
+    if (from < 0) {
+      start += -from
+      duration -= -from
+      if (duration <= 1e-9) continue
+    }
     const prev = out[out.length - 1]
     // Back-to-back spans of one angle that continue the same source time merge (no needless seam).
     if (prev && prev.angleId === angleId && Math.abs(prev.start + prev.duration - start) < 1e-9 && Math.abs(prev.in + prev.duration - from) < 1e-9) {

@@ -20,6 +20,8 @@ interface Host {
   sequences?: Sequence[]
   mainSequenceName?: string
   render?: { fps?: number }
+  /** Library items: multicam angles whose item is absent or `missing` expand to a gap (black), not their source. */
+  media?: ReadonlyArray<{ id: string; missing?: boolean }>
 }
 
 export type CompoundProblem = { kind: 'missing' | 'cycle' | 'depth' | 'malformed' | 'budget'; message: string }
@@ -131,13 +133,18 @@ export function flattenCompounds(p: Host): Arrangement {
   const flat = flattenSequences(p)
   if (!flat.multicam?.length) return flat
   const hit = multicamMemo.get(flat)
-  if (hit) return hit
-  const out = expandMulticam(flat, { fps: projectFps(p.render) })
-  multicamMemo.set(flat, out)
+  const sig = mediaSig(p.media)
+  if (hit && hit.sig === sig) return hit.out
+  const available = p.media ? new Set(p.media.map((m) => m.id)) : undefined
+  const online = p.media ? new Set(p.media.filter((m) => !m.missing).map((m) => m.id)) : undefined
+  const out = expandMulticam(flat, { fps: projectFps(p.render), available, online })
+  multicamMemo.set(flat, { sig, out })
   return out
 }
 
-const multicamMemo = new WeakMap<Arrangement, Arrangement>()
+/** Online state can flip in place, so the cache keys on the item ids and which are missing. */
+const mediaSig = (m: Host['media']): string => (m ? m.map((x) => (x.missing ? '!' : '') + x.id).join(',') : '')
+const multicamMemo = new WeakMap<Arrangement, { sig: string; out: Arrangement }>()
 
 function flattenSequences(p: Host): Arrangement {
   const a = p.arrangement

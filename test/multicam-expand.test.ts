@@ -107,3 +107,33 @@ test('flattenCompounds (shared by preview and export) expands multicam at the pr
   assert.equal(out.scenes[0]!.panels[0]!.clips.length, 3)
   assert.equal(flattenCompounds(p), out)
 })
+
+test('M1: flattenCompounds passes the library state: offline/absent angles leave a gap in preview and export', () => {
+  const a = arr()
+  const media = [{ id: 'srcA' }, { id: 'srcB', missing: true }]
+  const off = flattenCompounds({ arrangement: a, render: { fps: 25 }, media })
+  assert.deepEqual(off.scenes[0]!.panels[0]!.clips.map((c) => c.sourceId), ['srcA', 'srcA'])
+  const gone = flattenCompounds({ arrangement: a, render: { fps: 25 }, media: [{ id: 'srcA' }] })
+  assert.deepEqual(gone.scenes[0]!.panels[0]!.clips.map((c) => c.sourceId), ['srcA', 'srcA'])
+  // Same arrangement, same media array flipped online in place: result follows the state (no stale memo).
+  const m2 = [{ id: 'srcA' }, { id: 'srcB', missing: true as boolean | undefined }]
+  const p = { arrangement: a, render: { fps: 25 }, media: m2 }
+  assert.equal(flattenCompounds(p).scenes[0]!.panels[0]!.clips.length, 2)
+  m2[1]!.missing = undefined
+  assert.equal(flattenCompounds(p).scenes[0]!.panels[0]!.clips.length, 3)
+})
+
+test('M2: a negative offset delays the span start instead of clamping in to 0 (picture stays in sync)', () => {
+  let g = addGroup(undefined, 'Show')!.groups
+  g = addAngle(g, 'mc1', 'srcA', { offset: 0 })!.groups
+  g = addAngle(g, 'mc1', 'srcB', { offset: -2 })!.groups // angle B started 2 s late
+  g = cutToAngle(g, 'mc1', 1, 'a2', fps)!.groups // B cut at t=1: its source time is -1 (does not exist yet)
+  const host = { id: 'h', sourceId: null, start: 0, duration: 5, hold: 0, filter: 'none', in: 0, multicamRef: 'mc1' } as unknown as ClipInstance
+  const a = { scenes: [{ id: 's', panels: [{ id: 'p', index: 0, mirrorOf: null, clips: [host] }] }], multicam: g } as unknown as Arrangement
+  const out = expandMulticam(a, { fps }).scenes[0]!.panels[0]!.clips
+  const b = out.filter((c) => c.sourceId === 'srcB')
+  assert.equal(b.length, 1)
+  assert.equal(b[0]!.start, 2) // delayed by 1 s: gap [1,2) stays black
+  assert.equal(b[0]!.in, 0)
+  assert.equal(b[0]!.duration, 3) // still ends at the group end (5)
+})
