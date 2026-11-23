@@ -76,7 +76,7 @@ test('a macro change is one rackSet and no re-prepare; other changes take the fu
   assert.equal(rackOnlyChanges(a, section(track(null)), run), null) // rack removed
   assert.equal(rackOnlyChanges(a, b, () => new Set()), null) // nothing running: full sync
   const log: Record<string, unknown>[] = []
-  const live = new LiveInstruments({ request: async (q) => { log.push(q as never); return { ok: true } } } as never)
+  const live = new LiveInstruments({ request: async (q: unknown) => { log.push(q as never); return { ok: true } } } as never)
   assert.deepEqual(await live.rackSet(ch[0]!.track, ch[0]!.snapshot), { ok: true })
   assert.deepEqual(log.map((q) => q['type']), ['rackSet'])
   assert.ok(validateRequest({ type: 'rackSet', id: 1, track: 'i1', snapshot: ch[0]!.snapshot }).ok)

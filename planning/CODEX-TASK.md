@@ -1,6 +1,13 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by Claude)
+Last commit: 96eaae0b2 MX-racksd2 app wiring (fix commit follows)
+Done: cp1-cp3 (slot mapping, prepare/render rack, rackSet); autocheck typecheck fix (test/music-racks-app.test.ts implicit any)
+Next action: cp4 export-vs-preview agreement on a fixture, then full npm test, MAP regenerate, report planning/reports/MX-racksd2.md
+Failing: none (typecheck exit 0, music-racks-app 5/5)
+Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Id: MX-racksd2
 Release: 1.8.7
 Lane: A
@@ -26,3 +33,8 @@ MX-racksd delivered the native service side (rack instrument track in instrument
 - Rack stored as optional `track.rack`, MUSIC_VERSION stays 1; unreadable rack bypassed.
 - Rack slot k = plugin slot -1 - k; protocol 42, no bump; layers past 4 pass through.
 - Pass-through layers stay silent in the native rack.
+
+
+## Runner automatic check FAILED (2026-11-23T05:43:33)
+After commit(s) 834aa5f..96eaae0: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-054323.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
