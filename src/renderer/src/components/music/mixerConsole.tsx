@@ -14,36 +14,39 @@ import { registerCommands, runCommand } from '../../store/commands'
 import { musicCommand } from '../../store/musicEdits'
 import { INSERT_NAMES } from './fx/insertEditorModel'
 import { openStripSlots } from './InsertStrip'
-import { setChannelNavOpen } from './mixerNav'
+import { mixerNavState, setChannelNavOpen } from './mixerNav'
 import { snapshotPills } from './mixSnapshotPills'
 import {
-  CONSOLES, LATER_CONSOLES, MORE_CONSOLES, PRIMARY_CONSOLES, consoleLayout, leaveFocus, liveBanks, parseConsole, pickConsole, vocalChannels,
-  type ConsoleId, type ConsoleState,
+  CONSOLES, LATER_CONSOLES, MORE_CONSOLES, PRIMARY_CONSOLES, consoleLayout, initialConsoleState, leaveFocus, liveBanks, navOnSwitch, parseConsole,
+  pickConsole, vocalChannels, type ConsoleId, type ConsoleState,
 } from './mixerConsoleModel'
 
 const KEY = 'mm.mixerConsole'
 
 let state: ConsoleState = (() => {
   try {
-    const id = parseConsole(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null'))
-    return { id, previous: 'mixing' as ConsoleId }
+    return initialConsoleState(parseConsole(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null')))
   } catch {
-    return { id: 'mixing' as ConsoleId, previous: 'mixing' as ConsoleId }
+    return initialConsoleState('mixing')
   }
 })()
+/** The user's own channel-list choice from before Live / Vocal opened the list (memory only; restored when leaving them). */
+let savedNav: boolean | null = null
 const subs = new Set<() => void>()
 function set(next: ConsoleState): void {
   if (next === state) return
-  const changed = next.id !== state.id
+  const from = state.id
   state = next
-  if (changed) {
+  if (next.id !== from) {
     try {
       globalThis.localStorage?.setItem(KEY, JSON.stringify(next.id))
     } catch {
       /* memory only */
     }
-    // The workspace brings its own channel-list default (Live / Vocal show it); the user can still toggle it inside the workspace.
-    setChannelNavOpen(consoleLayout(next.id).nav)
+    // Live / Vocal open the channel list; leaving them restores the user's own choice. Other switches leave it alone.
+    const nav = navOnSwitch(from, next.id, mixerNavState().open, savedNav)
+    savedNav = nav.saved
+    setChannelNavOpen(nav.open)
   }
   for (const l of subs) l()
 }
@@ -68,7 +71,7 @@ export function useConsoleCommands(active: boolean): void {
     if (!active) return undefined
     const off = registerCommands(Object.fromEntries(CONSOLES.map((c) => [COMMAND_OF[c.id], { run: () => setMixerConsole(c.id) }])))
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape' || e.defaultPrevented || !consoleLayout(state.id).focus) return
+      if (e.key !== 'Escape' || e.defaultPrevented || !state.focus) return
       // Esc inside a field or an open menu belongs to that control.
       const t = e.target as HTMLElement | null
       if (t && (t.closest('input, textarea, select, [contenteditable="true"], details[open], [role="dialog"]'))) return
@@ -125,12 +128,12 @@ export function ConsoleSwitcher(): React.JSX.Element {
 /** Mix focus banner (MixerV3-live.png): says what is hidden and how to leave. */
 export function MixFocusBanner(): React.JSX.Element | null {
   const st = useMixerConsole()
-  if (!consoleLayout(st.id).focus) return null
+  if (!st.focus) return null
   return (
     <div className="mx-focus-banner" role="status" data-testid="mixer-focus-banner">
       <span className="mx-focus-tag">Mix focus</span>
-      <span className="small">Add row and overview hidden · Esc exits · audio unchanged</span>
-      <Button kind="ghost" data-testid="mixer-focus-exit" title="Leave mix focus (Esc): back to the previous console workspace" onClick={exitMixFocus}>
+      <span className="small">Add row hidden · Esc exits focus · audio unchanged</span>
+      <Button kind="ghost" data-testid="mixer-focus-exit" title={`Leave mix focus (Esc); you stay in ${consoleLayout(st.id).label}`} onClick={exitMixFocus}>
         Exit focus
       </Button>
     </div>
@@ -144,7 +147,7 @@ export interface ConsoleChannel { id: string; name: string; number: number; show
  * Recording = punch / record source / talkback / recorder tools; Mastering = master chain + mix/reference + mastering tools;
  * Live = scenes (saved mixes, one undo each) + banks of 8 + control surface (later); Vocal = lead/doubles jump + vocal chain.
  */
-export function ConsolePanel(p: { section: MusicSection; channels: readonly ConsoleChannel[]; selected: ReadonlySet<string>; onJump: (id: string) => void }): React.JSX.Element | null {
+export function ConsolePanel(p: { section: MusicSection; channels: readonly ConsoleChannel[]; selected: ReadonlySet<string>; onJump: (id: string) => void; armed?: number }): React.JSX.Element | null {
   const st = useMixerConsole()
   const openTools = (): void => { window.dispatchEvent(new Event('mm-open-mixer-tools')) }
   if (st.id === 'mixing') return null
@@ -154,6 +157,7 @@ export function ConsolePanel(p: { section: MusicSection; channels: readonly Cons
       <section className="mx-console-panel" data-testid="mixer-console-panel" data-console="recording" aria-label="Recording console">
         {head('Recording console')}
         <div className="mx-console-row">
+          <span className="mx-console-armed small" role="status" data-testid="mixer-rec-armed" title="Record-armed tracks in this recording session (arm with R on each strip)">Rec armed ×{p.armed ?? 0}</span>
           <Button data-testid="mixer-rec-punch" title="Turn punch recording on or off (needs punch-in and punch-out marks)" onClick={() => void runCommand('music.punchToggle')}>Punch</Button>
           <Button data-testid="mixer-rec-punch-in" title="Set the punch-in mark at the music playhead" onClick={() => void runCommand('music.punchIn')}>Punch in</Button>
           <Button data-testid="mixer-rec-punch-out" title="Set the punch-out mark at the music playhead" onClick={() => void runCommand('music.punchOut')}>Punch out</Button>

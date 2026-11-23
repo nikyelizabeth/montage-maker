@@ -87,13 +87,13 @@ The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layo
 
 | Workspace | What it adds under the strips |
 | --- | --- |
-| **Mixing** | Nothing: the full console. The channel list is off. |
-| **Recording** | **Punch**, **Punch in**, **Punch out**, **Record source…**, **Recorder & inputs…** (opens Tools) and **Talkback**. Cue 1–4 stay on the monitoring bar; arm tracks with **R** on each strip. |
+| **Mixing** | Nothing: the full console. |
+| **Recording** | **Rec armed ×N** (how many tracks are armed right now), **Punch**, **Punch in**, **Punch out**, **Record source…**, **Recorder & inputs…** (opens Tools) and **Talkback**. Cue 1–4 stay on the monitoring bar; arm tracks with **R** on each strip. |
 | **Mastering** | The master's effect chain in order (bypassed effects are marked), **Effects on Master…**, **Mix / Reference** and **Mastering tools…**. The loudness card stays beside the Master strip. |
-| **Live** | Larger **M**, **S** and **R** buttons, the channel list, and **mix focus**: the Add row and the overview row step aside (**Esc** or **Exit focus** goes back to the workspace you came from). **Scenes** are your saved mixes (see [mixer snapshots](mixer-snapshots.md)): click one to recall it (one undo step), **+ Scene** saves the current mix. **Bank** buttons jump to channels 1–8, 9–16 and so on. |
+| **Live** | Larger **M**, **S** and **R** buttons, the channel list, and **mix focus**: the Add row steps aside. **Esc** or **Exit focus** turns mix focus off and you stay in Live (large buttons, scenes and banks remain); click **Live** again to turn focus back on. If a VCA spill is open, the first **Esc** closes the spill and the next one leaves focus. To leave Live, pick another workspace. **Scenes** are your saved mixes (see [mixer snapshots](mixer-snapshots.md)): click one to recall it (one undo step), **+ Scene** saves the current mix. **Bank** buttons jump to channels 1–8, 9–16 and so on. |
 | **Vocal** | The channel list, a button for each vocal channel (names with Vox, Vocal, Lead vocal, Double, Harmony, BV…) and **Vocal chain…**, which opens the inserts of the selected channel. Effect presets are in each effect's editor. |
 
-**Production**, **Drum** and **Video Audio** in **More** and **Control surface** in Live are not built yet; they are shown greyed out. Switching back to **Mixing**, **Recording** or **Mastering** turns the channel list off; **Live** and **Vocal** turn it on. You can still turn it on or off inside any workspace.
+**Production**, **Drum** and **Video Audio** in **More** and **Control surface** in Live are not built yet; they are shown greyed out. **Live** and **Vocal** turn the channel list on; when you leave them, the list goes back to how you had it before. Other switches leave the list as you set it. You can still turn it on or off inside any workspace.
 
 ## Customize mixer
 

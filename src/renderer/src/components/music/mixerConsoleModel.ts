@@ -13,7 +13,7 @@ export interface ConsoleLayout {
   nav: boolean
   /** Large mute/solo/record buttons on every strip (Live). */
   big: boolean
-  /** Mix focus: the Add row and the overview navigator step aside; Esc returns to the previous workspace (Live). */
+  /** Mix focus on entry (Live): the Add row steps aside; Esc turns focus off and stays in the workspace. */
   focus: boolean
   /** One-line hint for the switcher button title (what the workspace emphasises). */
   title: string
@@ -43,19 +43,36 @@ export const isConsoleId = (v: unknown): v is ConsoleId => typeof v === 'string'
 export const parseConsole = (v: unknown): ConsoleId => (isConsoleId(v) ? v : DEFAULT_CONSOLE)
 export const consoleLayout = (id: ConsoleId): ConsoleLayout => CONSOLES.find((c) => c.id === id) ?? CONSOLES[0]
 
-export interface ConsoleState { id: ConsoleId; previous: ConsoleId }
+/**
+ * `focus` is mix focus, a sub-state of a focus workspace (Live): entering Live turns it on; Esc / Exit focus turns it off and the
+ * workspace stays (large M/S/R, scenes and banks remain). Leaving Live is done only with the switcher or a console command.
+ */
+export interface ConsoleState { id: ConsoleId; previous: ConsoleId; focus: boolean }
 
-/** Pick a workspace; the previous one is kept so Esc (mix focus) and "Exit" return to it. Same id = no change. */
+export const initialConsoleState = (id: ConsoleId): ConsoleState => ({ id, previous: DEFAULT_CONSOLE, focus: consoleLayout(id).focus })
+
+/** Pick a workspace (focus on when it has mix focus). Same id = no change, except picking Live again turns focus back on. */
 export function pickConsole(st: ConsoleState, id: ConsoleId): ConsoleState {
-  if (st.id === id) return st
-  return { id, previous: st.id }
+  const focus = consoleLayout(id).focus
+  if (st.id === id) return st.focus === focus ? st : { ...st, focus }
+  return { id, previous: st.id, focus }
 }
 
-/** Esc / Exit focus: back to the previous workspace (never back into a focus workspace; then Mixing). */
+/** Esc / Exit focus: focus off, the workspace stays. Nothing to leave = no change (a second Esc does nothing). */
 export function leaveFocus(st: ConsoleState): ConsoleState {
-  if (!consoleLayout(st.id).focus) return st
-  const back = consoleLayout(st.previous).focus ? DEFAULT_CONSOLE : st.previous
-  return { id: back, previous: st.id }
+  return st.focus ? { ...st, focus: false } : st
+}
+
+/**
+ * Channel list on a workspace switch. Live / Vocal open the list and remember the user's own choice; leaving them restores it.
+ * Other switches never touch the user's choice. `saved` is the remembered value (null = nothing remembered).
+ */
+export function navOnSwitch(from: ConsoleId, to: ConsoleId, open: boolean, saved: boolean | null): { open: boolean; saved: boolean | null } {
+  const a = consoleLayout(from).nav
+  const b = consoleLayout(to).nav
+  if (!a && b) return { open: true, saved: open }
+  if (a && !b) return { open: saved ?? open, saved: null }
+  return { open, saved }
 }
 
 export interface BankChannel { id: string; number: number }

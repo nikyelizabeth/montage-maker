@@ -976,7 +976,11 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const consoleOn = !docked && !isViewWindow()
   const consoleSt = useMixerConsole()
   const layout = consoleLayout(consoleOn ? consoleSt.id : 'mixing')
+  // Mix focus is a sub-state of Live: Esc turns it off and the Live layout (large M/S/R, scenes, banks) stays.
+  const focusOn = consoleOn && consoleSt.focus && layout.focus
   useConsoleCommands(consoleOn)
+  const recArm = useRecStrips()
+  const armedCount = recArm.available ? (recArm.status?.tracks ?? []).filter((t) => t.armed).length : 0
   const query = docked ? '' : nav.query
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => {
@@ -1015,9 +1019,11 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   }
   useEffect(() => {
     if (!spill) return
-    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) setSpill(null) }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+    // Innermost state first: capture phase so this runs before the mix-focus Esc (also on window), and preventDefault so that
+    // one Esc closes the spill only; focus exits on the next Esc.
+    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setSpill(null) } }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
   }, [spill])
   // G-4: Add VCA / Add macro act on the selected strips (Ctrl K and the Add row run the same registry commands).
   const selectionRef = useRef(selection)
@@ -1210,7 +1216,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       {/* MIX-v3-monitor-cues: always-on monitoring bar (main window Mix page only; audio IPC stays in the main window). */}
       {consoleOn ? <MixFocusBanner /> : null}
       {!docked && !isViewWindow() ? <MonitorBar /> : null}
-      {!docked && !layout.focus ? <MixerOverview channels={overviewChannels} /> : null}
+      {!docked ? <MixerOverview channels={overviewChannels} /> : null}
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       {!docked && nav.open ? <MixerNavSidebar channels={navChannels} onJump={jumpTo} /> : null}
@@ -1255,8 +1261,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       <MixerLoudnessBlock />
       {consoleOn ? <MixerCustomizePanel /> : null}
       </div>
-      {consoleOn ? <ConsolePanel section={section} channels={navChannels} selected={selection} onJump={jumpTo} /> : null}
-      <div className="mx-add" role="group" aria-label="Add routing track" hidden={layout.focus}>
+      {consoleOn ? <ConsolePanel section={section} channels={navChannels} selected={selection} onJump={jumpTo} armed={armedCount} /> : null}
+      <div className="mx-add" role="group" aria-label="Add routing track" hidden={focusOn}>
         <Button data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
           Add group
         </Button>

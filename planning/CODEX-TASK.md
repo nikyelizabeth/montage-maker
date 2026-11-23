@@ -1,57 +1,44 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-sends-inserts
-Done: 1, 2, 3, 4
-Next action: none — task done; UIREVIEW 2160a08a runs next.
+Last commit: (this commit) FIX-MIX-v3-workspaces-review
+Done: 1, 2, 3, 4, 5, 6, 7 (re-review already queued as 2160a06c)
+Next action: none; task done, re-review 2160a06c runs next.
 Failing: none
-Files in progress (uncommitted): none (entry dirt left unstaged: docs/HEALTH.md, styles.css, nodeEdit.ts, test/ui/baselines/*, planning/app/*)
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/baselines/nodeEdit.ts/styles.css left untouched)
 
 # Task
 
 Status: done
+Kind: fix
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-sends-inserts
+Id: FIX-MIX-v3-workspaces-review
 Release: mixer-v3
 Lane: A
-Size: medium
-Depends: MIX-v3-customize-clipboard
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-sends-inserts.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
+Size: small
+Depends: UIREVIEW-MIX-v3-workspaces
+Owns: src/renderer/src/components/music/mixerConsole.tsx, src/renderer/src/components/music/mixerConsoleModel.ts, src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/mixer.css, src/renderer/src/components/music/mixerNav.tsx, test/mixerV3Workspaces.test.tsx, docs/help/music/mixer-views.md, planning/reports/FIX-MIX-v3-workspaces-review.md, planning/queue/2160a06bb-UIREVIEW-MIX-v3-workspaces-fix.md
+Must-not-touch: native/, src/shared/commands.ts (no new commands), project format, baselines, planning/reports/fidelity/SIGNOFF.md
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/mixerV3Workspaces.test.tsx test/mixerV3Nav.test.tsx; AGENT-PROMPT rule 8 UI gate set
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **11, 12**: Send dest + numeric + pre/post; insert bypass + reorder.
-Boards: MixerV3.png, MixerV3-inspector.png.
-Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
-Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
+Fix the medium findings of planning/reports/UIREVIEW-MIX-v3-workspaces.md (read its table first). Layout/view state only: no level, route, sound or project change.
+
+## Manager decisions (made by the reviewer)
+- Mix focus becomes a sub-state of Live, not the whole Live workspace. Entering Live turns focus on. Esc / Exit focus turns focus **off and stays in Live**, so large M/S/R, scenes and banks remain. Leaving Live is done only with the switcher (or Ctrl K `music.console*`).
+- Esc handles the innermost state only: a VCA spill closes first. Focus exits on the next Esc.
+- The channel-list default per workspace must not overwrite the user's remembered choice. Remember the user's own value, then restore it when leaving Live/Vocal.
+- In focus, the overview row stays visible (board MixerV3-live.png shows it). Focus hides the Add row only.
 
 ## Checkpoints
-1. Sends show destination, numeric level, pre/post. Done when: shot + undo tests.
-2. Inserts: bypass + reorder on strip/inspector. Done when: shot + existing insert tests extended; no exposed-commands creep.
-3. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-4. Report planning/reports/MIX-v3-sends-inserts.md with fidelity table vs boards; git add -f shots.
+1. **Esc scope (review #1).** Add `focus` to the console state (pure model in mixerConsoleModel.ts): `pickConsole('live')` â†’ focus on; `leaveFocus` â†’ focus off, id unchanged. Banner hides when focus is off; Live panel and `.mx-big` stay. Done when: model tests prove Esc in Live keeps id 'live' with focus false, and a second Esc does nothing.
+2. **One Esc, one action (review #2).** The spill Esc handler (Mixer.tsx ~1003) calls `e.preventDefault()` when it closes a spill (the focus handler already skips `defaultPrevented`). Done when: component test with spill open + Live focus shows that one Esc closes the spill only and the console stays 'live' with focus on.
+3. **Channel list preference (review #3).** Switching workspace no longer forces `setChannelNavOpen(false)` for Mixing/Recording/Mastering. Live/Vocal open the list and remember the prior value; leaving them restores it. Done when: test: user opens list in Mixing â†’ Mastering â†’ Mixing keeps it open; user closed list â†’ Live (open) â†’ Mixing (closed again).
+4. **Overview in focus (review #4).** `MixerOverview` is no longer gated on `layout.focus`; focus hides the Add row only; banner text updated ("Add row hidden Â· Esc exits focus Â· audio unchanged"). Done when: test asserts overview present in Live focus.
+5. **Rec armed readout (review #7, low, cheap).** Recording panel shows "Rec armed Ã—N" (count of armed tracks, read-only status, `role="status"`). Done when: test with 2 armed tracks shows "Ã—2".
+6. Help: update docs/help/music/mixer-views.md Console workspaces section (Esc exits focus, not Live). Run the rule 8 UI gate set and typecheck; quote output. Harness: if planning/NO-APP-HARNESS exists, write "harness paused" and add `npm run mockup:shoot` only if it covers the Mix page; otherwise shoot Live (focus on/off) and Recording at 1366Ã—768 and check header wrap (review #11).
+7. Report planning/reports/FIX-MIX-v3-workspaces-review.md with a before/after table per item. Queue the re-review `planning/queue/2160a06bb-UIREVIEW-MIX-v3-workspaces-fix.md` (copy the structure of the parent UIREVIEW task; Status: ready; Model: opus; Depends: FIX-MIX-v3-workspaces-review; review-loop cap: this is the final review, so further differences go to queue-hold for visual polish).
 
-## Platform fit
-- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
-- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
-- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
-- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
-- New shared pattern?: no
-- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
-- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
-- Map: update ui inventory if new commands/panels
-- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
+Commit each checkpoint with git; subject ends "(Claude)" or your agent name.
 
-# Manager decisions
-- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
-- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a08a-UIREVIEW-MIX-v3-sends-inserts (queued in hold). Review-loop cap applies.
-
-# Done when
-All checkpoints green; Status done; UIREVIEW can run.
-
-## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
-- video clips keep their filmstrip thumbnails;
-- audio clips keep their waveforms (readable at every track height, scaled with zoom);
-- MIDI clips keep their note previews;
-- drum clips keep their step/hit previews.
-A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
+## Clip content must stay visible (owner 2026-11-23 02:52)
+Video filmstrips, audio waveforms, MIDI note previews and drum hit previews are never removed or hidden. (Mixer only; no clip surfaces touched.)
