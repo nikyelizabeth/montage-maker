@@ -4,18 +4,28 @@
  * autosaved, undone and sealed exactly like Documents (store/documentsEdits -> project history). Note text never leaves the
  * project: no logs, no errors, no command arguments.
  *
- * Later slices (not clickable here): All notes (NOTES-all-view), lyrics following the playhead and Insert current time
- * (NOTES-lyrics-follow), the NOTES lane and track badges (NOTES-timeline, NOTES-track-v2).
+ * NOTES-lyrics-follow: a Lyrics document lists its timed lines (LRC `[mm:ss.xx]`) above the editor and marks the line the
+ * playhead is on (shared `cueAt`; Music Studio transport in Music, the preview clock in Video / Music Video). Following never
+ * moves focus or the caret. "Insert current time" stamps the caret's line (one undo step).
+ *
+ * Later slices (not clickable here): All notes (NOTES-all-view), Sync to arrangement, the NOTES lane and track badges
+ * (NOTES-timeline, NOTES-track-v2).
  */
 import { useEffect, useMemo, useRef } from 'react'
 import { Badge, Button, IconButton, Tabs, TextArea, type TabItem } from '../../ui'
 import { FloatingPanel, type FloatHandleProps } from '../../ui/FloatingPanel'
 import { useProjectState } from '../../store/project'
-import { documentsOf, newTextDocument, setDocumentText } from '../../store/documentsEdits'
+import { documentsOf, newTextDocument, setDocumentText, setDocumentTextStep } from '../../store/documentsEdits'
 import { runCommand } from '../../store/commands'
+import { musicPlayhead, useMusicPlayhead } from '../../store/musicTransport'
+import { musicSampleRate } from '../../store/clipStretch'
+import { activePreview, usePreviewState } from '../../preview/active'
+import { lyricStamp, lyricsFollowView, playheadToMs, stampLyricLine } from './lyricsFollow'
+import './lyricsFollow.css'
 import {
   closeNotesPanel,
   fitNotesFloat,
+  getNotesPanel,
   isLyricsDocument,
   nextDocumentName,
   notesDocuments,
@@ -42,7 +52,73 @@ export function createNotesDocument(kind: 'Notes' | 'Lyrics'): string {
   return id
 }
 
-export function NotesPanel({ besideAssistant }: { besideAssistant?: boolean }): React.JSX.Element {
+const EDITOR = 'textarea[data-testid="notes-editor"]'
+
+/** Playhead now, in ms: the Music Studio transport in Music, else the preview clock (Video / Music Video). */
+function playheadNowMs(music: boolean): number {
+  return music ? playheadToMs({ samples: musicPlayhead(), sampleRate: musicSampleRate() }) : playheadToMs({ seconds: activePreview()?.now() ?? 0 })
+}
+
+function usePlayheadMs(music: boolean): number {
+  const samples = useMusicPlayhead()
+  const preview = usePreviewState()
+  return music ? playheadToMs({ samples, sampleRate: musicSampleRate() }) : playheadToMs({ seconds: preview?.time ?? 0 })
+}
+
+/**
+ * Insert current time: stamp the caret's line of the shown Lyrics document with the playhead time (one undo step), then put the
+ * caret back where it was in that line. Returns false (and changes nothing) when no Lyrics document is shown.
+ */
+export function insertCurrentTimeInNotes(music: boolean): boolean {
+  const s = getNotesPanel()
+  if (!s.open || s.tab !== 'document') return false
+  const block = documentsOf()
+  const docs = notesDocuments(block.set.documents, block.bodies)
+  const doc = docs.find((d) => d.id === shownDocumentId(s.docId, docs))
+  const body = doc ? block.bodies[doc.id] : undefined
+  if (!doc || !body || !isLyricsDocument(doc)) return false
+  const ta = document.querySelector<HTMLTextAreaElement>(EDITOR)
+  const r = stampLyricLine(body.text, ta ? ta.selectionStart : body.text.length, playheadNowMs(music))
+  if (!setDocumentTextStep(doc.id, r.text, body.format, 'Insert current time')) return false
+  requestAnimationFrame(() => {
+    const t = document.querySelector<HTMLTextAreaElement>(EDITOR)
+    if (!t) return
+    t.focus()
+    t.setSelectionRange(r.caret, r.caret)
+  })
+  return true
+}
+
+/**
+ * Timed lines of a Lyrics document with the playhead's line marked (`aria-current`). Only this list re-renders on playhead
+ * updates; it scrolls itself (never the page) and never takes focus, so typing in the editor below is not disturbed.
+ */
+function LyricsFollow({ text, music }: { text: string; music: boolean }): React.JSX.Element | null {
+  const ms = usePlayheadMs(music)
+  const view = useMemo(() => lyricsFollowView(text, ms), [text, ms])
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const list = listRef.current
+    const row = view.current >= 0 ? (list?.children[view.current] as HTMLElement | undefined) : undefined
+    if (!list || !row) return
+    if (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 3)
+    }
+  }, [view.current])
+  if (!view.cues.length) return null
+  return (
+    <ol className="notes-lyrics-follow" ref={listRef} aria-label="Timed lyric lines" data-testid="notes-lyrics-follow" data-current={view.current}>
+      {view.cues.map((c, i) => (
+        <li key={i} className={i === view.current ? 'is-current' : undefined} aria-current={i === view.current ? 'true' : undefined} data-testid={`notes-lyric-line-${i}`}>
+          <span className="notes-lyric-stamp">{lyricStamp(c.startMs)}</span>
+          <span className="notes-lyric-text">{c.text}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function NotesPanel({ besideAssistant, music = false }: { besideAssistant?: boolean; music?: boolean }): React.JSX.Element {
   const panel = useNotesPanel()
   const { project } = useProjectState()
   const block = useMemo(() => documentsOf(), [project.documents]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,21 +152,34 @@ export function NotesPanel({ besideAssistant }: { besideAssistant?: boolean }): 
     </div>
   )
 
+  const lyrics = !!doc && isLyricsDocument(doc)
   const documentTab = doc && body ? (
-    <div className="notes-doc" ref={editorRef}>
+    <div className={`notes-doc${lyrics ? ' notes-doc-lyrics' : ''}`} ref={editorRef}>
       <div className="notes-doc-title">
         <strong data-testid="notes-doc-name">{doc.name}</strong>
-        <Badge tone="accent">{isLyricsDocument(doc) ? 'Lyrics' : 'Notes'}</Badge>
+        <Badge tone="accent">{lyrics ? 'Lyrics' : 'Notes'}</Badge>
+        {lyrics && <span className="notes-doc-follow">follows playhead</span>}
       </div>
+      {lyrics && <LyricsFollow text={body.text} music={music} />}
       <TextArea
         label="Text"
         className="notes-editor"
         data-testid="notes-editor"
         value={body.text}
-        rows={16}
+        rows={lyrics ? 10 : 16}
         spellCheck
         onChange={(v) => setDocumentText(doc.id, v, body.format)}
       />
+      {lyrics && (
+        <div className="notes-lyrics-actions">
+          <Button kind="secondary" data-testid="notes-insert-time" title="Stamp the line at the caret with the playhead time (one undo step)" onClick={() => insertCurrentTimeInNotes(music)}>
+            Insert current time
+          </Button>
+          <Button kind="secondary" data-testid="notes-sync-arrangement" disabled title="Sync to arrangement is not built in the Notes panel yet">
+            Sync to arrangement
+          </Button>
+        </div>
+      )}
     </div>
   ) : (
     <p className="notes-empty" data-testid="notes-empty">

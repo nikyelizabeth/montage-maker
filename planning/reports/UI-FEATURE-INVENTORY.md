@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 574
-- menuEntries: 259
+- commands: 575
+- menuEntries: 260
 - withShortcut: 138
 - localShortcuts: 158
 - commandSearchOnly: 323
@@ -171,9 +171,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
-| Notes | notes.togglePanel | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Notes | notes.togglePanel | Tools > Notes |  | global | unlocked, workspace:montage, project-writable | shared | P | Menu: Tools > Notes |
 | New Notes document | notes.newNotes | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | New Lyrics document | notes.newLyrics | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Lyrics: Insert current time | notes.insertCurrentTime | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
 ### Edit
@@ -654,7 +655,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 323 of 574 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 323 of 575 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -893,9 +894,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - nodecomp.addMerge (Node view: Add merge node)
   - nodecomp.toggleSelected (Node view: Enable/disable selected node)
   - nodecomp.backToLayers (Node view: Back to layers)
-  - notes.togglePanel (Notes)
   - notes.newNotes (New Notes document)
   - notes.newLyrics (New Lyrics document)
+  - notes.insertCurrentTime (Lyrics: Insert current time)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)
@@ -1003,4 +1004,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Music Studio lower-panel Session tab (clip launcher; no command id yet; ClipLauncherPanel: scenes × tracks, Launch timing, follow, scene rename; live launch deferred; help docs/help/music/clip-launcher.md), Music inspector Expression map section (articulations, keyswitch/CC, layered output notes; help docs/help/music/expression-maps.md), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

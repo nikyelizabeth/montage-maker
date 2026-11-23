@@ -197,7 +197,7 @@ import { registerSendTo } from './store/sendToRegister'
 import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
-import { NotesPanel, createNotesDocument } from './components/notes/NotesPanel'
+import { NotesPanel, createNotesDocument, insertCurrentTimeInNotes } from './components/notes/NotesPanel'
 import { getNotesPanel, notesDockAttr, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
@@ -2684,6 +2684,7 @@ export default function App(): React.JSX.Element {
     'notes.togglePanel': { run: () => toggleNotesPanel(), checked: () => getNotesPanel().open },
     'notes.newNotes': { run: () => void createNotesDocument('Notes') },
     'notes.newLyrics': { run: () => void createNotesDocument('Lyrics') },
+    'notes.insertCurrentTime': { run: () => void insertCurrentTimeInNotes(musicShown) },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()
@@ -3698,7 +3699,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {whatsThisCard}
-        {notesPanel.open && unlocked && view === 'montage' && !projectLock && <NotesPanel besideAssistant={showAssistant && !!assistantStatus} />}
+        {notesPanel.open && unlocked && view === 'montage' && !projectLock && <NotesPanel besideAssistant={showAssistant && !!assistantStatus} music={musicShown} />}
         {showAssistant && assistantStatus && <AssistantPanel
             status={assistantStatus}
             autoApply={readySettings?.ai?.autoApply === true}

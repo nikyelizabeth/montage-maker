@@ -2867,6 +2867,13 @@
     "local": false,
     "menu": []
   },
+  "notes.insertCurrentTime": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],
