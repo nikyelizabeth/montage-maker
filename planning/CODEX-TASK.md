@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (this commit) EXPRb cp1+2+4: exprBindings persisted + withExpressions shared by preview/export
-Done: cp1 (persist + shared eval), cp2 (audio(n) from modulators), cp4 (sealed with project; validator) — test/expressionsWiring.test.ts 5 pass, typecheck clean
-Next action: cp3 UI field + commands expr.enable/disable/edit in commands.ts (held), then qaUi/shortcut/automation/uiSecurity tests, harness shot, cp5 inventory + UIREVIEW-EXPR queue file
+Last commit: EXPRb cp3+5 (follows 8c1865d42): Expressions UI, held expr.* commands, inventory, UIREVIEW-EXPRb queued
+Done: cp1, cp2, cp3, cp4, cp5 — typecheck clean, 125 targeted tests pass, full npm test green after command-map doc row, harness expr-field.mjs ALL PASS
+Next action: none for EXPRb (UIREVIEW-EXPRb is queued as planning/queue/EXPRb1-UIREVIEW-EXPRb.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: EXPRb
 Release: 1.8.4b
 Lane: A

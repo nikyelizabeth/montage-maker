@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 519
-- menuEntries: 253
+- commands: 537
+- menuEntries: 259
 - withShortcut: 138
-- localShortcuts: 154
-- commandSearchOnly: 274
+- localShortcuts: 158
+- commandSearchOnly: 286
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -43,6 +43,14 @@ New features must be added to the registry (so they appear here, in menus and in
 | Next variation | variation.switch | File > Variations > Next variation |  | global | unlocked | video | S | Menu: File > Variations > Next variation |
 | Delete variation… | variation.delete | File > Variations > Delete variation… |  | global | unlocked, project-writable | video | A | Menu: File > Variations > Delete variation… |
 | Resolve variation conflicts… | variation.resolveConflict | File > Variations > Resolve variation conflicts… |  | global | unlocked, project-writable | video | A | Menu: File > Variations > Resolve variation conflicts… |
+| Branches… | branch.manage | File > Branches > Branches… |  | global | unlocked, project-writable | shared | S | Menu: File > Branches > Branches… |
+| New branch… | branch.create | File > Branches > New branch… |  | global | unlocked, project-writable | shared | A | Menu: File > Branches > New branch… |
+| Next branch | branch.switch | File > Branches > Next branch |  | global | unlocked, project-writable | shared | S | Menu: File > Branches > Next branch |
+| Rename branch… | branch.rename | Ctrl K only |  | global | unlocked, project-writable | shared | R | Ctrl K only |
+| Delete branch… | branch.delete | Ctrl K only |  | global | unlocked, project-writable | shared | R | Ctrl K only |
+| Compare branches… | branch.compare | File > Branches > Compare branches… |  | global | unlocked, project-writable | shared | A | Menu: File > Branches > Compare branches… |
+| Merge branch… | branch.merge | File > Branches > Merge branch… |  | global | unlocked, project-writable | shared | A | Menu: File > Branches > Merge branch… |
+| Resolve merge conflicts… | branch.resolveConflict | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Restore from backup… | file.restoreBackup | File > Restore from backup… |  | global | unlocked | shared | R | Menu: File > Restore from backup… |
 | Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
@@ -195,7 +203,13 @@ New features must be added to the registry (so they appear here, in menus and in
 | Switch mix A/B | music.mixAb | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Snapshots |
 | Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
+| Edit expression… | expr.edit | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions (Music Video, Labs) |
+| Turn expressions on | expr.enable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions › On |
+| Turn expressions off | expr.disable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions › On |
 | Modulate picture… | music.modulatePicture | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › modulator card (Music Video, Labs) |
+| Edit expression… | expr.edit | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions (Music Video, Labs) |
+| Turn expressions on | expr.enable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions › On (Music Video, Labs) |
+| Turn expressions off | expr.disable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions › On (Music Video, Labs) |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Add memory location | music.addMemoryLocation | Ctrl K only | `Ctrl+Enter` | music | unlocked, studio:music+combined, project-writable | music | S | Memory locations dialog |
 | Effects and sends… | music.editEffects | Edit > Mixer > Effects and sends… |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips, send bars and ⋯ › Sends |
@@ -286,6 +300,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | New Markdown document | documents.newMarkdown | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | New script document | documents.newScript | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | New mind map | documents.newMindMap | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| New storyboard | documents.newStoryboard | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | New math document | documents.newMath | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | New PDF document | documents.newPdf | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Toggle document outline | documents.toggleOutline | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
@@ -358,6 +373,7 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | AI provider settings… | prefs.aiProviders | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
 | Local models… | prefs.localModels | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
+| Mix assistant | music.mixAssistant | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Mix assistant |
 | AI | ai.openAssistant | AI > AI |  | global | unlocked | shared | P | Studio bar, right end |
 
 ### Playback
@@ -449,6 +465,11 @@ New features must be added to the registry (so they appear here, in menus and in
 | Insert gradient matte | media.insertGradientMatte | Media > Insert gradient matte |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert gradient matte |
 | Insert countdown leader | media.insertCountdown | Media > Insert countdown leader |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert countdown leader |
 | Insert credits roll | media.insertCredits | Media > Insert credits roll |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Insert credits roll |
+| Add 3D model… | media.addThreeDModel | Media > Add 3D model… |  | global | unlocked, project-writable, workspace:montage | video | S | Menu: Media > Add 3D model… |
+| Node view: Add solid node | nodecomp.addSolid | Ctrl K only |  (local) | global | unlocked, project-writable, workspace:montage | shared | A | NodeCompPanel (keyboard) |
+| Node view: Add merge node | nodecomp.addMerge | Ctrl K only |  (local) | global | unlocked, project-writable, workspace:montage | shared | A | NodeCompPanel (keyboard) |
+| Node view: Enable/disable selected node | nodecomp.toggleSelected | Ctrl K only |  (local) | global | unlocked, project-writable, workspace:montage | shared | A | NodeCompPanel (keyboard) |
+| Node view: Back to layers | nodecomp.backToLayers | Ctrl K only |  (local) | global | unlocked, workspace:montage | shared | A | NodeCompPanel (keyboard) |
 | Create subclip from In/Out | media.createSubclipFromInOut | Ctrl K only |  | global | unlocked, project-writable, studio:not-music | video | S | Ctrl K only |
 | Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
 | Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
@@ -599,7 +620,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 274 of 519 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 286 of 537 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -631,6 +652,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
+  - branch.rename (Rename branch…)
+  - branch.delete (Delete branch…)
+  - branch.resolveConflict (Resolve merge conflicts…)
   - variation.resetClip (Reset clip to master)
   - edit.matchFrame (Match frame)
   - edit.reverseMatchFrame (Reverse match frame)
@@ -652,6 +676,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - documents.newMarkdown (New Markdown document)
   - documents.newScript (New script document)
   - documents.newMindMap (New mind map)
+  - documents.newStoryboard (New storyboard)
   - documents.newMath (New math document)
   - documents.newPdf (New PDF document)
   - documents.toggleOutline (Toggle document outline)
@@ -722,6 +747,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addMacro (Add mixer macro)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
+  - expr.edit (Edit expression…)
+  - expr.enable (Turn expressions on)
+  - expr.disable (Turn expressions off)
   - music.punchIn (Set punch-in at playhead)
   - music.punchOut (Set punch-out at playhead)
   - music.punchToggle (Punch on/off)
@@ -732,6 +760,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editMasterEffects (Effects on Master…)
   - music.masteringReferenceAB (Mastering: Mix / Reference)
   - music.masteringLoudnessMatch (Mastering: match loudness)
+  - music.mixAssistant (Mix assistant)
   - music.meterOptions (Meter options)
   - music.masteringScopes (Mastering: loudness and scopes)
   - music.fxImportIr (Import impulse response…)
@@ -792,6 +821,10 @@ New features must be added to the registry (so they appear here, in menus and in
   - view.focusMode (Focus mode)
   - home.pinTools (Pin tools to Home…)
   - media.openSourceMonitor (Open in source monitor)
+  - nodecomp.addSolid (Node view: Add solid node)
+  - nodecomp.addMerge (Node view: Add merge node)
+  - nodecomp.toggleSelected (Node view: Enable/disable selected node)
+  - nodecomp.backToLayers (Node view: Back to layers)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)

@@ -1629,6 +1629,27 @@
     "local": false,
     "menu": []
   },
+  "expr.edit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "expr.enable": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "expr.disable": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.punchIn": {
     "shortcut": null,
     "also": [],

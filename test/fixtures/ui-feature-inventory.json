@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 534,
+    "commands": 537,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 283,
+    "commandSearchOnly": 286,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -10263,6 +10263,126 @@
           "kind": "panel",
           "where": "Modulation dialog › modulator card (Music Video, Labs)",
           "label": "Modulate picture",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "expr.edit",
+      "label": "Edit expression…",
+      "shortLabel": "Edit expression",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprEdit",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Expressions"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions (Music Video, Labs)",
+          "label": "Expressions",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "expr.enable",
+      "label": "Turn expressions on",
+      "shortLabel": "Expressions on",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprEnable",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions › On (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "On"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions › On (Music Video, Labs)",
+          "label": "On",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "expr.disable",
+      "label": "Turn expressions off",
+      "shortLabel": "Expressions off",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprDisable",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions › On (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "On"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions › On (Music Video, Labs)",
+          "label": "On",
           "via": "direct"
         }
       ],

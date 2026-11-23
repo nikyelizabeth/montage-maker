@@ -19,6 +19,7 @@ import { pluginParamLookup, useAllSlotParams } from '../../store/plugins'
 import { Badge, Button, Dialog, Notice, Select, Slider, Switch } from '../../ui'
 import { INSERT_NAMES } from './fx/insertEditorModel'
 import { ModulatePicture, usePictureModFlag } from './modulatePicture'
+import { ExpressionsSection } from '../expressions/ExpressionsSection'
 import './modulation.css'
 
 /** Effect type id -> the name the effect editor shows ("highpass" -> "High pass"). */
@@ -210,16 +211,18 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
   )
 }
 
-export function ModulationDialog(p: { section: MusicSection; onClose: () => void; picture?: boolean; focus?: 'picture' }): React.JSX.Element {
+export function ModulationDialog(p: { section: MusicSection; onClose: () => void; picture?: boolean; focus?: 'picture' | 'expression' }): React.JSX.Element {
   const { section } = p
   // "Modulate picture": Music Video studio + Labs flag only (R14-modulation-video-b).
   const picture = usePictureModFlag() && !!p.picture
+  const exprFocus = p.focus === 'expression'
   const body = useRef<HTMLDivElement>(null)
   // Ctrl K "Modulate picture…" lands on the first picture picker; with none (no modulators, or only followers) on Type, so
   // the next step is Add modulator. Runs after Dialog's own first-focus effect (parent effects run after child effects).
   useEffect(() => {
-    if (p.focus !== 'picture' || !body.current) return
-    const target = body.current.querySelector<HTMLElement>('[data-testid="mod-picture-add"]') ?? body.current.querySelector<HTMLElement>('[data-testid="mod-kind"]')
+    if ((p.focus !== 'picture' && !exprFocus) || !body.current) return
+    const target = (exprFocus ? body.current.querySelector<HTMLElement>('[data-testid="expr-source"]') ?? body.current.querySelector<HTMLElement>('[data-testid="expr-add"]') : null)
+      ?? body.current.querySelector<HTMLElement>('[data-testid="mod-picture-add"]') ?? body.current.querySelector<HTMLElement>('[data-testid="mod-kind"]')
     target?.scrollIntoView({ block: 'nearest' })
     target?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,6 +251,7 @@ export function ModulationDialog(p: { section: MusicSection; onClose: () => void
         <div className="mod-list">
           {mods.map((m) => <ModulatorCard key={m.id} section={section} m={m} report={report} run={run} picture={picture} />)}
         </div>
+        {picture ? <ExpressionsSection section={section} run={run} /> : null}
         {why ? <p className="mod-why small" role="status">{why}</p> : null}
       </div>
     </Dialog>

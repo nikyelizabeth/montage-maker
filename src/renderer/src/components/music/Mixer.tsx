@@ -54,6 +54,7 @@ import { SnapshotMenu, StripSnapshotAb } from './snapshotPanel'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
+import { readExprBindings, setExprBindings } from '../../../../shared/expressions/wiring'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
 import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -791,6 +792,12 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const [modulationOpen, setModulationOpen] = useState(false)
   // > 0: opened by "Modulate picture…" (lands on the picture picker); bumped per run so a second run re-focuses an open dialog
   const [pictureFocus, setPictureFocus] = useState(0)
+  const [exprFocus, setExprFocus] = useState(false)
+  const setAllExpressions = (on: boolean): void => {
+    const s = sectionRef.current
+    const list = readExprBindings(s)
+    if (list.some((b) => b.enabled !== on)) musicCommand(setExprBindings(list.map((b) => ({ ...b, enabled: on })), on ? 'Enable expressions' : 'Disable expressions'))
+  }
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -853,6 +860,10 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     'music.modulation': { run: () => setModulationOpen(true) },
     // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
     'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
+    // EXPRb: held commands. edit opens the dialog on the expression field; enable/disable switch every expression in one undo step.
+    'expr.edit': { run: () => { setExprFocus(true); setPictureFocus((n) => n + 1); setModulationOpen(true) } },
+    'expr.enable': { run: () => setAllExpressions(true) },
+    'expr.disable': { run: () => setAllExpressions(false) },
     'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
@@ -1053,7 +1064,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
-      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? 'picture' : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0) }} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? (exprFocus ? 'expression' : 'picture') : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0); setExprFocus(false) }} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
