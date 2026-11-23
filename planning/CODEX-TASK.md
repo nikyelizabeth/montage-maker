@@ -1,51 +1,34 @@
-﻿## STATE (updated 2026-11-22 by claude)
-Last commit: 496a5dc96 UIREVIEW-CA-text-edit-fix (CA-podcast commit follows this STATE; see git log)
-Done: 1 audit, 2 preset + levels + chapters dialog, 3 typecheck + targeted tests + harness (ALL PASS 13)
-Next action: none for this task; UIREVIEW-CA-podcast is queued (planning/queue/CA-podcast1-UIREVIEW-CA-podcast.md)
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: (CP1 commit pending) CA-take-stacks-ui CP1 store ops
+Done: CP1 (stackGroupOnSelected, swapTakeOnSelected, splitTakeOnSelected, confirmStackOnSelected in clipEdits.ts + test/takeStacksStore.test.ts, 4 pass)
+Next action: CP2 ClipInspector take-stack section (shared Button/Select), register held takeStack.* commands in src/shared/commands.ts, then run the qa UI test set.
 Failing: none
-Files in progress (uncommitted): none from this task (other dirty planning files pre-existed and were not committed)
+Files in progress (uncommitted): none after CP1 commit
 
 # Task
 
-Status: done
-Id: CA-podcast
+Status: ready
+Id: CA-take-stacks-ui
 Release: 1.8.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: large
+Size: medium
 Overlap-ok: yes
-Depends: CA-text-edit
-Owns: src/shared/podcast/ (new: preset/types/chapters helpers); src/renderer/src/components/podcast/ (new workspace/dialog); src/renderer/src/store/podcast.ts (new); App.tsx / commands podcast.* only; reuse existing recording/track/loudness presets (loudnessPresets podcast id); test/podcast*.test.ts; planning/reports/CA-podcast.md; planning/app/checks/ one harness; planning/app/shots/ca-podcast-*
-Must-not-touch: new capture engine/protocol; CA-text-edit TranscriptPanel parallel edits; take-stack UI; board editors; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; hosting/publish services; camera multicam export (deferred)
-Tests: npm run typecheck; targeted podcast preset/levels/chapters tests (two-speaker fixture, missing device truthful, chapter markers undo); harness via planning/hw.ps1; full npm test + build before final if last A feature of stage
+Depends: CA-take-stacks
+Owns: src/renderer take-stack UI (extend ClipInspector alternates section or a small TakeStacks panel); src/renderer/src/store/clipEdits.ts take-stack ops only; src/shared/commands.ts takeStack.* only; test/takeStacks*.test.ts; planning/reports/CA-take-stacks-ui.md; planning/app/checks/ one harness; planning/app/shots/ca-takes-*
+Must-not-touch: deleting music take lanes; podcast UI; TranscriptPanel; board editors; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; silent media deletion
+Tests: npm run typecheck; test/takeStacks.test.ts test/clipAlternates.test.ts; node --import ./test/ts-hooks.mjs --test test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts; harness via planning/hw.ps1; full npm test + build before the last commit
 Patent: none
 
 # Goal
-Ship **podcast interview mode**: two-speaker workspace/preset using existing recording/track guards and shared layouts, plus levels/loudness targets and chapter markers. Fold old 4940â€“4941. No new capture engine. Camera export + publish â†’ 90-DEFERRED.
-
-# Acceptance
-- Two-speaker fixture creates editable tracks + speaker mapping; missing device/camera truthful without interrupting recording.
-- Levels/chapters preview/apply/undo; reopen preserves markers; video-only projects never start audio service spuriously.
-- Harness screenshots; menu row present; Quick/Standard/Pro honest.
-
-# Done when
-Targeted tests + harness quote real output; typecheck green; NF-8 ledger gap closed for preset+levels (camera/publish explicitly deferred).
+Wire the finished pure logic in `src/shared/montage/takeStacks.ts` (stackView, recognizeTakeGroups, stackGroup, swapTake, splitTake, confirmStack, stackRefusal) into the UI with undoable store ops.
 
 # Checkpoints
-1. Audit CA-contract + recording/loudness/layout; confirm Depends text-edit only for transcript reuse. Done when plan written.
-2. Implement preset + levels/chapters UI. Done when acceptance fixtures pass.
-3. Typecheck + targeted tests + harness; commit.
-
-# Manager rules (1.8.3 Captions / text / podcast / takes)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- User opt-in before network/model/font download; keys only in secure storage; no paid/GPL/AGPL deps (MIT/BSD/Apache; LGPL only dynamic).
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
-- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.3.
-- Hardware tests only with OWNER-PRESENT.
+1. Store ops in clipEdits.ts (one undo step each): stackGroupOnSelected(group), swapTakeOnSelected(altId), splitTakeOnSelected(altId, places new clip on the next free lane at same timing), confirmStackOnSelected (reuse pickFinal semantics). Done when a store test covers do/undo/reopen with originals retained.
+2. UI: take-stack section in ClipInspector (shared Button/components only): suggested groups from recognizeTakeGroups over the project library (protected items excluded, refusal text shown), list of stacked takes with Swap / Split, Confirm with a visible "originals stay in the library" note. Register takeStack.* commands (held, not in exposed-commands.json). Done when qa UI tests above pass.
+3. Harness + screenshots in the 2000+ themes needed (1-2 checks), menu row present; document list-size budget (recognition caps at 5000 items). Then full npm test + build, then queue UIREVIEW-CA-take-stacks.
 
 # Manager decisions
-- Merge 4940/4941; 4942/4942b â†’ 90-DEFERRED.
-- UIREVIEW-CA-podcast required (new screen).
-- If overrun: split podcast to 1.8.3b per INDEX.
+- Manual stacks and logic shipped in CA-take-stacks; recognition is name-stem + length only (no paid SDKs, no audio fingerprint); fingerprint/transcript/framing recognition goes to 1.8.3b.
+- UIREVIEW-CA-take-stacks required after this task.

@@ -30,6 +30,8 @@ import {
   type SpeedChange
 } from '../../../shared/montage/edit'
 import { addAlternate, cycleAlternate, cycleMusicAlternate, pickFinal, type AlternateKind } from '../../../shared/montage/alternates'
+import { isProtectedPath } from '../../../shared/library'
+import { confirmStack,splitTake, stackGroup, stackRefusal, swapTake, type TakeGroup } from '../../../shared/montage/takeStacks'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
@@ -478,6 +480,76 @@ export function pickFinalSelected(): number {
     for (const r of refs) {
       const l = locate(d as Arrangement, r)
       if (l && pickFinal(l.clip)) n++
+    }
+  })
+  return n
+}
+
+/* ---- CA-take-stacks-ui: take stacks on the selected clip (one undo step each; library items are never removed) ---- */
+
+/** Stacks a recognised group of library items behind the selected clips as take alternates. Returns how many alternates were added. */
+export function stackGroupOnSelected(group: Pick<TakeGroup, 'ids'>): number {
+  const refs = selectedRefs()
+  const protectedIds = new Set(store.getState().project.media.filter((m) => isProtectedPath(m.path)).map((m) => m.id))
+  let n = 0
+  editClips(`Stack takes (${plural(refs.length, 'clip')})`, (d) => {
+    for (const r of refs) {
+      const l = locate(d as Arrangement, r)
+      if (!l || stackRefusal(l.clip, group.ids, (id) => protectedIds.has(id))) continue
+      n += stackGroup(l.clip, group)
+    }
+  })
+  return n
+}
+
+/** Makes stacked take `altId` the shown choice on the selected clip. */
+export function swapTakeOnSelected(altId: string): boolean {
+  const r = selectedRefs()[0]
+  let ok = false
+  if (!r) return false
+  editClips('Swap take', (d) => {
+    const l = locate(d as Arrangement, r)
+    if (l) ok = swapTake(l.clip, altId)
+  })
+  return ok
+}
+
+/**
+ * Takes stacked take `altId` out of the selected clip's stack and places it as its own clip in the next editable lane of the
+ * same scene (same length, inserted at the same time). Returns false (nothing changed) when there is no free lane below.
+ */
+export function splitTakeOnSelected(altId: string): boolean {
+  const r = selectedRefs()[0]
+  if (!r) return false
+  let made: ClipRef | null = null
+  editClips('Split take to its own lane', (d) => {
+    const a = d as Arrangement
+    const l = locate(a, r)
+    if (!l || !l.clip.alts?.some((x) => x.id === altId)) return
+    const dest = l.scene.panels.slice(l.panel.index + 1).find((p) => p.mirrorOf === null && p.locked !== true)
+    if (!dest) return
+    const taken = splitTake(l.clip, altId)
+    if (!taken) return
+    const copy: ClipInstance = { ...(JSON.parse(JSON.stringify(l.clip)) as ClipInstance), id: `${l.clip.id}~t${dest.clips.length + 1}`, sourceId: taken.sourceId, in: taken.in ?? 0 }
+    delete copy.alts
+    if (taken.title) copy.title = taken.title
+    else delete copy.title
+    while (dest.clips.some((c) => c.id === copy.id)) copy.id += 'x'
+    const at = dest.clips.findIndex((c) => c.start >= l.clip.start - 1e-9)
+    dest.clips.splice(at < 0 ? dest.clips.length : at, 0, copy)
+    made = { scene: l.scene.id, panel: dest.id, clip: copy.id }
+  })
+  return made !== null
+}
+
+/** Keeps the shown choice and closes the stack on the selected clips; returns how many alternates left the stack (they stay in the library). */
+export function confirmStackOnSelected(): number {
+  const refs = selectedRefs()
+  let n = 0
+  editClips('Confirm take stack', (d) => {
+    for (const r of refs) {
+      const l = locate(d as Arrangement, r)
+      if (l) n += confirmStack(l.clip).length
     }
   })
   return n
