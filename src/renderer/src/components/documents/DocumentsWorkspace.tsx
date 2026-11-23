@@ -45,7 +45,7 @@ import {
 import { MathEditor } from './MathEditor'
 import { MindMapEditor } from './MindMapEditor'
 import { StoryboardBoardEditor } from './StoryboardBoardEditor'
-import { boardLayout } from '../../../../shared/documents/board'
+import { boardLayout, type Board } from '../../../../shared/documents/board'
 import { PdfEditor } from './PdfEditor'
 
 function scriptPreviewLines(body: { format: string; text: string } | undefined): ReturnType<typeof splitScript> {
@@ -250,9 +250,9 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
   )
 }
 
-function kindLabel(kind: string, format?: string): string {
+function kindLabel(kind: string, format?: string, board?: Board): string {
   if (kind === 'script-document') return 'Script'
-  if (kind === 'mind-map') return 'Mind map'
+  if (kind === 'mind-map') return board && boardLayout(board) === 'storyboard' ? 'Storyboard' : 'Mind map'
   if (kind === 'math-document') return 'Math'
   if (kind === 'pdf-document') return 'PDF'
   if (format === 'markdown') return 'Markdown'
@@ -440,7 +440,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                     style={{ width: '100%', textAlign: 'left' }}
                   >
                     {n.name}
-                    <span className="muted small"> · {kindLabel(n.kind)}</span>
+                    <span className="muted small"> · {kindLabel(n.kind, undefined, block.boards?.[n.id])}</span>
                     {n.protected ? ' · sealed' : ''}
                   </Button>
                 </li>
@@ -479,7 +479,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                     data-testid="documents-rename"
                     onChange={(v) => renameDocument(doc.id, v)}
                   />
-                  <span className="muted small">{kindLabel(doc.kind, body?.format)}</span>
+                  <span className="muted small">{kindLabel(doc.kind, body?.format, board)}</span>
                   <Button
                     disabled={readOnly}
                     data-testid="documents-delete"

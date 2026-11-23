@@ -3,7 +3,7 @@
  * through applyDocumentOp (undoable, protected projects keep it in the encrypted project envelope). This is NOT the montage
  * timeline Storyboard view (components/Storyboard.tsx): it holds planning cards, not clips.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Board } from '../../../../shared/documents/board'
 import { Button, TextField } from '../../ui'
 import {
@@ -40,7 +40,25 @@ export function StoryboardBoardEditor({
     setDraft(selectedCard?.title ?? '')
   }, [selectedCard?.id, selectedCard?.title])
 
-  const report = (r: { ok: true } | { refused: string }, ok: string, fail: string): void => setStatus('refused' in r ? fail : ok)
+  // Transient action messages ("Moved.") describe the last own edit only: any later board change (undo/redo, another
+  // surface) clears them, so the line never contradicts the strip. Link state is derived from the document below.
+  const ownEdit = useRef(false)
+  useEffect(() => {
+    if (ownEdit.current) {
+      ownEdit.current = false
+      return
+    }
+    setStatus('')
+  }, [board])
+
+  const report = (r: { ok: true } | { refused: string }, ok: string, fail: string): void => {
+    if ('refused' in r) {
+      setStatus(fail)
+      return
+    }
+    ownEdit.current = true
+    setStatus(ok)
+  }
 
   const addShot = (): void => {
     const id = `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`
@@ -73,12 +91,12 @@ export function StoryboardBoardEditor({
     if (!selectedCard || !nextCard) return
     const existing = board.links.find((l) => l.from === selectedCard.id && l.to === nextCard.id)
     if (existing) {
-      report(removeMindMapLink(documentId, existing.id), 'Unlinked.', 'Could not unlink.')
+      report(removeMindMapLink(documentId, existing.id), '', 'Could not unlink.')
       return
     }
     report(
       addMindMapLink(documentId, { id: `e-${Date.now().toString(36)}`, from: selectedCard.id, to: nextCard.id }),
-      'Linked to the next shot.',
+      '',
       'Could not link.'
     )
   }
@@ -155,9 +173,9 @@ export function StoryboardBoardEditor({
           </Button>
         </div>
       )}
-      {status && (
+      {(linkedToNext || status) && (
         <p role="status" className="muted small" data-testid="documents-storyboard-status">
-          {status}
+          {status || 'Selected shot is linked to the next shot.'}
         </p>
       )}
     </div>

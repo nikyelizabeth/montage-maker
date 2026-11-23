@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 519,
+    "commands": 520,
     "menuEntries": 253,
     "withShortcut": 138,
     "localShortcuts": 154,
-    "commandSearchOnly": 274,
+    "commandSearchOnly": 275,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -5584,6 +5584,50 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.documentsNewMindMap",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.newStoryboard",
+      "label": "New storyboard",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.documentsNewStoryboard",
       "owner": "shared",
       "tiers": {
         "video": "advanced",

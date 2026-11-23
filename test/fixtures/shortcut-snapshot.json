@@ -847,6 +847,13 @@
     "local": false,
     "menu": []
   },
+  "documents.newStoryboard": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "documents.newMath": {
     "shortcut": null,
     "also": [],
