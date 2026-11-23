@@ -41,6 +41,7 @@ import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 import { arrangementUsesMulticam, cleanMulticam, MULTICAM_FEATURE } from '../oplayer/multicam'
 import { DOCUMENTS_FEATURE, documentsFeatureUsed, type ProjectDocumentsBlock } from '../documents/projectDocuments'
+import { arrangementUsesThreeD, COMPOSITING_3D_FEATURE } from '../scene3d/project'
 import { cleanVariations, usesVariations, VARIATIONS_FEATURE } from '../variations/model'
 
 export const PROJECT_VERSION = 4
@@ -79,7 +80,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   ADJUSTMENT_LAYER_FEATURE,
   'documents-workspace',
   MULTICAM_FEATURE,
-  VARIATIONS_FEATURE
+  VARIATIONS_FEATURE,
+  COMPOSITING_3D_FEATURE
 ]
 
 /**
@@ -133,7 +135,8 @@ export function deriveRequires(p: {
     [LUMA_KEY_FEATURE, arrangementUsesLumaKey],
     [VECTOR_MASK_FEATURE, arrangementUsesVectorMasks],
     [ADJUSTMENT_LAYER_FEATURE, arrangementUsesAdjustmentLayers],
-    [MULTICAM_FEATURE, arrangementUsesMulticam]
+    [MULTICAM_FEATURE, arrangementUsesMulticam],
+    [COMPOSITING_3D_FEATURE, arrangementUsesThreeD]
   ]
   const stampArrangement = (arr: Arrangement): void => {
     for (const [feature, uses] of arrangementFeatures) if (uses(arr) && !out.includes(feature)) out.push(feature)
