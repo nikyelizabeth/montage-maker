@@ -7,6 +7,10 @@ Date: 2026-11-22
 ## Dependencies
 REVIEW-1.8.4 done (68708d7aa, 0 critical/high). FIX-REVIEW-1.8.4-ml was never written (REVIEW found no high findings), so nothing to wait on.
 
+## Re-verification after FIX-REVIEW-1.8.4-ml (1b29a6148), 2026-11-22
+Depends note above is superseded: FIX-REVIEW-1.8.4-ml landed as 1b29a6148 (branch.* held from automation, runtime save path proven, cleanBranches keeps overflow/invalid entries; its own full `npm test` 7234 pass 0 fail). REVIEW M1 and L1 are closed by it; L2 addressed (runtime save path proven).
+Re-run this session: `npm run typecheck` clean; branch/merge/UI/glTF tests 29 pass 0 fail; `npm run health:check` OK (11 cycles, 2 boundary violations, 50 high-complexity vs baseline 56). No critical/high open. Result: done.
+
 ## Commands (real output)
 | Command | Result |
 |---|---|
