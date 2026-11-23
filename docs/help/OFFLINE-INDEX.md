@@ -81,5 +81,10 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | tutorial-first-3d-layer | First 3D layer | [tutorials/first-3D-layer.md](tutorials/first-3D-layer.md) | 3D tutorial, orbit, dolly | 1.8.4b journey (working view) |
 | tutorial-import-gltf-light | Import glTF and light it | [tutorials/import-gltf-light.md](tutorials/import-gltf-light.md) | glTF, lights, intensity | 1.8.4b journey |
 | tutorial-node-view | Try Node view | [tutorials/node-view.md](tutorials/node-view.md) | node view tutorial, Add solid, Back to layers | 1.8.4b journey |
+| mv-auto-montage | Auto Montage | [music-video/auto-montage.md](music-video/auto-montage.md) | auto montage, Library footage, Keep, Leave out, Shuffle, Add to timeline | 1.8.5; Ctrl K Auto Montage…; harness paused |
+| music-mix-assistant | Mix assistant | [music/mix-assistant.md](music/mix-assistant.md) | mix assistant, target, level, masking, Apply suggestions | 1.8.5; Mixer › Tools / Ctrl K; harness paused |
+| music-audio-quantize | Audio quantize | [music/audio-quantize.md](music/audio-quantize.md) | audio quantize, transients, grid, groove, strength | 1.8.5; clip menu / Ctrl K; harness paused |
+| music-amp-cabinet-vocal | Amp, cabinet and vocal chains | [music/amp-cabinet-vocal.md](music/amp-cabinet-vocal.md) | amp, cabinet, vocal chain, podcast, rap, singing, voice-over | 1.8.5; + Insert + Plugins › Vocal chains; harness paused |
+| music-ai-music | AI music (hidden) | [music/ai-music.md](music/ai-music.md) | AI music, generation, licence gate, deferred | 1.8.5; feature hidden — no UI |
 
 Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, `live/`, `capture/`, `documents/`, `image/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

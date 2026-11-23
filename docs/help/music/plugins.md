@@ -98,6 +98,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 In **Tools › Plugins…** (Plug-in manager):
 
 - **Chains & presets** (under the list) saves the **built-in** insert chain of the selected mixer track (De-ess → Comp → EQ, and so on). **Apply** replaces that track's built-in inserts in one Undo step. Hosted VST3 slots are not part of a chain preset — use a track or strip preset for those.
+- **Vocal chains** (same card) lists factory stacks for **Podcast voice**, **Rap vocal**, **Singing vocal** and **Voice-over**. **Apply** replaces the selected track’s built-in inserts in one Undo step. Details: [Amp, cabinet and vocal chains](amp-cabinet-vocal.md).
 - Select a plug-in to see **Where it is used** in the **current project** (strip names that host it). Other projects are not scanned yet.
 - **CPU per instance** is the host's live slot metric while that instance is running. It shows **—** when the host has not reported a reading (never estimated).
 

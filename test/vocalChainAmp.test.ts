@@ -46,7 +46,8 @@ test('amp/cabinet kinds are accepted by the wire validator, kind 25 is not', () 
 })
 
 test('native amp/cabinet source: no impulse response, no convReverb reuse, no allocation or lock in the audio path', () => {
-  const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
+  // Normalise CRLF so the body-extraction regexes match on lane-b (autocrlf) checkouts.
+  const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8').replace(/\r\n/g, '\n')
   const cab = /void cabinet \([\s\S]*?\n    \}\n/.exec(src)![0]
   const amp = /void amp \([\s\S]*?\n    \}\n/.exec(src)![0]
   for (const body of [cab, amp]) {

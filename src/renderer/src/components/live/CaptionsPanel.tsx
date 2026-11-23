@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Badge, Button, Section, Select, Slider, Switch } from '../../ui'
 import {
   DEFAULT_CAPTION_PREFS,
@@ -12,6 +12,17 @@ import {
   type CaptionLiveState,
   type CaptionLiveStyle
 } from '../../../../shared/live/captions'
+import { WHISPER_MODEL_ID, WHISPER_RUNTIME_ID } from '../../../../shared/models'
+import type { ModelsStatus } from '../../../../shared/ai'
+import { liveService } from '../../store/liveService'
+
+/** True when both Whisper STT rows from `models.ts` are installed (runtime + weights). */
+export function captionSttInstalled(status: ModelsStatus | null | undefined): boolean {
+  if (!status?.available) return false
+  const runtime = status.models.find((m) => m.id === WHISPER_RUNTIME_ID)
+  const model = status.models.find((m) => m.id === WHISPER_MODEL_ID)
+  return runtime?.state === 'installed' && model?.state === 'installed'
+}
 
 /**
  * Live captions inspector + burned-in overlay (LP-captions-b, LV-3; dark behind `liveStudio`). Controlled and presentational:
@@ -66,13 +77,19 @@ export function CaptionsPanel(p: CaptionsPanelProps): React.JSX.Element {
         {p.prefs.optedIn ? (
           <>
             <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Badge tone={refusal ? 'warn' : 'ok'}>{refusal ? 'Unavailable' : 'Ready'}</Badge>
+              {refusal === 'muted' ? (
+                <Badge tone="neutral">Muted</Badge>
+              ) : (
+                <Badge tone={refusal ? 'warn' : 'ok'}>{refusal ? 'Unavailable' : 'Ready'}</Badge>
+              )}
               {refusal ? <span className="ui-hint" data-testid="live-captions-refusal">{captionRefusalMessage(refusal)}</span> : null}
             </div>
             <Select label="Language" value={p.prefs.language} options={LANGS} onChange={(v) => set({ language: v })} testId="live-captions-language" />
             <Switch label="Mute captions" checked={p.prefs.muted} onChange={(v) => set({ muted: v })} testId="live-captions-mute" />
             <Switch label="Hide captions" checked={p.prefs.hidden} onChange={(v) => set({ hidden: v })} testId="live-captions-hide" />
-            <Slider label="Size" value={p.style.size} min={12} max={200} step={2} onChange={(v) => st({ size: v })} />
+            <div data-testid="live-captions-size">
+              <Slider label="Size" value={p.style.size} min={12} max={200} step={2} onChange={(v) => st({ size: v })} />
+            </div>
             <Select
               label="Position"
               value={p.style.valign}
@@ -91,17 +108,25 @@ export function CaptionsPanel(p: CaptionsPanelProps): React.JSX.Element {
 
 /**
  * Live workspace mount. Prefs are session-only (opt-in never persists as "on" without the person turning it on this
- * session). No speech model ships verified yet, so the panel reports "not installed" honestly instead of faking cues.
+ * session). Gate props come from the workspace (curtain lock, on-scene image = protected) and from STT model status.
  */
-export function LiveCaptionsSection({ locked }: { locked: boolean }): React.JSX.Element {
+export function LiveCaptionsSection({ locked, sourceProtected }: { locked: boolean; sourceProtected: boolean }): React.JSX.Element {
   const [prefs, setPrefs] = useState<CaptionLivePrefs>(DEFAULT_CAPTION_PREFS)
+  const [modelInstalled, setModelInstalled] = useState(false)
   const h = useCaptionStyleHistory()
+  useEffect(() => {
+    let cancelled = false
+    void liveService.modelsStatus()
+      .then((s) => { if (!cancelled) setModelInstalled(captionSttInstalled(s)) })
+      .catch(() => { if (!cancelled) setModelInstalled(false) })
+    return () => { cancelled = true }
+  }, [])
   return (
     <CaptionsPanel
       prefs={prefs}
       style={h.style}
-      modelInstalled={false}
-      sourceProtected={false}
+      modelInstalled={modelInstalled}
+      sourceProtected={sourceProtected}
       locked={locked}
       canUndo={h.canUndo}
       onPrefs={setPrefs}

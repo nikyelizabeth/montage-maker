@@ -559,7 +559,10 @@ export function LiveWorkspace(): React.JSX.Element {
         <ChatPanel curtainActive={curtain.active} />
         <ReplaySection recording={recording} curtainActive={curtain.active} />
         <GuestsSection curtainActive={curtain.active} />
-        <LiveCaptionsSection locked={false} />
+        <LiveCaptionsSection
+          locked={curtain.active}
+          sourceProtected={!!scene && scene.sources.some((id) => set.sources.find((s) => s.id === id)?.kind === 'image')}
+        />
         <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
         <StreamHealthPanel />
         {setupOpen ? <LiveSetupWizard onClose={() => setSetupOpen(false)} /> : null}

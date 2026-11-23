@@ -35,3 +35,4 @@ Each Ask online request may use up to about 700 output tokens. Your provider bil
 ## Related
 
 - [Export estimate and the AI button](../video/export-estimate-and-assistant.md)
+- [AI music](../music/ai-music.md) — generation stays **hidden** in this build (no verified commercial+permissive provider); not the same as Online AI text.

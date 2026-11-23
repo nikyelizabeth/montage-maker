@@ -1,10 +1,12 @@
-/** LP-captions-b: inspector opt-in off by default, mute/hide, style round-trip, overlay text-only, Stop clears. */
+/** LP-captions-b / FIX-LP-captions-review: inspector gates, mute/hide, style, overlay, Stop clears. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderToStaticMarkup as html } from 'react-dom/server'
-import { CaptionOverlay, CaptionsPanel } from '../src/renderer/src/components/live/CaptionsPanel'
+import { CaptionOverlay, CaptionsPanel, captionSttInstalled } from '../src/renderer/src/components/live/CaptionsPanel'
 import { CaptionChunkFeeder, CaptionService } from '../src/main/live/captionService'
 import { DEFAULT_CAPTION_PREFS, DEFAULT_CAPTION_STYLE, normalizeCaptionStyle, stopCaptions } from '../src/shared/live/captions'
+import { WHISPER_MODEL_ID, WHISPER_RUNTIME_ID } from '../src/shared/models'
+import type { ModelsStatus } from '../src/shared/ai'
 import type { Transcriber } from '../src/shared/mediaIndex'
 
 const base = { style: DEFAULT_CAPTION_STYLE, modelInstalled: true, sourceProtected: false, locked: false, onPrefs: () => undefined, onStyle: () => undefined }
@@ -18,8 +20,49 @@ test('opt-in is off by default and hides the controls', () => {
 
 test('opted in shows mute, hide, language and an honest refusal when the model is missing', () => {
   const out = html(<CaptionsPanel {...base} prefs={on} modelInstalled={false} />)
-  for (const id of ['live-captions-mute', 'live-captions-hide', 'live-captions-language', 'live-captions-undo']) assert.ok(out.includes(id), id)
+  for (const id of ['live-captions-mute', 'live-captions-hide', 'live-captions-language', 'live-captions-undo', 'live-captions-size']) assert.ok(out.includes(id), id)
+  assert.ok(out.includes('Unavailable'))
   assert.ok(out.includes('model is not installed'))
+})
+
+test('Ready when opted in with model installed and gates clear', () => {
+  const out = html(<CaptionsPanel {...base} prefs={on} />)
+  assert.ok(out.includes('Ready'))
+  assert.equal(out.includes('Unavailable'), false)
+  assert.equal(out.includes('live-captions-refusal'), false)
+})
+
+test('Unavailable when locked or protected (real gate values)', () => {
+  const locked = html(<CaptionsPanel {...base} prefs={on} locked />)
+  assert.ok(locked.includes('Unavailable'))
+  assert.ok(locked.includes('locked'))
+  const prot = html(<CaptionsPanel {...base} prefs={on} sourceProtected />)
+  assert.ok(prot.includes('Unavailable'))
+  assert.ok(prot.includes('Protected sources'))
+})
+
+test('muted badge reads Muted with neutral tone, not Unavailable', () => {
+  const out = html(<CaptionsPanel {...base} prefs={{ ...on, muted: true }} />)
+  assert.ok(out.includes('Muted'))
+  assert.ok(out.includes('ui-tone-neutral'))
+  assert.equal(out.includes('Unavailable'), false)
+  assert.ok(out.includes('Captions are muted'))
+})
+
+test('captionSttInstalled requires both Whisper STT rows', () => {
+  const row = (id: string, role: 'stt' | 'stt-runtime', state: 'installed' | 'missing'): ModelsStatus['models'][number] => ({
+    id, role, state, size: 1, licence: 'MIT', licenceUrl: 'https://example.test'
+  })
+  const both: ModelsStatus = {
+    available: true,
+    canManage: true,
+    freeBytes: null,
+    models: [row(WHISPER_RUNTIME_ID, 'stt-runtime', 'installed'), row(WHISPER_MODEL_ID, 'stt', 'installed')]
+  }
+  assert.equal(captionSttInstalled(both), true)
+  assert.equal(captionSttInstalled({ ...both, models: [row(WHISPER_RUNTIME_ID, 'stt-runtime', 'installed'), row(WHISPER_MODEL_ID, 'stt', 'missing')] }), false)
+  assert.equal(captionSttInstalled(null), false)
+  assert.equal(captionSttInstalled({ available: false, canManage: false, freeBytes: null, models: [] }), false)
 })
 
 test('style round-trips through normalize', () => {
