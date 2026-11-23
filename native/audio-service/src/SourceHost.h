@@ -981,7 +981,9 @@ public:
     // the link by the service before audio is pulled); no answer within the deadline fails the render.
     struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; std::optional<std::vector<SamplerZoneSpec>> sampler {}; int samplerVoices = 8;
                    std::shared_ptr<PluginInstrumentLink> plugin {};
-                   std::vector<std::pair<std::string, int>> outputs {}; }; // DAW-G2: plugin only: {linked graph track, output bus >= 1}
+                   std::vector<std::pair<std::string, int>> outputs {}; // DAW-G2: plugin only: {linked graph track, output bus >= 1}
+                   // MX-racksd: non-empty = an instrument rack: one render link per hosted slot (rack slot k = plugin slot -1 - k) routed by rackSnap
+                   std::vector<std::shared_ptr<PluginInstrumentLink>> rackLinks {}; mmrack::Snapshot rackSnap {}; };
     OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
     std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
     {
@@ -1006,6 +1008,14 @@ public:
                 if (! s) return error;
                 samplers.push_back (s);
                 spec->instrument = s;
+            }
+            else if (! t.rackLinks.empty())
+            {
+                auto r = host->addRack (t.midiTrack, t.rackLinks, error);
+                if (! r) return error;
+                r->publish (t.rackSnap);
+                for (int k = 0; k < r->hosted(); ++k) { r->kid (k)->setLockstep (2000); plugins.push_back (r->kid (k)); }
+                spec->instrument = r;
             }
             else if (t.plugin)
             {

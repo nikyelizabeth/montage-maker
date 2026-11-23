@@ -12,7 +12,7 @@ import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './music/recordSafe'
-import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
+import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, RACK_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
@@ -327,6 +327,8 @@ export type AudioRequest =
    * Ranges match native + sanitizeNoteRepeat: swing 0..100, gate 1..100, fixedVelocity 1..127, bpm 1..999,
    * track uint32 (must be != 0 when enabled). Offline renders never receive a cell (live only).
    */
+  /** MX-racksd (protocol 42, no bump): publish a compiled rack snapshot to the live rack on graph track `track` (control plane: macro changes). */
+  | { type: 'rackSet'; id: number; track: string; snapshot: WireRackSnapshot }
   | { type: 'noteRepeatSet'; id: number; enabled: boolean; track: number; rate: NoteRepeatRate; swing: number; gate: number; velocityFollow: boolean; fixedVelocity: number; bpm: number }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
@@ -663,6 +665,8 @@ function fieldLevelVersion(type: string, msg: Record<string, unknown>): number {
 function requestTypeVersion(type: string, msg?: Record<string, unknown>): number {
   if (type === 'streamClip' || type === 'streamBudget') return STREAM_PROTOCOL
   if (type === 'noteRepeatSet') return STREAM_PROTOCOL // R14xb: protocol 42, new request only (no bump)
+  if (type === 'rackSet') return RACK_SLOT_PROTOCOL // MX-racksd: protocol 42, new request only (no bump)
+  if (msg && usesRack(type, msg)) return RACK_SLOT_PROTOCOL // MX-racksd: rack slots (-2 .. -4) and `rack` instrument tracks, field-level
   if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
   if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
@@ -728,6 +732,12 @@ function usesTempoMapFields(type: string, msg: Record<string, unknown>): boolean
   if (type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['tempo'] !== undefined) return true
   return anyInsert(type, msg, (x) => typeof x['kind'] === 'number' && x['kind'] > V23_MAX_INSERT_KIND)
 }
+/** MX-racksd: the request addresses a rack slot (-2 .. -4) or carries a `rack` instrument track. */
+function usesRack(type: string, msg: Record<string, unknown>): boolean {
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type)) return typeof msg['slot'] === 'number' && msg['slot'] < INSTRUMENT_SLOT
+  const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
+  return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'rack' in t)
+}
 /** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
 function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {
   if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type)) return msg['slot'] === INSTRUMENT_SLOT
@@ -749,7 +759,36 @@ export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
 /** `plugin: true` (DAW-E3b, protocol 14): the track's hosted plugin instrument (its instrument slot -1) is the source. */
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true; outputs?: WireInstrumentOutput[] }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true; outputs?: WireInstrumentOutput[]; rack?: WireRack }
+/**
+ * MX-racksd (protocol 42): an instrument RACK track: `slots` hosted instruments (rack slot k = plugin slot -1 - k, added with
+ * `pluginSlotAdd`) played by one fan-out source routed by `snapshot` (the output of `compileRackSnapshot`). Mirrors native
+ * parseWireRack / mmrack::Snapshot; exclusive with voice / sampler / plugin / outputs.
+ */
+export interface WireRackLayer { slot: number; keyLo: number; keyHi: number; keyFade: number; velLo: number; velHi: number; velFade: number; gain: number; passThrough: boolean }
+export interface WireRackSnapshot { voiceCap: number; policy: 'dropOldest' | 'dropNewest'; layers: WireRackLayer[] }
+export interface WireRack { slots: number; snapshot: WireRackSnapshot }
+export const MAX_RACK_SLOTS = 4
+export const MAX_RACK_LAYERS = 8
+export const MAX_RACK_VOICES = 64
+const RACK_LAYER_KEYS = ['slot', 'keyLo', 'keyHi', 'keyFade', 'velLo', 'velHi', 'velFade', 'gain', 'passThrough']
+/** Same ranges as native parseRackSnapshot; `hosted` = the rack's hosted slot count (a running layer must name one of them). */
+export function validWireRackSnapshot(v: unknown, hosted: number): boolean {
+  if (!isPlain(v) || Object.keys(v).some((k) => k !== 'voiceCap' && k !== 'policy' && k !== 'layers')) return false
+  if (!whole(v['voiceCap'], 1, MAX_RACK_VOICES) || (v['policy'] !== 'dropOldest' && v['policy'] !== 'dropNewest')) return false
+  const layers = v['layers']
+  if (!Array.isArray(layers) || layers.length > MAX_RACK_LAYERS) return false
+  return layers.every((l) => {
+    if (!isPlain(l) || Object.keys(l).some((k) => !RACK_LAYER_KEYS.includes(k)) || RACK_LAYER_KEYS.some((k) => !(k in l))) return false
+    if (!whole(l['slot'], -1, 1023) || !whole(l['keyLo'], 0, 127) || !whole(l['keyHi'], 0, 127) || !whole(l['keyFade'], 0, 127)) return false
+    if (!whole(l['velLo'], 0, 127) || !whole(l['velHi'], 0, 127) || !whole(l['velFade'], 0, 127) || !num(l['gain'], 0, 16) || typeof l['passThrough'] !== 'boolean') return false
+    if ((l['keyLo'] as number) > (l['keyHi'] as number) || (l['velLo'] as number) > (l['velHi'] as number)) return false
+    return l['passThrough'] === true || ((l['slot'] as number) >= 0 && (l['slot'] as number) < hosted)
+  })
+}
+function validWireRack(v: unknown): boolean {
+  return isPlain(v) && Object.keys(v).every((k) => k === 'slots' || k === 'snapshot') && whole(v['slots'], 1, MAX_RACK_SLOTS) && validWireRackSnapshot(v['snapshot'], v['slots'] as number)
+}
 /** DAW-G2 (protocol 21): graph track `id` plays output bus `bus` (1..7) of the plugin instrument (plugin tracks only). */
 export interface WireInstrumentOutput { id: string; bus: number }
 /** DAW-G2: stereo output buses of one hosted instrument (native mmsynth::kPluginMaxOutputs). */
@@ -998,6 +1037,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   instrumentRetire: [],
   instrumentStatus: [],
   noteRepeatSet: ['enabled', 'track', 'rate', 'swing', 'gate', 'velocityFollow', 'fixedVelocity', 'bpm'],
+  rackSet: ['track', 'snapshot'],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
   recPull: ['track', 'frames'],
@@ -1039,7 +1079,8 @@ function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?
   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
   const ids = new Set<string>(), numbers = new Set<number>()
   for (const t of list) {
-    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin' && k !== 'outputs') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin' && k !== 'outputs' && k !== 'rack') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if ('rack' in t && ('plugin' in t || 'voice' in t || 'sampler' in t || 'outputs' in t || !validWireRack(t['rack']))) return bad('invalid instrument rack')
     if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
     if ('plugin' in t && (t['plugin'] !== true || 'voice' in t || 'sampler' in t)) return bad('an instrument track is a synth, a sampler or a plugin')
     if ('outputs' in t && (!('plugin' in t) || !validWireInstrumentOutputs(t['outputs'], t['id'] as string))) return bad('invalid instrument outputs')
@@ -1175,6 +1216,7 @@ function validateNoteRepeatSet(m: Record<string, unknown>): { ok: false; error: 
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
     case 'noteRepeatSet': return validateNoteRepeatSet(m)
+    case 'rackSet': return isValidId(m['track']) && validWireRackSnapshot(m['snapshot'], MAX_RACK_SLOTS) ? null : bad('invalid rack snapshot')
     case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])

@@ -12,6 +12,13 @@ export const PLUGIN_SLOT_PROTOCOL = 13
  */
 export const INSTRUMENT_SLOT = -1
 export const INSTRUMENT_SLOT_PROTOCOL = 14
+/**
+ * MX-racksd (protocol 42, no bump): an instrument rack hosts up to 4 instruments on one track; rack slot k is plugin slot
+ * `-1 - k` (-1 .. -4). Negative slots are all instrument slots (never on the master, one output bus each except -1).
+ */
+export const RACK_SLOT_MIN = -4
+export const RACK_SLOT_PROTOCOL = 42
+export const isInstrumentSlot = (slot: unknown): boolean => typeof slot === 'number' && slot < 0
 /** Hosted plugin slots per chain the service runs (the project keeps up to 16; the rest pass through). */
 export const MAX_HOSTED_SLOTS = 4
 /** Hosted plugin processes per service. */
@@ -73,8 +80,8 @@ export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: fal
     return m['all'] === true && m['track'] === undefined && m['slot'] === undefined ? null : bad('bad remove-all')
   }
   if (!validChain(m['track'])) return bad('bad track id')
-  if (!whole(m['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
-  if (m['slot'] === INSTRUMENT_SLOT && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
+  if (!whole(m['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (isInstrumentSlot(m['slot']) && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
   const bypassOk = (required: boolean): boolean => (m['bypass'] === undefined ? !required : typeof m['bypass'] === 'boolean')
   const mixOk = (required: boolean): boolean => (m['mix'] === undefined ? !required : num(m['mix'], 0, 1))
   switch (m['type']) {
@@ -157,8 +164,8 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad('bad plugin slot event')
   const o = v as Record<string, unknown>
   if (Object.keys(o).some((k) => !EVENT_KEYS.has(k))) return bad('unexpected field')
-  if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
-  if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
+  if (!validChain(o['track']) || !whole(o['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (isInstrumentSlot(o['slot']) && o['track'] === MASTER_CHAIN) return bad('bad slot')
   if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
   if (!PLUGIN_SLOT_STATES.includes(o['state'] as PluginSlotState)) return bad('bad state')
   if (o['reason'] !== undefined && !(PLUGIN_SLOT_REASONS as readonly string[]).includes(o['reason'] as string)) return bad('bad reason')
@@ -167,7 +174,7 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
   if (o['shared'] !== undefined && o['shared'] !== true) return bad('bad shared flag')
   for (const k of ['outputs', 'outputBuses'])
-    if (o[k] !== undefined && (o['slot'] !== INSTRUMENT_SLOT || !whole(o[k], 1, MAX_SLOT_OUTPUTS))) return bad(`bad ${k}`)
+    if (o[k] !== undefined && (!isInstrumentSlot(o['slot']) || !whole(o[k], 1, MAX_SLOT_OUTPUTS))) return bad(`bad ${k}`)
   for (const k of ['cpu', 'peakCpu']) {
     const x = o[k]
     if (x !== undefined && !(typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_SLOT_CPU)) return bad(`bad ${k}`)
