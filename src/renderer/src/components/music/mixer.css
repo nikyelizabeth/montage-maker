@@ -275,3 +275,25 @@
 .mixer.docked .mx-strip { gap: 2px; }
 .mixer .mx-name { letter-spacing: 0; }
 .mixer .mx-add { gap: var(--space-2, 8px); padding-block: var(--space-1, 4px); }
+
+/* FIX-mixer-docked-output-row-and-1366-tools (UIREVIEW D1-D3). Strips never clip their foot (the "-> bus" / "Master" row): a strip is at least as tall as
+   its content and the board scrolls if it must. The docked Tools area gives the strips the room (it scrolls inside itself), and a short window
+   trims the fader minimum so strips, Add row and the Tools header fit the fold. */
+.mixer .mx-board > .mx-strip,
+.mixer .mx-board .mx-strips > .mx-strip { min-height: min-content; }
+.music-body[data-mode='mix'] > .mixer { --mx-fader-h: 72px; }
+.mixer .mixer-tools[data-mode='docked'] { max-height: min(26vh, 240px); }
+.mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: min(20vh, 190px); }
+@media (max-height: 820px) {
+  .music-body[data-mode='mix'] > .mixer { --mx-fader-h: 44px; }
+  .music-body[data-mode='mix'] > .mixer .mx-board { min-height: 0; }
+  .music-body[data-mode='mix'] > .mixer .mx-add { padding-block: 0; }
+  .music-body[data-mode='mix'] > .mixer .mx-strip { gap: 2px; }
+  .music-body[data-mode='mix'] > .mixer .mx-view { padding-block: 0; }
+  .mixer .mixer-tools[data-mode='docked'] { max-height: 200px; }
+  .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: 150px; }
+}
+/* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
+.mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
+.mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }
+@media (max-width: 1000px) { .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }

@@ -1,0 +1,37 @@
+{
+  "size": "1366x768",
+  "theme": "mirage",
+  "apply": {
+    "ok": true,
+    "look": [
+      "grain",
+      "softGlow",
+      "vignette"
+    ]
+  },
+  "labels": {
+    "hasGrain": false,
+    "hasGlow": false,
+    "chipSample": [
+      "Photos",
+      "GIFs",
+      "Videos",
+      "More filters ▾"
+    ]
+  },
+  "shot": "fx-film-look-mirage-1366x768.png",
+  "helpImg": "docs\\help\\video\\images\\fx-film-look-mirage-1366x768.png",
+  "compare": {
+    "meanAbsDiff": 0.803,
+    "maxDiff": 8,
+    "pixelsOver8": 0,
+    "pass": true
+  },
+  "pass": {
+    "applied": true,
+    "labels": false,
+    "parity": true,
+    "shot": true
+  },
+  "ok": true
+}

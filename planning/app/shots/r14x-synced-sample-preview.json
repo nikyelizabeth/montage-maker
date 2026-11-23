@@ -1,0 +1,11 @@
+{
+  "loopBrowser": true,
+  "panel": true,
+  "syncTempo": true,
+  "syncKey": true,
+  "toggles": {
+    "syncTempo": true,
+    "syncKey": false
+  },
+  "helpImage": true
+}

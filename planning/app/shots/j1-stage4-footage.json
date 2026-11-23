@@ -1,0 +1,153 @@
+{
+ "results": [
+  {
+   "name": "footage fixture generated",
+   "pass": true,
+   "detail": "%  3.3%\r\n[libx264 @ 000001a637d32dc0] ref B L0: 73.8% 24.4%  1.8%\r\n[libx264 @ 000001a637d32dc0] ref B L1: 92.0%  8.0%\r\n[libx264 @ 000001a637d32dc0] kb/s:59.38\r\n[aac @ 000001a637d35b40] Qavg: 850.477\r\n"
+  },
+  {
+   "name": "first launch reached Home",
+   "pass": true,
+   "detail": [
+    "Continue",
+    "Home: open as me",
+    "Not now"
+   ]
+  },
+  {
+   "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "song has a recorded MIDI clip of 3 notes",
+   "pass": true,
+   "detail": {
+    "takeTries": 1,
+    "clips": 2
+   }
+  },
+  {
+   "name": "switched to the Music Video studio for the import",
+   "pass": true
+  },
+  {
+   "name": "Media > Import files… found and used",
+   "pass": true
+  },
+  {
+   "name": "footage imported into the same project",
+   "pass": true,
+   "detail": [
+    {
+     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-j1s4-ZtomAF\\camera-take.mp4",
+     "kind": "video"
+    }
+   ]
+  },
+  {
+   "name": "import did not change the music section",
+   "pass": true,
+   "detail": {
+    "before": "f6d8a05a76c01e4d",
+    "after": "f6d8a05a76c01e4d"
+   }
+  },
+  {
+   "name": "footage file bytes unchanged by the import",
+   "pass": true
+  },
+  {
+   "name": "project saved",
+   "pass": true,
+   "detail": {
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-j1s4-ZtomAF\\J1 stage4.montage.json"
+   }
+  },
+  {
+   "name": "saved music section equals the one before the import",
+   "pass": true,
+   "detail": {
+    "musicHash": "f6d8a05a76c01e4d",
+    "saved": "f6d8a05a76c01e4d"
+   }
+  },
+  {
+   "name": "saved file holds music and the footage reference",
+   "pass": true,
+   "detail": {
+    "media": 1
+   }
+  },
+  {
+   "name": "reopen 1: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: music section identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "f6d8a05a76c01e4d",
+    "after": "f6d8a05a76c01e4d"
+   }
+  },
+  {
+   "name": "reopen 1: footage still in the project, same source path",
+   "pass": true,
+   "detail": [
+    {
+     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-j1s4-ZtomAF\\camera-take.mp4",
+     "kind": "video"
+    }
+   ]
+  },
+  {
+   "name": "reopen 1: footage file bytes unchanged",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: music section identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "f6d8a05a76c01e4d",
+    "after": "f6d8a05a76c01e4d"
+   }
+  },
+  {
+   "name": "reopen 2: footage still in the project, same source path",
+   "pass": true,
+   "detail": [
+    {
+     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-j1s4-ZtomAF\\camera-take.mp4",
+     "kind": "video"
+    }
+   ]
+  },
+  {
+   "name": "reopen 2: footage file bytes unchanged",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: reopened project is the saved file",
+   "pass": true
+  }
+ ],
+ "timings": {
+  "songReady": 18,
+  "imported": 26.8,
+  "saved": 33.5,
+  "reopen1": 63.3,
+  "reopen2": 93.8
+ },
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-j1s4-ZtomAF",
+ "before": {
+  "hash": "f6d8a05a76c01e4d"
+ }
+}

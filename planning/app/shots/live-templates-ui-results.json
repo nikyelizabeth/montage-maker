@@ -1,0 +1,40 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "templates panel visible",
+      "pass": true
+    },
+    {
+      "name": "apply starting soon",
+      "pass": true
+    },
+    {
+      "name": "scene created",
+      "pass": true
+    },
+    {
+      "name": "undo after apply",
+      "pass": true
+    },
+    {
+      "name": "apply countdown",
+      "pass": true
+    },
+    {
+      "name": "shot mirage",
+      "pass": true
+    },
+    {
+      "name": "shot light",
+      "pass": true
+    },
+    {
+      "name": "shot hc",
+      "pass": true
+    }
+  ]
+}

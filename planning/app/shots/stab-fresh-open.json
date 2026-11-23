@@ -1,0 +1,34 @@
+{
+ "results": [
+  {
+   "name": "first launch reached Home / setup cleared",
+   "pass": true,
+   "detail": [
+    "Get started",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Finish → Hub",
+    "Close"
+   ]
+  },
+  {
+   "name": "makeProject opened base fixture and saved",
+   "pass": true,
+   "detail": {
+    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261122140126\\stab-fresh-open.montage.json"
+   }
+  },
+  {
+   "name": "re-open loaded the made project media",
+   "pass": true,
+   "detail": {
+    "media": [
+     "h1m0",
+     "h1m1"
+    ]
+   }
+  }
+ ]
+}

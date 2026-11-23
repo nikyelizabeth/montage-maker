@@ -1,0 +1,56 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "add scene",
+      "pass": true
+    },
+    {
+      "name": "add browser path",
+      "pass": true
+    },
+    {
+      "name": "add browser source",
+      "pass": true
+    },
+    {
+      "name": "browser controls visible",
+      "pass": true
+    },
+    {
+      "name": "authorize control present",
+      "pass": true
+    },
+    {
+      "name": "authorize diag",
+      "pass": true
+    },
+    {
+      "name": "authorize ok",
+      "pass": true
+    },
+    {
+      "name": "authorized badge present",
+      "pass": true
+    },
+    {
+      "name": "revoke control present",
+      "pass": true
+    },
+    {
+      "name": "shot mirage",
+      "pass": true
+    },
+    {
+      "name": "shot light",
+      "pass": true
+    },
+    {
+      "name": "shot hc",
+      "pass": true
+    }
+  ]
+}

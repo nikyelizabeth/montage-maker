@@ -1,0 +1,48 @@
+{
+  "at": "2026-11-10T13:24:09.162Z",
+  "steps": {
+    "home": {
+      "hasNewVideo": true,
+      "hasNewProjectBtn": true,
+      "bodyHasRebuild": false
+    },
+    "create": {
+      "dialog": null,
+      "clickedCreate": false,
+      "hasProject": true,
+      "media": 0,
+      "scenes": 1,
+      "edited": false,
+      "generatedFrom": "1zq3ce7joph"
+    },
+    "videoStudio": "ok",
+    "advanced": {
+      "found": true,
+      "mode": "advanced"
+    },
+    "probe": {
+      "hasProject": true,
+      "edited": false,
+      "generatedFrom": "1zq3ce7joph",
+      "bodyHasRebuild": false,
+      "warnButtonText": null,
+      "toolbar": [
+        "Split",
+        "Blade all",
+        "Blade",
+        "S",
+        "M",
+        "L",
+        "Snap",
+        "Tools ▾",
+        "More ▾",
+        "Zoom out",
+        "Fit",
+        "Zoom in"
+      ]
+    }
+  },
+  "shot": "planning\\app\\shots\\check-rebuild-warning-fresh-project.png",
+  "warningShows": false,
+  "ok": true
+}

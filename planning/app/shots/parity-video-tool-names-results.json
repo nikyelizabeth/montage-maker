@@ -1,0 +1,118 @@
+[
+ {
+  "name": "selected a timeline clip",
+  "pass": true,
+  "detail": {
+   "ok": true
+  }
+ },
+ {
+  "name": "Selection tools has Lift",
+  "pass": true,
+  "detail": {
+   "edit": [
+    "Split",
+    "Blade all",
+    "Blade"
+   ],
+   "sel": [
+    "Duplicate",
+    "Lift",
+    "Extract",
+    "Select matching"
+   ],
+   "exportBtn": [
+    "Export video"
+   ]
+  }
+ },
+ {
+  "name": "Selection tools has Extract",
+  "pass": true,
+  "detail": {
+   "edit": [
+    "Split",
+    "Blade all",
+    "Blade"
+   ],
+   "sel": [
+    "Duplicate",
+    "Lift",
+    "Extract",
+    "Select matching"
+   ],
+   "exportBtn": [
+    "Export video"
+   ]
+  }
+ },
+ {
+  "name": "no Remove/Ripple short labels on toolbars",
+  "pass": true,
+  "detail": {
+   "edit": [
+    "Split",
+    "Blade all",
+    "Blade"
+   ],
+   "sel": [
+    "Duplicate",
+    "Lift",
+    "Extract",
+    "Select matching"
+   ],
+   "exportBtn": [
+    "Export video"
+   ]
+  }
+ },
+ {
+  "name": "Export bar uses Export video",
+  "pass": true,
+  "detail": {
+   "edit": [
+    "Split",
+    "Blade all",
+    "Blade"
+   ],
+   "sel": [
+    "Duplicate",
+    "Lift",
+    "Extract",
+    "Select matching"
+   ],
+   "exportBtn": [
+    "Export video"
+   ]
+  }
+ },
+ {
+  "name": "Ctrl K surfaces Extract",
+  "pass": true,
+  "detail": {
+   "ok": true,
+   "items": [
+    "Timeline for other editors…File",
+    "ExtractTimelineShift+Del",
+    "Player: next audio trackPlaybackShift+A",
+    "Player: cycle subtitlesPlaybackT",
+    "Player: compare with another itemPlaybackShift+C",
+    "Next music alternateTimeline",
+    "Next alternateTimelineAlt+]",
+    "Markers…Timeline",
+    "Add titleEditCtrl+Alt+T",
+    "Converting filesHelp article",
+    "Split / TrimHelp article",
+    "BrowserHelp article",
+    "Getting startedHelp article"
+   ]
+  }
+ },
+ {
+  "name": "screenshot written",
+  "pass": true,
+  "detail": {
+   "path": "planning/app/shots/parity-video-tool-names-1366x768.png"
+  }
+ }
+]

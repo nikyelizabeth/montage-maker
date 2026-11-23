@@ -1,0 +1,96 @@
+{
+  "gate": 3,
+  "results": [
+    {
+      "name": "fresh instance",
+      "pass": true,
+      "detail": {
+        "size": "1366x768"
+      }
+    },
+    {
+      "name": "identity (no grade/LUT) preview vs export",
+      "pass": true,
+      "detail": {
+        "t": 1.0166666666666666,
+        "mean": 0.803,
+        "max": 8,
+        "over8": 0,
+        "preview": "h1-colour-parity-identity-preview.png",
+        "export": "h1-colour-parity-identity-export.png"
+      }
+    },
+    {
+      "name": "prep grade",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "hasGrade": true,
+        "lutId": "",
+        "exposure": 0.8
+      }
+    },
+    {
+      "name": "grade (+0.8 exposure) preview vs export",
+      "pass": true,
+      "detail": {
+        "t": 1.0166666666666666,
+        "mean": 2.655,
+        "max": 225,
+        "over8": 7200,
+        "preview": "h1-colour-parity-grade-preview.png",
+        "export": "h1-colour-parity-grade-export.png",
+        "prep": {
+          "ok": true,
+          "hasGrade": true,
+          "lutId": "",
+          "exposure": 0.8
+        }
+      }
+    },
+    {
+      "name": "prep grade+lut",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "hasGrade": true,
+        "lutId": "builtin:soft-contrast",
+        "exposure": 0.5
+      }
+    },
+    {
+      "name": "grade + soft-contrast LUT preview vs export",
+      "pass": true,
+      "detail": {
+        "t": 1.0166666666666666,
+        "mean": 2.866,
+        "max": 215,
+        "over8": 6495,
+        "preview": "h1-colour-parity-grade-lut-preview.png",
+        "export": "h1-colour-parity-grade-lut-export.png",
+        "prep": {
+          "ok": true,
+          "hasGrade": true,
+          "lutId": "builtin:soft-contrast",
+          "exposure": 0.5
+        }
+      }
+    },
+    {
+      "name": "GPU colour path",
+      "pass": true,
+      "detail": {
+        "status": "untested",
+        "note": "CPU preview (applyGradeRgba8 / applyUserLutRgba8) + FFmpeg lut3d export only; no WebGL 3D LUT texture path in 1.6.19"
+      }
+    },
+    {
+      "name": "HDR native export vs tone-mapped preview",
+      "pass": true,
+      "detail": {
+        "status": "known-difference",
+        "note": "HDR_PREVIEW_ALLOWED=false; parity gates SDR preview vs SDR export (COLOUR-HDR). Native HDR export without grade is not compared here."
+      }
+    }
+  ]
+}

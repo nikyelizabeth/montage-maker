@@ -4,13 +4,9 @@
    "name": "first launch reached Home",
    "pass": true,
    "detail": [
-    "Get started",
     "Continue",
-    "Continue",
-    "Continue",
-    "Continue",
-    "Finish → Hub",
-    "Close"
+    "Home: open as me",
+    "Not now"
    ]
   },
   {
@@ -19,6 +15,10 @@
   },
   {
    "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "autosave interval is the seeded 5 s (session snapshot follows the editor)",
    "pass": true
   },
   {
@@ -66,7 +66,13 @@
     "d": true,
     "c": true,
     "a": true,
-    "b": true
+    "b": true,
+    "tries": 1,
+    "errs": [],
+    "armed": [
+     true,
+     true
+    ]
    }
   },
   {
@@ -162,7 +168,7 @@
     "stemPeaks": [
      -12,
      -6,
-     -43.5
+     -43.1
     ]
    }
   },
@@ -172,7 +178,7 @@
    "detail": [
     -12,
     -6,
-    -43.5
+    -43.1
    ]
   },
   {
@@ -195,12 +201,12 @@
    "detail": {
     "first": "Mix - 03 MIDI notes.wav",
     "before": [
-     -43.5,
-     -43.5
+     -43.1,
+     -43.1
     ],
     "after": [
-     -51.1,
-     -48.4
+     -50.7,
+     -48
     ],
     "drop": -6.04
    }
@@ -210,12 +216,12 @@
    "pass": true,
    "detail": {
     "before": [
-     -43.5,
-     -43.5
+     -43.1,
+     -43.1
     ],
     "after": [
-     -51.1,
-     -48.4
+     -50.7,
+     -48
     ]
    }
   },
@@ -242,7 +248,10 @@
    "name": "project saved",
    "pass": true,
    "detail": {
-    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Ppa3rs\\D18 song.montage.json"
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-sYGmEB\\D18 song.montage.json",
+    "savedPath": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-sYGmEB\\D18 song.montage.json",
+    "exists": true,
+    "notice": "Saved |  |  |  |  |  | Recorded audio is kept for recovery.Completed takes stay here until you choose Keep or Discard. Preserve this fallback while placement is unavailable or your edits are not safel"
    }
   },
   {
@@ -267,8 +276,8 @@
    "name": "saved file holds the same music section as the editor",
    "pass": true,
    "detail": {
-    "editor": "7a405365fa2f63a4",
-    "disk": "7a405365fa2f63a4"
+    "editor": "9bc3760cdf71fd34",
+    "disk": "9bc3760cdf71fd34"
    }
   },
   {
@@ -278,14 +287,14 @@
   {
    "name": "reopen 1: relaunch opens directly in Music Studio (no Home, no video studio)",
    "pass": true,
-   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\n? Help\nLock\nTester\n● Music studio ▾\nVideo\nMusic\nMusi"
   },
   {
    "name": "reopen 1: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "7a405365fa2f63a4",
-    "after": "7a405365fa2f63a4",
+    "before": "9bc3760cdf71fd34",
+    "after": "9bc3760cdf71fd34",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -313,7 +322,7 @@
       "mm-screen-keyboard"
      ],
      "outputs": [],
-     "writerVersion": "1.6.8"
+     "writerVersion": "1.8.1"
     }
    }
   },
@@ -334,7 +343,7 @@
     "probe": {
      "container": "flac,",
      "codec": "flac",
-     "seconds": 7.96,
+     "seconds": 8,
      "stereo": true
     },
     "peak": -2.5
@@ -347,14 +356,14 @@
   {
    "name": "reopen 2: relaunch opens directly in Music Studio (no Home, no video studio)",
    "pass": true,
-   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\n? Help\nLock\nTester\n● Music studio ▾\nVideo\nMusic\nMusi"
   },
   {
    "name": "reopen 2: reopened music section is identical (canonical hash)",
    "pass": true,
    "detail": {
-    "before": "7a405365fa2f63a4",
-    "after": "7a405365fa2f63a4",
+    "before": "9bc3760cdf71fd34",
+    "after": "9bc3760cdf71fd34",
     "tracks": 5,
     "midi": 2,
     "sources": 2
@@ -395,43 +404,43 @@
    "name": "scan control: the unprotected takes do hold the plaintext marker",
    "pass": true,
    "detail": {
-    "scanned": 124,
+    "scanned": 208,
     "hits": [
      "t0.mmrec",
      "t1.mmrec",
-     "a7866e0d38431e4100cc3a6c80ab32c9-t1-1.wav",
-     "a7866e0d38431e4100cc3a6c80ab32c9-t2-1.wav"
+     "74936bad9b0e378f97b46bd3fd85dab6-t1-1.wav",
+     "74936bad9b0e378f97b46bd3fd85dab6-t2-1.wav"
     ]
    }
   }
  ],
  "timings": {
-  "newProject": 11.1,
-  "midiRecorded": 15.1,
-  "audioRecorded": 17.8,
-  "pianoEdit": 20.9,
-  "mixed": 24.8,
+  "newProject": 8.9,
+  "midiRecorded": 21.6,
+  "audioRecorded": 24.1,
+  "pianoEdit": 29.4,
+  "mixed": 36.5,
   "midiStem": {
    "before": [
-    -43.5,
-    -43.5
+    -43.1,
+    -43.1
    ],
    "after": [
-    -51.1,
-    -48.4
+    -50.7,
+    -48
    ],
    "drop": -6.04
   },
-  "midiStrip": 40.7,
-  "exportedWav": 44.2,
-  "saved": 46.9,
-  "reopen1Flac": 61.4,
-  "reopen2Mp3": 75.3
+  "midiStrip": 58.2,
+  "exportedWav": 63,
+  "saved": 69.6,
+  "reopen1Flac": 84.7,
+  "reopen2Mp3": 98.7
  },
- "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-Ppa3rs",
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-sYGmEB",
  "before": {
-  "hash": "7a405365fa2f63a4",
-  "disk": "7a405365fa2f63a4",
+  "hash": "9bc3760cdf71fd34",
+  "disk": "9bc3760cdf71fd34",
   "tracks": 5,
   "midi": 2,
   "sources": 2,

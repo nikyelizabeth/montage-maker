@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "add scene",
+      "pass": true
+    },
+    {
+      "name": "add source",
+      "pass": true
+    },
+    {
+      "name": "filters panel visible",
+      "pass": true
+    },
+    {
+      "name": "add chroma filter",
+      "pass": true
+    },
+    {
+      "name": "filter steps present",
+      "pass": true
+    },
+    {
+      "name": "undo control present",
+      "pass": true
+    },
+    {
+      "name": "shot mirage",
+      "pass": true
+    },
+    {
+      "name": "shot light",
+      "pass": true
+    },
+    {
+      "name": "shot hc",
+      "pass": true
+    }
+  ]
+}

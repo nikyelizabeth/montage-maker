@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "source id present",
+      "pass": true,
+      "detail": "src1"
+    },
+    {
+      "name": "fixture frame painted via composeLiveProgram",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "painted": [
+          "src1"
+        ],
+        "skipped": [],
+        "meanSample": 141.25,
+        "hasCanvas": true
+      }
+    },
+    {
+      "name": "shot compositor mirage",
+      "pass": true
+    }
+  ]
+}

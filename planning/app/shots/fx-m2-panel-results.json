@@ -1,0 +1,26 @@
+{
+  "size": "1366x768",
+  "theme": "mirage",
+  "apply": {
+    "ok": true,
+    "via": "direct",
+    "scaleKeys": 2
+  },
+  "seek": {
+    "t": 0.3
+  },
+  "shot": "fx-m2-panel-mirage-1366x768.png",
+  "helpImg": "docs\\help\\video\\images\\fx-m2-panel-mirage-1366x768.png",
+  "compare": {
+    "meanAbsDiff": 0.702,
+    "maxDiff": 113,
+    "pixelsOver8": 9646,
+    "pass": true
+  },
+  "pass": {
+    "applied": true,
+    "parity": true,
+    "shot": true
+  },
+  "ok": true
+}

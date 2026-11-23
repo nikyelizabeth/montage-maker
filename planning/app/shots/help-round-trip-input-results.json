@@ -1,0 +1,115 @@
+{
+  "size": "1440x900",
+  "results": [
+    {
+      "name": "Music arrangement visible",
+      "pass": true
+    },
+    {
+      "name": "Command Search opens Audio device setup",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "device status settles",
+      "pass": true,
+      "detail": "Open: 48000 Hz, 480 frames"
+    },
+    {
+      "name": "input device select present",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "value": "Microphone (Razer Barracuda X 2.4)",
+        "label": "Microphone (Razer Barracuda X 2.4) (system default)",
+        "options": 4
+      }
+    },
+    {
+      "name": "device Open (Measure enabled)",
+      "pass": true,
+      "detail": "Open: 48000 Hz, 480 frames"
+    },
+    {
+      "name": "Advanced: latency & dropouts open",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "expanded": "true",
+        "hidden": false
+      }
+    },
+    {
+      "name": "Measure round trip… opens confirm",
+      "pass": true,
+      "detail": {
+        "opened": true,
+        "status": "Open: 48000 Hz, 480 frames",
+        "ariaDisabled": null,
+        "expanded": "true"
+      }
+    },
+    {
+      "name": "confirm text matches measureConfirmText (output 1)",
+      "pass": true,
+      "detail": "Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1."
+    },
+    {
+      "name": "Record input select present (Input 1…8, default 1)",
+      "pass": true,
+      "detail": {
+        "text": "Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1.",
+        "hasSelect": true,
+        "value": "1",
+        "labels": [
+          "Input 1",
+          "Input 2",
+          "Input 3",
+          "Input 4",
+          "Input 5",
+          "Input 6",
+          "Input 7",
+          "Input 8"
+        ],
+        "fieldLabel": "Record input",
+        "measure": true,
+        "cancel": true,
+        "triggerText": "Measure round trip…"
+      }
+    },
+    {
+      "name": "Measure and Cancel present; trigger still Measure round trip… (no click played)",
+      "pass": true,
+      "detail": {
+        "measure": true,
+        "cancel": true,
+        "triggerText": "Measure round trip…"
+      }
+    },
+    {
+      "name": "confirm visible with Record input before shot",
+      "pass": true,
+      "detail": {
+        "w": 320,
+        "h": 135,
+        "top": 473,
+        "left": 649,
+        "inView": true,
+        "text": true
+      }
+    },
+    {
+      "name": "shot written",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\help-round-trip-input-mirage-1440x900.png"
+    },
+    {
+      "name": "Cancel closed confirm without measuring",
+      "pass": true,
+      "detail": {
+        "confirm": false,
+        "trigger": "Measure round trip…"
+      }
+    }
+  ]
+}

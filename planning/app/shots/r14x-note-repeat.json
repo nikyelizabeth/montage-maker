@@ -1,0 +1,16 @@
+{
+  "panel": true,
+  "enabled": true,
+  "rate": true,
+  "pads": 16,
+  "settings": {
+    "enabled": true,
+    "rate": "1/16",
+    "swing": 25,
+    "gate": 50,
+    "velocityFollow": true,
+    "fixedVelocity": 100,
+    "levels": "velocity"
+  },
+  "helpImage": true
+}

@@ -1,0 +1,144 @@
+{
+ "1366x768": {
+  "ok": true,
+  "menusOk": true,
+  "helpOk": true,
+  "pageOk": true,
+  "accountOk": true,
+  "allBmOk": true,
+  "parkedProof": true,
+  "videoOk": true,
+  "comparesOk": true,
+  "shotsOk": true,
+  "bookmarkMenus": {
+   "rowClick": {
+    "ok": true,
+    "pt": {
+     "label": "Second page",
+     "expanded": null,
+     "left": 1167,
+     "top": 186.984375,
+     "width": 190,
+     "height": 28,
+     "screenX": 3746,
+     "screenY": 624,
+     "dpr": 1,
+     "chromeX": 8,
+     "dipX": 5016,
+     "dipY": 824.984375,
+     "x": 5016,
+     "y": 825
+    }
+   },
+   "afterOpen": {
+    "windows": 1,
+    "privateWins": 0,
+    "tab": "http://127.0.0.1:38218/real2"
+   },
+   "openedInTab": true,
+   "panelClosed": true,
+   "addAttempts": 1,
+   "allCtx": true,
+   "allLabels": [
+    "Open",
+    "Open in new tab",
+    "Open in new window",
+    "Open in private window",
+    "Rename…",
+    "Edit…",
+    "Change image…▸",
+    "Add to Home",
+    "Add to bookmarks bar",
+    "Delete"
+   ],
+   "allSameItems": true,
+   "addClick": {
+    "ok": true,
+    "pt": {
+     "label": "Add to bookmarks bar",
+     "expanded": null,
+     "left": 1167,
+     "top": 429,
+     "width": 190,
+     "height": 28,
+     "screenX": 3746,
+     "screenY": 624,
+     "dpr": 1,
+     "chromeX": 8,
+     "dipX": 5016,
+     "dipY": 1067,
+     "x": 5016,
+     "y": 1067
+    }
+   },
+   "onBar": true,
+   "barDiag": {
+    "keys": [
+     "state",
+     "data"
+    ],
+    "skeys": [
+     "locked",
+     "canProtect",
+     "tabs",
+     "active",
+     "windowId",
+     "windows",
+     "private"
+    ],
+    "api": [
+     {
+      "t": "Real click page",
+      "bar": true
+     },
+     {
+      "t": "Second page",
+      "bar": true
+     }
+    ],
+    "menuOpen": false,
+    "chips": [
+     "1Real click page",
+     "1Second page"
+    ],
+    "more": null,
+    "rowW": 1366
+   },
+   "barCtx": true,
+   "barLabels": [
+    "Open",
+    "Open in new tab",
+    "Open in new window",
+    "Open in private window",
+    "Rename…",
+    "Edit…",
+    "Change image…▸",
+    "Add to Home",
+    "Move to bookmarks list only",
+    "Delete"
+   ],
+   "barHasPrivate": true,
+   "privClick": {
+    "ok": true,
+    "pt": {
+     "label": "Open in private window",
+     "expanded": null,
+     "left": 74,
+     "top": 259,
+     "width": 196.34375,
+     "height": 28,
+     "screenX": 3746,
+     "screenY": 624,
+     "dpr": 1,
+     "chromeX": 8,
+     "dipX": 3926.171875,
+     "dipY": 897,
+     "x": 3926,
+     "y": 897
+    }
+   },
+   "privateOpened": true,
+   "ok": true
+  }
+ }
+}
