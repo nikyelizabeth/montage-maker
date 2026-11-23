@@ -56,6 +56,11 @@ import { LiveCaptionsSection } from './CaptionsPanel'
 import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
+import { SwitchRulesPanel } from './SwitchRulesPanel'
+import {
+  defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
+  type LiveSwitchConfig, type LiveSwitchState
+} from '../../../../shared/live/switchRules'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -104,6 +109,10 @@ export function LiveWorkspace(): React.JSX.Element {
   const [saved, setSaved] = useState(true)
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [undoStack, setUndoStack] = useState<LiveSceneSet[]>([])
+  // Auto-switch rules (LV-8): config + armed state. Manual scene picks disarm automation until Re-arm.
+  const [switchCfg, setSwitchCfg] = useState<LiveSwitchConfig>(defaultSwitchConfig)
+  const [switchCfgUndo, setSwitchCfgUndo] = useState<LiveSwitchConfig[]>([])
+  const [switchState, setSwitchState] = useState<LiveSwitchState>(() => initialSwitchState(Date.now(), false))
   const [addFilterOp, setAddFilterOp] = useState<LiveFilterOpId>('geometry.crop')
   const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
   const [countdownSec, setCountdownSec] = useState(300)
@@ -400,7 +409,7 @@ export function LiveWorkspace(): React.JSX.Element {
           {set.scenes.map((s) => {
             const system = isPrivacySystemScene(s, curtain.safeSceneId)
             return (
-              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => setSceneId(s.id)}>
+              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => { setSwitchState((st) => manualOverride(st, s.id, Date.now())); setSceneId(s.id) }}>
                 {s.name}
                 {system ? <Badge tone="neutral">System</Badge> : null}
               </ListRow>
@@ -472,6 +481,16 @@ export function LiveWorkspace(): React.JSX.Element {
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Button data-testid="live-setup-open" title="Test connection and review suggested stream settings" onClick={() => setSetupOpen(true)}>Setup…</Button>
         </div>
+        <SwitchRulesPanel
+          cfg={switchCfg}
+          scenes={set.scenes}
+          sources={set.sources}
+          armed={switchState.armed}
+          onChange={(next) => { setSwitchCfgUndo((h) => [...h.slice(-49), switchCfg]); setSwitchCfg(next) }}
+          onRearm={() => setSwitchState((st) => rearmSwitch(st, Date.now()))}
+          onDisarm={() => setSwitchState((st) => disarmSwitch(st))}
+          onUndo={switchCfgUndo.length ? () => { setSwitchCfg(switchCfgUndo[switchCfgUndo.length - 1]!); setSwitchCfgUndo((h) => h.slice(0, -1)) } : undefined}
+        />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
         <LiveCaptionsSection locked={false} />
