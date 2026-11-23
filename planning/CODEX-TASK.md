@@ -1,44 +1,33 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: 22596dcae LP-guests: pure guests session model
-Done: checkpoint 1 (go/no-go: media plane NO-GO, honest stub), checkpoint 2 (model + 12 tests), checkpoint 3 (typecheck ok; no deps added)
-Next action: follow-up 2250a14b-LP-guests-adapter-panel.md (main service, IPC, GuestsPanel)
-Failing: none
-Files in progress (uncommitted): none of mine (worktree was already dirty on entry)
-
-# Task
+﻿# Task
 
 Status: done
-Id: LP-guests
-Release: 1.8.6
+Id: REVIEW-1.8.5
+Release: 1.8.5
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
 Size: large
 Overlap-ok: yes
-Depends: LP-contract
-Owns: src/shared/live/ guests session model (new pure); src/main/ guest invite/signalling adapter (no mandatory paid relay); src/renderer/src/components/live/ guests panel only; test/live-guests*.test.ts; docs/MAP.md if regenerated; planning/reports/LP-guests.md; docs/DEPENDENCIES.md if WebRTC stack added
-Must-not-touch: captions/switch/graphics/soundboard/replay UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; OBS/libobs; auto-connect without user start; purchasing relay accounts
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-guests*.test.ts; fixtures: explicit start, visible LIVE/guest indicator, one-click Stop, recording notice, protected refuse, decoy no new channels; real network only OWNER-PRESENT
-Patent: WebRTC/signalling notes â€” record in report
+Depends: AU-contract, AU-montage-core, AU-montage-UI, AU-mix-tools, AU-quantize, AU-creative-fx, AU-ai-music, AU-help-tutorials, UIREVIEW-AU-montage-UI, UIREVIEW-AU-mix-tools, UIREVIEW-AU-ai-music
+Owns: planning/reports/REVIEW-1.8.5.md; small FIX commits only inside prior 2200* Owns if critical/high and in-scope
+Must-not-touch: stable checkout/data; runner publish; queues; weakening security/RT tests; docs/automation/exposed-commands.json
+Tests: review every commit since previous release against task files; security first; quote typecheck/test evidence already produced; do not invent passes
+Patent: skim PATENT-CHECKLIST for amp/AI music notes
 
 # Goal
-Ship **remote guests** (SF-19): short-lived scoped invitations + signalling without mandatory paid relay; encrypted transport where used; explicit join approval; guest media + recording notice. Fold P-guests-session + P-guests-media. If licence blocks media plane: ship invite UI + honest unavailable (see 90-DEFERRED 1.8.6b).
+Security-first review of the 1.8.5 Audio + Auto Montage activation pack: AI opt-in/keys, protected analysis, RT isolation, licence gate honesty, no GPL, no exposed-commands growth, UIREVIEW verdicts addressed.
 
 # Acceptance
-- No guest network until user starts; visible indicator while connected; one-click Stop ends all guest channels.
-- Decoy/hidden profiles reach no new channels; keys never in project files.
-- Behind `liveStudio`; nothing in exposed-commands.json; no GPL.
+- Report lists commits reviewed, findings ranked, accepted/deferred.
+- Result done only with no open critical/high (else FIX-REVIEW-1.8.5-ml queued before QA).
+- Confirm convolution not re-broken; MIDI quantize not confused with audio quantize; AI music hidden if licence fails.
 
 # Done when
-Targeted tests + typecheck green; licence outcome recorded.
+REVIEW report committed; FIX follow-up named if needed.
 
-# Checkpoints
-1. Audit LP-contract + licensing for WebRTC. Done when go/no-go written.
-2. Implement session + media or honest stub. Done when fixtures pass.
-3. Typecheck + tests; DEPENDENCIES; commit.
+# Manager rules (1.8.5 Audio + Auto Montage)
+- Never weaken security/encryption/RT/protected/parity tests.
+- PREP version = next after 1.8.4b (ask manager if unclear); R Depends PREP + R-release-1.8.4b.
 
-# Manager rules (1.8.6 Live Studio pro)
-- Explicit user start + visible indicator + Stop; no purchases; OWNER-PRESENT for real calls; PREP asks manager if version unclear.
-
-# Manager decisions
-- Merge session + media; paid relay stays owner-only deferred.
+## Manager rule (FIX-REVIEW file)
+- Overrides Must-not-touch for this one file: if you find any medium (or higher) finding, write planning/queue/2200z1a-FIX-REVIEW-1.8.5-ml.md yourself (Status: ready, Lane: A, Depends: REVIEW-1.8.5, Owns/Goal naming each finding). If there are none, edit planning/queue/2200z2-QA-1.8.5.md and remove FIX-REVIEW-1.8.5-ml from its Depends line. Do one or the other before you finish, so QA never starts early.
