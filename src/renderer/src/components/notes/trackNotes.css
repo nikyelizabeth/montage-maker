@@ -149,6 +149,14 @@
   pointer-events: none;
 }
 .notes-lane-anchor > .tn-popover { pointer-events: auto; }
+/* Music / Music Video arrangement toolbar: "Notes lane · on" / "Badges · on" chips, pushed to the right end. */
+.notes-toggles {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ui-btn.notes-toggle { white-space: nowrap; font-size: var(--font-xs); }
 /* Video: anchor of the inline clip-note editor, at the tag's place. */
 .tl-note-anchor {
   position: absolute;

@@ -30,6 +30,12 @@ const tl = await import('../src/renderer/src/store/timelineNotes')
 const mk = await import('../src/renderer/src/store/markerEdits')
 const { NotesLane } = await import('../src/renderer/src/components/notes/NotesLane')
 const { ClipNoteEditor } = await import('../src/renderer/src/components/notes/ClipNoteEditor')
+const NT = await import('../src/renderer/src/components/notes/NotesToggles')
+const { NotesToggles } = NT
+const tn = await import('../src/renderer/src/store/trackNotes')
+const np = await import('../src/renderer/src/store/notesPanel')
+const cmds = await import('../src/renderer/src/store/commands')
+const { setAdvancedMode } = await import('../src/renderer/src/store/editorMode')
 const { COMMANDS } = await import('../src/shared/commands')
 const { hiddenReasonFor } = await import('../src/shared/automation/commandMeta')
 const { createRoot } = await import('react-dom/client')
@@ -232,6 +238,60 @@ test('clip-note tag shows the note (first line) or the name; Note on clip opens 
   const tv = readFileSync('src/renderer/src/components/TimelineView.tsx', 'utf8')
   assert.match(tv, /\{clipNoteTagText\(m\)\}/, 'the tag renders the note text helper')
   assert.match(tv, /else setClipNoteEdit\(r\.id\)/, 'Note on clip opens the inline editor on the new marker')
+})
+
+test('toolbar chips: Notes lane / Badges in Advanced (or Notes panel open), absent in Quick; Notes lane shows the empty lane with +', async () => {
+  const off = cmds.registerCommands({
+    'notes.toggleLane': { run: () => tl.toggleNotesLane(tl.timelineNoteCount()) },
+    'notes.toggleBadges': { run: () => tn.toggleTrackNoteBadges() }
+  })
+  const badges0 = tn.getTrackNotesView().badges
+  try {
+    // Start with the lane hidden for a song without notes (earlier tests turned it on).
+    if (tl.notesLaneShown(tl.getTimelineNotesView().lane, 0)) tl.toggleNotesLane(0)
+    fresh()
+    function ToolbarHarness(): React.JSX.Element | null {
+      const s = store.useProjectState()
+      const r = readMusic(s.project.music)
+      if (r.status !== 'ok') return null
+      return h('div', null, h(NotesToggles, { noteCount: (r.section.timelineNotes ?? []).length }), h(NotesLane, { section: r.section, sr: SR, pps: 10, width: 2000, headerW: 120, onJump: () => {} }))
+    }
+    act(() => setAdvancedMode(true))
+    await act(async () => { root.render(h(ToolbarHarness)) })
+    await flush()
+    assert.ok(q('notes-toggle-lane') && q('notes-toggle-badges'), 'both chips in Advanced')
+    assert.equal(q('notes-toggle-lane')!.getAttribute('aria-pressed'), 'false')
+    assert.equal(q('notes-toggle-lane')!.textContent, 'Notes lane · off')
+    assert.equal(q('notes-lane'), null)
+    await click(q('notes-toggle-lane')!)
+    await flush()
+    assert.equal(q('notes-toggle-lane')!.getAttribute('aria-pressed'), 'true')
+    assert.ok(q('notes-lane'), 'empty lane shown')
+    assert.ok(q('notes-lane-add'), 'with its + so the first note needs no Ctrl K')
+    assert.equal(qa('notes-lane-chip').length, 0)
+    const badges = tn.getTrackNotesView().badges
+    await click(q('notes-toggle-badges')!)
+    await flush()
+    assert.equal(tn.getTrackNotesView().badges, !badges)
+    assert.equal(q('notes-toggle-badges')!.getAttribute('aria-pressed'), String(!badges))
+    act(() => setAdvancedMode(false))
+    await flush()
+    assert.equal(q('notes-toggles'), null, 'Quick mode: only the Notes button')
+    act(() => np.openNotesPanel())
+    await flush()
+    assert.ok(q('notes-toggles'), 'Quick + Notes panel open: chips shown')
+    act(() => np.closeNotesPanel())
+    assert.equal(NT.notesTogglesShown(false, false), false)
+    assert.equal(NT.notesTogglesShown(true, false), true)
+    assert.equal(NT.notesTogglesShown(false, true), true)
+    assert.match(readFileSync('src/renderer/src/components/music/Arrangement.tsx', 'utf8'), /<NotesToggles noteCount=/)
+  } finally {
+    act(() => {
+      setAdvancedMode(true)
+      if (tn.getTrackNotesView().badges !== badges0) tn.toggleTrackNoteBadges()
+    })
+    off()
+  }
 })
 
 test('commands are held, have no shortcut and no note text; App / TimelineView bind them; lane is in the arrangement', () => {

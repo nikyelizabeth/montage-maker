@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) FIX-NOTES-timeline-review cp2
-Done: cp1 (point chips show text), cp2 (clip-note tag shows note; inline ClipNoteEditor)
-Next action: cp3 Music sub-bar lane/badge toggle chips (Advanced or Notes panel open).
+Last commit: (this commit) FIX-NOTES-timeline-review cp3
+Done: cp1 (point chips show text), cp2 (clip-note tag shows note; inline ClipNoteEditor), cp3 (Notes lane / Badges toolbar chips); report written
+Next action: none (task done); re-review planning/queue/2170a05b-UIREVIEW-NOTES-timeline-b.md runs next.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Kind: fix
 Model: opus
 Agents: claude-opus

@@ -9,6 +9,7 @@ import { curvesForTrack, propLabel } from '../../../../shared/music/automationLa
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
 import { TrackNotesButton } from '../notes/TrackNotesButton'
 import { NotesLane } from '../notes/NotesLane'
+import { NotesToggles } from '../notes/NotesToggles'
 import { modulationOverlays } from '../../../../shared/music/modulation'
 import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
 import { AutomationVcaLanes } from './AutomationVcaLanes'
@@ -1001,6 +1002,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const toolbarControls = (
     <ArrangementToolbarControls heights={heights} ids={ids} editHeights={editHeights} mode={mode} setMode={setMode} grid={grid} setGrid={setGrid} pps={pps} zoomBy={zoomBy} />
   )
+  // FIX-NOTES-timeline-review: "Notes lane" / "Badges" chips at the right end of the toolbar (Advanced or Notes panel open).
+  const notesToggles = <NotesToggles noteCount={(section.timelineNotes ?? []).length} />
   // Combined: Height and Zoom dock in the mixer summary bar (CombinedV5); the ruler corner keeps them only until that bar exists.
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [rulerSlot, setRulerSlot] = useState<HTMLElement | null>(null)
@@ -1024,6 +1027,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           +
         </Button>
       </div>
+      {notesToggles}
     </div>
   )
   const overviewRow = (
@@ -1081,6 +1085,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           <h3 className="music-section-title">Tracks</h3>
           <AddTrackButton section={section} />
           {toolbarControls}
+          {notesToggles}
         </div>
       )}
       {linked ? null : overviewRow}
