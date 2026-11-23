@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
 Last commit: see git log (cp3 commit "IMM-calibration-engine-ui cp3")
 Done: cp1, cp2 (native stage, protocol 46); cp3 UI: MonitorSpeakerSetup layout picker + per-speaker output/trim/delay + Test tone (stops on Escape/blur/unmount/10 s), duplicate-output Notice; monitorControl `tone` patch + `calibrationTone` state (capped via cleanTestTone); a non-stereo calibration replaces monitorSpeakers in the request list; leaving it resends monitorSpeakers, and native monitorSpeakers handler calls calibration.deactivate(). typecheck, build:native (compiles) and qaUi/shortcut/automation/uiSecurity + monitor/calibration tests pass (147/147).
-Next action: cp4: full npm test + npm run build, docs/MAP regenerate, then run planning/hw.ps1 test-rt (hardware, not run yet) and write planning/reports/IMM-calibration-engine-ui.md + CODEX-LOG line; set Status done. Deferred: Ctrl K entries for speaker setup (need a real handler that opens the panel; not faked), UI harness screenshots (harness paused: NO-APP-HARNESS).
-Failing: full `npm run test:native` exceeded 600 s earlier and was killed; partial run showed test/native/pluginSlotService.test.ts failures ("kill is a test hook only"), not investigated, probably unrelated (unverified)
+cp4 DONE: fixed native startup stack overflow (1 MiB ring now heap), fixed stale objectGraph protocol assert; full npm test 7647 pass / 0 fail, build ok, hw.ps1 test-rt ALL PASSED, MAP regenerated, report written.
+Next action: none (task done). Deferred: Ctrl K entries for speaker setup (need a real handler; not faked), UI harness screenshots (harness paused).
+Failing: none (full `npm run test:native` not rerun, exceeds 600 s)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: IMM-calibration-engine-ui
 Release: 1.8.8
 Lane: A

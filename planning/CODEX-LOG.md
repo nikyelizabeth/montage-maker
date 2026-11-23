@@ -200,3 +200,5 @@ PLACEHOLDER
 2026-11-23 | IMM-objects-native-ui | Claude | pending | partial | Agent: Claude; checkpoint 1 (object lane props + 2 tests, 14/14 green); cp 2-5 moved to queue/2350a10c
 2026-11-23 | IMM-objects-native-ui-b | Claude | 7a4e31de6 | done | Agent: Claude; ObjectPanner UI behind labs.objectAudio, help page, MAP; full npm test 7647/0 fail; native object lanes deferred
 2026-11-23 | IMM-calibration | Claude | 42ec72c5c | partial | Agent: Claude; N-channel calibration model + spec + 14 tests green, typecheck clean; protocol/native/UI moved to queue/2350a13b
+2026-11-23 | IMM-calibration-engine-ui | Claude | 88712b40e | partial | Agent: Claude; cp1 monitorCalibration protocol 46 (validator, requiredVersion, monitorControl state), 25 tests + typecheck green; native stage, UI, full test/build remain (STATE in CODEX-TASK.md)
+2026-11-23 | IMM-calibration-engine-ui | Claude | (see git log) | done | Agent: Claude; cp2-4 native stage + UI; fixed 1 MiB stack overflow at service start (ring heap-allocated) and stale protocol assert; npm test 7647 pass/0 fail, build ok, test-rt ALL PASSED

@@ -62,7 +62,8 @@ test('field-level version: only a graph with objects (or an object lane) needs t
   assert.equal(requiredVersion('setGraph', { graph: graph(section('5.1')) }), 36)
   assert.equal(requiredVersion('setGraph', { graph: graph(section(undefined)) }) < 36, true)
   assert.equal(requiredVersion('setAutomation', { lanes: [{ kind: 'objectAzimuth' }] }), OBJECT_PROTOCOL)
-  assert.equal(OBJECT_PROTOCOL, PROTOCOL_VERSION, 'the native ObjectRenderer ships with protocol 45')
+  assert.equal(OBJECT_PROTOCOL, 45, 'the native ObjectRenderer ships with protocol 45')
+  assert.ok(PROTOCOL_VERSION >= OBJECT_PROTOCOL, 'later protocols (46 = monitorCalibration) build on it')
   assert.equal(validateRequest({ type: 'setGraph', graph: { ...g, objects: [{ ...g.objects![0], azimuth: 999 }] } } as never).ok, false)
 })
 
