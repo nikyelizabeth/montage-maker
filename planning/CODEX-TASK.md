@@ -1,53 +1,38 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-stereo-focus
-Done: 1, 2, 3, 4
-Next action: none — task done; UIREVIEW 2160a12a runs next.
+Last commit: (this commit) UIREVIEW-MIX-v3-stereo-focus: PASS
+Done: 1, 2, 4 (3 not needed: no high/medium)
+Next action: none — manager SIGNOFF.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Kind: uireview
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-stereo-focus
+Id: UIREVIEW-MIX-v3-stereo-focus
 Release: mixer-v3
 Lane: A
-Size: medium
-Depends: MIX-v3-folders-groups
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-stereo-focus.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
+Size: small
+Depends: MIX-v3-stereo-focus
+Owns: planning/reports/UIREVIEW-MIX-v3-stereo-focus.md, planning/reports/fidelity/ (review images only), planning/queue-hold/ (ONE fix file only if FAIL medium+)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md, baselines, product code
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **20, 21**: Stereo field + bass mono; mix focus / fullscreen mixer.
-Boards: MixerV3.png, MixerV3-live.png.
-Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
-Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
+Independent UI review (owner 2026-11-08). You did NOT build this screen.
+Targets: MixerV3.png, MixerV3-live.png.
+Evidence: shots listed in planning/reports/MIX-v3-stereo-focus.md. Read board PNGs and app shots yourself.
+
+UX check: duplicate controls; wrong priority tier; unclear labels; missing command registry; clutter; 1366x768; keyboard/focus. Protected-tier board deviations = high.
 
 ## Checkpoints
-1. Stereo field + bass mono controls visible and undoable (honest DSP only if already available; else chrome + disabled with reason). Done when: shot.
-2. Mix focus / fullscreen mixer within workArea (taskbar-safe). Done when: Live/Mixing shots.
-3. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-4. Report planning/reports/MIX-v3-stereo-focus.md with fidelity table vs boards; git add -f shots.
+1. Read EVERY target board PNG and EVERY app shot (Read images).
+2. Write planning/reports/UIREVIEW-MIX-v3-stereo-focus.md: PASS/FAIL + table element|board|app|difference|severity. List MISSING with reason.
+3. If high/medium: write ONE fix task planning/queue-hold/2160a12a-FIX-MIX-v3-stereo-focus-review.md (Status: queued, Model: opus, Lane: A, Depends: UIREVIEW-MIX-v3-stereo-focus, Owns from parent) listing each difference + done-when (re-shoot + compare) + require follow-up review 2160a12b-UIREVIEW-MIX-v3-stereo-focus-fix.md (copy this structure). Cap: one UIREVIEW â†’ one FIX â†’ one re-review.
+4. If PASS: Status done. Manager SIGNOFF.
 
-## Platform fit
-- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
-- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
-- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
-- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
-- New shared pattern?: no
-- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
-- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
-- Map: update ui inventory if new commands/panels
-- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
-
-# Manager decisions
-- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
-- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a12a-UIREVIEW-MIX-v3-stereo-focus (queued in hold). Review-loop cap applies.
-
-# Done when
-All checkpoints green; Status done; UIREVIEW can run.
+Never change product code. Commit report with git add -f.
 
 ## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
 - video clips keep their filmstrip thumbnails;
