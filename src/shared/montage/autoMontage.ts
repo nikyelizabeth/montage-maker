@@ -346,6 +346,7 @@ export type MontageOp =
   | { op: 'regenerate' }
   | { op: 'keep'; assetId: string }
   | { op: 'exclude'; assetId: string }
+  | { op: 'restore'; assetId: string }
   | { op: 'moreOf'; tag: string }
   | { op: 'lessOf'; tag: string }
   | { op: 'setTarget'; seconds: number }
@@ -361,6 +362,8 @@ export function applyMontageOp(s: MontageState, o: MontageOp): MontageState {
       return { ...s, keep: s.keep.includes(o.assetId) ? s.keep : [...s.keep, o.assetId], exclude: s.exclude.filter((x) => x !== o.assetId) }
     case 'exclude':
       return { ...s, exclude: s.exclude.includes(o.assetId) ? s.exclude : [...s.exclude, o.assetId], keep: s.keep.filter((x) => x !== o.assetId) }
+    case 'restore':
+      return { ...s, exclude: s.exclude.filter((x) => x !== o.assetId) }
     case 'moreOf':
     case 'lessOf': {
       const tag = o.tag.trim().toLowerCase().slice(0, 30)

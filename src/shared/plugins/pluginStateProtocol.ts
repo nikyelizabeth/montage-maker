@@ -5,7 +5,7 @@
  * (native/audio-service/src/Main.cpp) checks the same rules.
  */
 import { isValidId } from '../audioGraph'
-import { INSTRUMENT_SLOT, MASTER_CHAIN, MAX_HOSTED_SLOTS } from './pluginSlotProtocol'
+import { MASTER_CHAIN, MAX_HOSTED_SLOTS, RACK_SLOT_MIN, isInstrumentSlot } from './pluginSlotProtocol'
 import { PLUGIN_STATE_CAPS, crc32, decodeBase64, encodeBase64 } from './pluginState'
 
 export const PLUGIN_STATE_PROTOCOL = 15
@@ -45,8 +45,8 @@ const CAP = PLUGIN_STATE_CAPS.stateBytes
 /** Request-specific rules (fields already restricted to PLUGIN_STATE_FIELDS); null = valid. */
 export function validatePluginStateRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   if (!validChain(m['track'])) return bad('bad track id')
-  if (!whole(m['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
-  if (m['slot'] === INSTRUMENT_SLOT && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
+  if (!whole(m['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (isInstrumentSlot(m['slot']) && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
   if (!whole(m['epoch'], 1, 2 ** 31 - 1)) return bad('bad slot epoch')
   switch (m['type']) {
     case 'pluginStatePut': {
@@ -93,8 +93,8 @@ export function validatePluginStateEvent(v: unknown): { ok: true; value: PluginS
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad('bad plugin state event')
   const o = v as Record<string, unknown>
   if (Object.keys(o).some((k) => !EVENT_KEYS.has(k))) return bad('unexpected field')
-  if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
-  if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
+  if (!validChain(o['track']) || !whole(o['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (isInstrumentSlot(o['slot']) && o['track'] === MASTER_CHAIN) return bad('bad slot')
   if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
   if (o['op'] !== 'set' && o['op'] !== 'get' && o['op'] !== 'params') return bad('bad op')
   if (!PLUGIN_STATE_RESULTS.includes(o['result'] as PluginStateResult)) return bad('bad result')

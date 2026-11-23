@@ -38,6 +38,17 @@ While you are live, [Stream health](health.md) shows bitrate, dropped and skippe
 
 [Stream markers](markers.md) mark moments in the local program recording (optional platform mark is opt-in and fail-safe). [Schedule](schedule.md) stores a future stream or recording start with explicit consent; locked profiles never unlock themselves.
 
+## Live pro (1.8.6 panels)
+
+These panels ship in development builds only. They do not turn Live on in ordinary installed apps. Journey stages J2-5 / J7-5 are **not** newly complete — see [Live pro rehearsal](../tutorials/live-pro-rehearsal.md).
+
+- [Live captions](captions.md) — opt-in local speech-to-text overlay; mute/hide always win.
+- [Auto scene switching](auto-switch.md) — speaker / app / timer / idle rules; manual cut disarms.
+- [Live graphics](graphics.md) — lower third, name, scoreboard, timer, ticker, now playing (adds a new scene).
+- [Soundboard](soundboard.md) — user audio pads; also [macro pads](macro-pads.md) and [creator lights](lights.md) (lights hardware untested).
+- [Remote guests](guests.md) — invite UI only; guest media unavailable in this build.
+- [Instant replay](instant-replay.md) — Keep last / Save last on the shared Capture ring.
+
 ## How to use it
 
 1. Open the Live page. Add a scene, then add sources (camera, display, window, image, text or browser) and tick **Add to scene** for the ones you want.

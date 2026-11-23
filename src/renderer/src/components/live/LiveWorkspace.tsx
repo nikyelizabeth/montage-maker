@@ -52,9 +52,22 @@ import {
 import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
 import { ChatPanel } from './ChatPanel'
+import { GuestsSection } from './GuestsPanel'
+import { ReplaySection, saveLiveReplayFromPad } from './ReplayPanel'
+import { LiveCaptionsSection } from './CaptionsPanel'
 import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
+import { SwitchRulesPanel } from './SwitchRulesPanel'
+import { GraphicsPanel } from './GraphicsPanel'
+import { SoundboardPanel } from './SoundboardPanel'
+import { createFacadePlayer, createMediaElementFacade, type PadAudioElement } from '../../../../shared/live/soundboardRuntime'
+import { mediaUrl } from '../../util'
+import {
+  defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
+  type LiveSwitchConfig, type LiveSwitchState
+} from '../../../../shared/live/switchRules'
+import { runSwitchTick } from '../../../../shared/live/switchLoop'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -103,6 +116,10 @@ export function LiveWorkspace(): React.JSX.Element {
   const [saved, setSaved] = useState(true)
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [undoStack, setUndoStack] = useState<LiveSceneSet[]>([])
+  // Auto-switch rules (LV-8): config + armed state. Manual scene picks disarm automation until Re-arm.
+  const [switchCfg, setSwitchCfg] = useState<LiveSwitchConfig>(defaultSwitchConfig)
+  const [switchCfgUndo, setSwitchCfgUndo] = useState<LiveSwitchConfig[]>([])
+  const [switchState, setSwitchState] = useState<LiveSwitchState>(() => initialSwitchState(Date.now(), false))
   const [addFilterOp, setAddFilterOp] = useState<LiveFilterOpId>('geometry.crop')
   const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
   const [countdownSec, setCountdownSec] = useState(300)
@@ -125,6 +142,8 @@ export function LiveWorkspace(): React.JSX.Element {
     () => (faceModel === 'installed' ? createRendererLiveTracker({ track: (f) => api().track(f) }) : null),
     [faceModel]
   )
+  // Pad playback: media elements (browser pipeline, off the RT audio thread; never starts the audio service).
+  const padPlayer = useMemo(() => createFacadePlayer(createMediaElementFacade(() => new Audio() as PadAudioElement, mediaUrl)), [])
   const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: liveTracker }), [liveTracker])
   const sourceKindsRef = useRef<Map<string, string>>(new Map())
   // A Library image source is never sent to the tracker (protected media never leaves the protected paths).
@@ -151,6 +170,39 @@ export function LiveWorkspace(): React.JSX.Element {
     return () => clearInterval(t)
   }, [])
   useEffect(() => () => stopAllMics(), [])
+
+  // Auto-switch evaluator (LV-8): only while armed. Reads existing mic meters; the privacy curtain counts as locked.
+  // No OS focused-app API exists in this build, so app rules see '' and never fire. Never starts Go Live or any network.
+  const switchRef = useRef({ cfg: switchCfg, state: switchState })
+  switchRef.current = { cfg: switchCfg, state: switchState }
+  const activityRef = useRef(false)
+  useEffect(() => {
+    if (!switchState.armed) return
+    const mark = (): void => { activityRef.current = true }
+    window.addEventListener('pointerdown', mark)
+    window.addEventListener('keydown', mark)
+    const t = setInterval(() => {
+      const cur = switchRef.current
+      const sources = setRef.current?.sources ?? []
+      const peaks: Record<string, number> = {}
+      for (const s of sources) if (isMicRunning(s.id)) peaks[s.id] = liveInputs.meter(s.id).peak
+      const activity = activityRef.current
+      activityRef.current = false
+      const r = runSwitchTick({
+        nowMs: Date.now(), cfg: cur.cfg, state: cur.state,
+        sceneIds: (setRef.current?.scenes ?? []).map((s) => s.id),
+        peaks, focusedApp: '', activity, locked: curtainRef.current.active,
+        takeScene: (id) => { setSceneId(id); return true }
+      })
+      switchRef.current = { cfg: cur.cfg, state: r.state }
+      setSwitchState(r.state)
+    }, 250)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('pointerdown', mark)
+      window.removeEventListener('keydown', mark)
+    }
+  }, [switchState.armed])
 
   useEffect(() => {
     let cancelled = false
@@ -399,7 +451,7 @@ export function LiveWorkspace(): React.JSX.Element {
           {set.scenes.map((s) => {
             const system = isPrivacySystemScene(s, curtain.safeSceneId)
             return (
-              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => setSceneId(s.id)}>
+              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => { setSwitchState((st) => manualOverride(st, s.id, Date.now())); setSceneId(s.id) }}>
                 {s.name}
                 {system ? <Badge tone="neutral">System</Badge> : null}
               </ListRow>
@@ -471,8 +523,46 @@ export function LiveWorkspace(): React.JSX.Element {
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Button data-testid="live-setup-open" title="Test connection and review suggested stream settings" onClick={() => setSetupOpen(true)}>Setup…</Button>
         </div>
+        <SwitchRulesPanel
+          cfg={switchCfg}
+          scenes={set.scenes}
+          sources={set.sources}
+          armed={switchState.armed}
+          onChange={(next) => { setSwitchCfgUndo((h) => [...h.slice(-49), switchCfg]); setSwitchCfg(next) }}
+          onRearm={() => setSwitchState((st) => rearmSwitch(st, Date.now()))}
+          onDisarm={() => setSwitchState((st) => disarmSwitch(st))}
+          onUndo={switchCfgUndo.length ? () => { setSwitchCfg(switchCfgUndo[switchCfgUndo.length - 1]!); setSwitchCfgUndo((h) => h.slice(0, -1)) } : undefined}
+        />
+        <GraphicsPanel
+          set={set}
+          locked={curtain.active}
+          musicStudio={false}
+          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) setSceneId(r.sceneId) }}
+        />
+        <SoundboardPanel
+          locked={curtain.active}
+          profileId="main"
+          player={padPlayer}
+          armed
+          onEffect={(e) => {
+            if (e.type === 'scene') setSceneId(e.sceneId)
+            else if (e.type === 'mute' && set) {
+              const src = set.sources.find((s) => s.id === e.sourceId)
+              if (src) edit(setSourceAudio(set, src.id, { muted: !src.muted }), set)
+            } else if (e.type === 'marker') {
+              void liveService.marker({ name: e.label, profileId: 'main' }, true)
+            }
+            else if (e.type === 'replay' && !curtain.active) void saveLiveReplayFromPad()
+          }}
+        />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
+        <ReplaySection recording={recording} curtainActive={curtain.active} />
+        <GuestsSection curtainActive={curtain.active} />
+        <LiveCaptionsSection
+          locked={curtain.active}
+          sourceProtected={!!scene && scene.sources.some((id) => set.sources.find((s) => s.id === id)?.kind === 'image')}
+        />
         <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
         <StreamHealthPanel />
         {setupOpen ? <LiveSetupWizard onClose={() => setSetupOpen(false)} /> : null}

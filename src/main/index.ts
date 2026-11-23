@@ -81,6 +81,7 @@ import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSoc
 import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
 import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
+import { registerLiveSoundboardMidi } from './liveSoundboardMidi'
 import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickFolder, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { registerTranscriber } from '../shared/mediaIndex'
 import { desktopState, moveToDesktop } from './testDesktop'
@@ -267,6 +268,7 @@ import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers, type LiveScheduledStarter } from './liveIpc'
+import { createGuestService } from './live/guestService'
 import { createLiveBrowserBroker } from './liveBrowser'
 import { createLiveCredentialStore } from './liveCredentials'
 import { createLiveChatBroker } from './liveChat'
@@ -2814,6 +2816,13 @@ function registerIpc(): void {
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       chat: liveChat,
+      guests: createGuestService({
+        enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
+        isLocked: () => isLocked() || inDecoy(),
+        isHidden: async () => (await readPrivacy(app.getPath('userData'))).hidden === true,
+        // No scene source carries protected media into Live yet (live sources are screen/window/browser); refuse-by-default hook.
+        isProtectedSource: () => false
+      }),
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
       load: async () => {
         try { return JSON.parse(await readFile(liveFile, 'utf8')) as unknown } catch { return null }
@@ -2999,7 +3008,13 @@ function registerIpc(): void {
   })
   // DAW-E8b cp2: MIDI controller mapping (per profile, never in a project). The pump reads the selected inputs through the
   // existing audio-service lease commands; it never starts the service. Actions go to the windows (cp3 consumes them).
+  const liveSoundboardMidi = registerLiveSoundboardMidi(handle, {
+    enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
+    unlocked: () => !isLocked() && !inDecoy(),
+    send: (bytes) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('liveSoundboard:midi', bytes) }
+  })
   const stopMidiControl = registerMidiControlIpc(handle, {
+    tap: liveSoundboardMidi.tap,
     enabled: () => FLAGS.musicStudio === true,
     unlocked: () => !isLocked() && !inDecoy(),
     storage: { read: () => readAppJson<unknown>('midi-control'), write: v => writeAppJson('midi-control', v) },

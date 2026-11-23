@@ -88,39 +88,52 @@ function hasNeed(c: (typeof COMMANDS)[number], prefix: string): boolean {
  */
 const HOME_STARTERS = new Set(['file.home', 'file.new', 'file.newMusic', 'file.open', 'file.newVideo', 'file.newProject'])
 
-export function commandBucket(c: (typeof COMMANDS)[number]): StudioBucket {
+interface BucketRule {
+  bucket: StudioBucket
+  owner?: Owner
+  need?: string
+  ids?: readonly string[]
+  prefixes?: readonly string[]
+}
+
+/** Ordered, first match wins. Video Quick and Advanced share one registry; Advanced is the primary bucket. */
+const BUCKET_RULES: readonly BucketRule[] = [
+  { bucket: 'DJ', prefixes: ['dj.'] },
+  { bucket: 'AI', prefixes: ['ai.'] },
+  { bucket: 'Help', prefixes: ['help.'] },
+  { bucket: 'Image', prefixes: ['image.'], need: 'image-studio', ids: ['workspace.image'] },
+  { bucket: 'Live', prefixes: ['live.'], need: 'live-studio', ids: ['workspace.live'] },
+  { bucket: 'Documents', prefixes: ['documents.', 'doc.'], ids: ['workspace.documents'] },
+  { bucket: 'Jobs', prefixes: ['jobs.'], ids: ['workspace.jobs'] },
+  { bucket: 'Export', prefixes: ['file.export', 'export.'], ids: ['workspace.convert', 'render.export'] },
+  { bucket: 'Settings', owner: 'settings', prefixes: ['prefs.', 'security.', 'profile.', 'account.'] },
+  { bucket: 'Home', owner: 'home', ids: [...HOME_STARTERS] },
+  { bucket: 'Library', owner: 'library', prefixes: ['library.'], ids: ['workspace.library'] },
+  { bucket: 'Browser', owner: 'browser', prefixes: ['browser.'], ids: ['workspace.browser'] },
+  { bucket: 'Music', owner: 'music', prefixes: ['music.', 'piano.'] },
+  { bucket: 'Music Video', prefixes: ['combined.'], need: 'studio:combined' },
+  {
+    bucket: 'Video Advanced',
+    owner: 'video',
+    ids: ['workspace.montage'],
+    prefixes: ['timeline.', 'clip.', 'media.', 'preview.', 'playback.', 'view.', 'text.', 'section.', 'variation.', 'render.']
+  }
+]
+
+function ruleMatches(r: BucketRule, c: (typeof COMMANDS)[number], owner: Owner): boolean {
   const id = c.id
-  const owner: Owner = ownerOf(id)
-  if (id.startsWith('dj.') || id.includes('.dj')) return 'DJ'
-  if (id.startsWith('ai.')) return 'AI'
-  if (id.startsWith('help.')) return 'Help'
-  if (id.startsWith('image.') || hasNeed(c, 'image-studio') || id === 'workspace.image') return 'Image'
-  if (id.startsWith('live.') || hasNeed(c, 'live-studio') || id === 'workspace.live') return 'Live'
-  if (id === 'workspace.documents' || id.startsWith('documents.') || id.startsWith('doc.')) return 'Documents'
-  if (id === 'workspace.jobs' || id.startsWith('jobs.')) return 'Jobs'
-  if (
-    id === 'file.export' ||
-    id.startsWith('file.export') ||
-    id === 'workspace.convert' ||
-    id.startsWith('export.') ||
-    id === 'render.export'
-  ) {
-    return 'Export'
-  }
-  if (owner === 'settings' || id.startsWith('prefs.') || id.startsWith('security.') || id.startsWith('profile.') || id.startsWith('account.')) {
-    return 'Settings'
-  }
-  if (owner === 'home' || HOME_STARTERS.has(id)) return 'Home'
-  if (owner === 'library' || id === 'workspace.library' || id.startsWith('library.')) return 'Library'
-  if (owner === 'browser' || id === 'workspace.browser' || id.startsWith('browser.')) return 'Browser'
-  if (owner === 'music' || id.startsWith('music.') || id.startsWith('piano.')) return 'Music'
-  if (id.startsWith('combined.') || hasNeed(c, 'studio:combined')) return 'Music Video'
-  if (owner === 'video' || id === 'workspace.montage' || id.startsWith('timeline.') || id.startsWith('clip.') || id.startsWith('media.') || id.startsWith('preview.') || id.startsWith('playback.') || id.startsWith('view.') || id.startsWith('text.') || id.startsWith('section.') || id.startsWith('variation.') || id.startsWith('render.')) {
-    // Video Quick and Advanced share one command registry; Advanced is the primary bucket.
-    return 'Video Advanced'
-  }
-  if (owner === 'player' || id.startsWith('player.')) return 'Shared'
-  return 'Shared'
+  return (
+    (r.owner !== undefined && r.owner === owner) ||
+    (r.ids?.includes(id) ?? false) ||
+    (r.prefixes?.some((p) => id.startsWith(p)) ?? false) ||
+    (r.need !== undefined && hasNeed(c, r.need))
+  )
+}
+
+export function commandBucket(c: (typeof COMMANDS)[number]): StudioBucket {
+  if (c.id.includes('.dj')) return 'DJ'
+  const owner: Owner = ownerOf(c.id)
+  return BUCKET_RULES.find((r) => ruleMatches(r, c, owner))?.bucket ?? 'Shared'
 }
 
 function helpFolder(path: string): string {

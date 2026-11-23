@@ -70,7 +70,8 @@ const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowe
 const CHIP: Record<string, string> = {
   eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb',
   parametricEq: 'P-EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Sat', utility: 'Utility', convReverb: 'Conv',
-  deEsser: 'De-ess', multiband: 'Multi', hardware: 'HW'
+  deEsser: 'De-ess', multiband: 'Multi', hardware: 'HW', amp: 'Amp', cabinet: 'Cab',
+  phaser: 'Phaser', autoFilter: 'AutoFlt', transient: 'Trans', imager: 'Imager', crusher: 'Crush'
 }
 
 export function chainChipLabels(inserts: readonly { type: string }[]): string[] {

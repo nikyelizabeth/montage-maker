@@ -1112,6 +1112,11 @@ const api = {
     /** R12b Capture MIDI: `{ action: 'state' | 'capture', ... }`; main validates the strict union. */
     midiRetro: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:retro', request),
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
+    /** Live soundboard MIDI pads (LP-soundboard-padsd): subscribe while the panel is mounted; main forwards raw note/CC bytes. */
+    liveSoundboardMidi: {
+      subscribe: (on: boolean): Promise<unknown> => ipcRenderer.invoke('liveSoundboard:midi:subscribe', on),
+      onMidi: (cb: (bytes: unknown) => void): (() => void) => listen<unknown>('liveSoundboard:midi', cb)
+    },
     midiControl: {
       get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
       set: (map: unknown): Promise<unknown> => ipcRenderer.invoke('midiControl:set', map),
@@ -1306,7 +1311,16 @@ const api = {
       ipcRenderer.invoke('live:schedule-upsert', entry, baseRevision, userInitiated),
     scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated),
     scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-ack'),
-    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb)
+    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb),
+    guestsSnapshot: (): Promise<unknown> => ipcRenderer.invoke('live:guests-snapshot'),
+    guestsStart: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-start', userInitiated),
+    guestsStop: (): Promise<unknown> => ipcRenderer.invoke('live:guests-stop'),
+    guestsInvite: (scope: 'audio' | 'audio-video', ttlMs: number | null, userInitiated: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('live:guests-invite', scope, ttlMs, userInitiated),
+    guestsAccept: (peerId: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-accept', peerId, userInitiated),
+    guestsDecline: (peerId: string): Promise<unknown> => ipcRenderer.invoke('live:guests-decline', peerId),
+    guestsLeave: (peerId: string): Promise<unknown> => ipcRenderer.invoke('live:guests-leave', peerId),
+    guestsAckNotice: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-ack-notice', userInitiated)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

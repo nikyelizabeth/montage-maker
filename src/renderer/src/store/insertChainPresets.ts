@@ -7,6 +7,7 @@ import {
   parseInsertChainStore, removeInsertChainPreset, type InsertChainPreset, type InsertChainStore
 } from '../../../shared/music/insertChainPresets'
 import { readMusic } from '../../../shared/music/model'
+import { applyVocalChain, type VocalChainId } from '../../../shared/music/vocalChain'
 import { musicCommand } from './musicEdits'
 import * as store from './project'
 import { musicSelection } from './musicSelection'
@@ -66,6 +67,17 @@ export function deleteInsertChainPreset(id: string): string | null {
   if (!r.ok) return r.reason
   persist(r.store)
   return null
+}
+
+/** Factory vocal chain (podcast / rap / singing / voice-over) on the selected track: one setInserts command, one Undo step. */
+export function applyVocalChainToSelected(id: VocalChainId): string | null {
+  const read = readMusic(store.getState().project.music)
+  if (read.status !== 'ok') return 'No music section.'
+  const target = chainTargetId()
+  if (!target) return 'Select a track to apply the chain to.'
+  const cmd = applyVocalChain(read.section, id, target, `vc${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}_`)
+  if (!cmd.ok) return cmd.reason
+  return musicCommand(cmd.command)
 }
 
 export function applyInsertChainPreset(preset: InsertChainPreset): string | null {

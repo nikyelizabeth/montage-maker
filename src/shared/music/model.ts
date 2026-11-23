@@ -34,6 +34,7 @@ import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
+import { rackProblem } from './rack'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
@@ -640,6 +641,8 @@ export type MusicCommand =
   | { op: 'setOutput'; id: string; to: string; matrix?: RoutingMatrix }
   /** DAW-G2: links an aux track to output bus `bus` of the plugin instrument on `track` (`null` unlinks). One instrument bus feeds one channel. */
   | { op: 'setInstrumentOutput'; id: string; output: { track: string; bus: number } | null }
+  /** MX-racks: sets or (null) removes the track's instrument/FX rack (`rack.ts`). Layers point at the track's own plugin slots. */
+  | { op: 'setRack'; id: string; rack: unknown | null; label?: string }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -813,6 +816,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   removeSend: 'Remove send',
   setOutput: 'Change output',
   setInstrumentOutput: 'Link instrument output',
+  setRack: 'Change rack',
   setRecordSafe: 'Change record-safe',
   setRecordOnSignal: 'Change record-on-signal',
   setTrackInactive: 'Change track active state',
@@ -1132,6 +1136,23 @@ function runInstrumentOutput(s: MusicSection, cmd: Extract<MusicCommand, { op: '
   if (!isInt(bus) || bus < 1 || bus > MAX_INSTRUMENT_OUTPUT_BUS) return no('instrument output out of range')
   if (s.tracks.some((x) => x.id !== cmd.id && x.instrumentOutput?.track === track && x.instrumentOutput.bus === bus)) return no('this instrument output already has a channel')
   return mapTrack(s, cmd.id, (x) => ({ ...x, instrumentOutput: { track, bus } }))
+}
+
+/** MX-racks: a rack lives on the track beside (never inside) `instrument`; layers may only name this track's own plugin slots. */
+function runSetRack(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setRack' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (cmd.rack === null) {
+    if (t.rack === undefined) return s
+    const { rack: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && t.type !== 'audio') return no(`${t.type} tracks cannot hold a rack`)
+  const slotIds = Array.isArray(t.pluginSlots) ? (t.pluginSlots as unknown[]).flatMap((x) => (isObj(x) && typeof x.id === 'string' ? [x.id] : [])) : []
+  const p = rackProblem(cmd.rack, slotIds)
+  if (p) return no(p)
+  const rack = structuredClone(cmd.rack)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, rack }))
 }
 
 type RoutingOpsCommand = Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
@@ -1720,6 +1741,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'track') return runTrackOps(s, cmd as TrackOpsCommand)
   if (family === 'routing') return runRoutingOps(s, cmd as RoutingOpsCommand)
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
+  if (family === 'rack') return runSetRack(s, cmd as Extract<MusicCommand, { op: 'setRack' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)

@@ -53,7 +53,7 @@ test('protocol: only a request with a de-esser needs 32; the validator and the g
   assert.equal(requiredVersion('setInsert', req), DE_ESSER_PROTOCOL)
   assert.ok(requiredVersion('setInsert', insertRequest('t1', 0, newInsert('c', 'compressor'))) < DE_ESSER_PROTOCOL)
   assert.equal(validateRequest(req as unknown as Record<string, unknown>).ok, true)
-  assert.equal(validateRequest({ ...req, kind: 18 } as unknown as Record<string, unknown>).ok, false, 'kind 18 does not exist')
+  assert.equal(validateRequest({ ...req, kind: 25 } as unknown as Record<string, unknown>).ok, false, 'kind 25 does not exist')
 })
 
 test('a de-esser on a track: one setInserts step (undo = the section before), graph kind 15, renders, backup before the first save', () => {

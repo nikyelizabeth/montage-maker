@@ -18,6 +18,7 @@ These pages are the offline Markdown map for Music-video tools and polish (relea
 | Combined lifecycle actions (R13) | [Music and video in one project](combined-actions.md) | Ctrl K + Edit › Music Video; App host mounted |
 | Send-to (R13 / CX-5) | [Send to another studio](send-to.md) | Ctrl K commands + live/copy; Live/teleprompter refuse until those studios |
 | Assists (R13 / CM-1, CM-2, CM-3, CM-4, CM-7) | [Song energy, suggested cuts, coverage, hits and takes](music-video-assists.md) | Energy curve, ✂ suggestions (Tab accepts, Esc dismisses), per-section coverage with Needs footage gaps, hits lane with Zoom / Flash / Swell on hits, multicam takes (Sync to the song, Build angles, switch angles on the beat); bar toggles, no Ctrl K yet |
+| Auto Montage (1.8.5) | [Auto Montage](auto-montage.md) | Ctrl K / Tools › Auto Montage… — plan cuts from Library footage, Keep / Leave out / Shuffle, Add to timeline = one undo |
 | Vertical / square versions (R13 / CM-6) | [Vertical and square versions](vertical-square.md) | Also make: Vertical 9:16 + Square 1:1 (centre crop or per-shot reframe compose); preview aspect chips |
 
 Related: [Accessibility](../accessibility.md), [In-app Help](../settings/in-app-help.md), [Offline catalog](../OFFLINE-INDEX.md).

@@ -139,6 +139,10 @@ Manual add (3D-help-tutorials, 2026-11-23): 3D layers — [video/3d-compositing.
 
 Manual add (CF-conform-help, 2026-11-22): Conform to originals (Library bar, Ctrl K `library.conform`) — page [library/conform-to-originals.md](library/conform-to-originals.md); Tutorial topic `conform` in `src/shared/helpTopics.ts`; harness shots `planning/app/checks/cf-conform-ui.mjs` (Quick). Coverage **present**; in-app Advanced-mode shots exist but are not embedded. Project-timeline conform and interchange round trip are not covered (not built).
 
+Manual add (AU-help-tutorials, 2026-11-23): Auto Montage — [music-video/auto-montage.md](music-video/auto-montage.md); Mix assistant — [music/mix-assistant.md](music/mix-assistant.md); Audio quantize — [music/audio-quantize.md](music/audio-quantize.md); Amp / cabinet / vocal chains — [music/amp-cabinet-vocal.md](music/amp-cabinet-vocal.md); AI music **hidden** (licence gate) — [music/ai-music.md](music/ai-music.md). Convolution reverb left as existing [music/effects.md](music/effects.md#convolution-reverb) (link only). J1: no new journey stage became available (stage 5 still not yet; stage 3 notes only in [tutorials/first-audio-song.md](tutorials/first-audio-song.md)). **Harness paused** — no `help:shot` copies. Coverage **present** (AI music = documents absence; others = partial / harness paused).
+
+Manual add (LP-help-tutorials, 2026-11-23): Live pro help — [live/captions.md](live/captions.md), [live/auto-switch.md](live/auto-switch.md), [live/graphics.md](live/graphics.md), [live/soundboard.md](live/soundboard.md), [live/macro-pads.md](live/macro-pads.md), [live/lights.md](live/lights.md), [live/guests.md](live/guests.md), [live/instant-replay.md](live/instant-replay.md); hub links on [live/README.md](live/README.md); tutorial honesty [tutorials/live-pro-rehearsal.md](tutorials/live-pro-rehearsal.md) (J2-5 / J7-5 **not** newly complete; Live stays behind development flag; guests media unavailable; lights hardware untested). **Harness paused** — no `help:shot` copies. Coverage **present** (partial / harness paused).
+
 ---
 
 ## Historical checklist / matrix candidates

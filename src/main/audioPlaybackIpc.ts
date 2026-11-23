@@ -40,13 +40,15 @@ import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
-import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState, type WireRack } from '../shared/audioProtocol'
+import { RACK_SLOT_PROTOCOL } from '../shared/plugins/pluginSlotProtocol'
+import { rackWire } from '../shared/music/rackWire'
 import { wireOutputs } from '../shared/music/instrumentOutputs'
 import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, rackOnlyChanges, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
 import { SamplerStreamer } from './samplerStream'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
@@ -141,6 +143,13 @@ async function plainSampleRef(ref: string): Promise<string | null> {
   return c.ok && !c.protected ? c.ref : null
 }
 
+/** MX-racksd2: the protocol-42 `rack` of instrument track `trackId` (null: no readable rack, none of its plugins runs, or an older service). */
+function rackOf(section: { tracks: readonly unknown[] } | null | undefined, trackId: string, protocol: number): WireRack | null {
+  if (protocol < RACK_SLOT_PROTOCOL || !section) return null
+  const t = section.tracks.find((x) => (x as { id?: unknown }).id === trackId)
+  return t ? rackWire(t as never, pluginSlots?.rackSlots(trackId) ?? new Set()) : null
+}
+
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
 let sampleStreamer: SamplerStreamer | null = null
@@ -209,6 +218,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
       loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media], stream: { streamer, plainRef: plainSampleRef } }),
       plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b: the hosted instrument is the track's source
       outputs: (trackId) => (svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(liveSection, trackId) : undefined), // DAW-G2
+      rack: (trackId) => rackOf(liveSection, trackId, svc.protocolVersion), // MX-racksd2
     }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
@@ -409,6 +419,7 @@ function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly st
     loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] }),
     plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
     outputs: (trackId) => (c.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(sec, trackId) : undefined), // DAW-G2
+    rack: (trackId) => rackOf(sec, trackId, c.s.service.protocolVersion), // MX-racksd2
   }
   return {
     job: {
@@ -604,6 +615,18 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
     await applySoloTaps(s, plan.taps)
     return { ok: true, missing: [], failed: [], loaded: [] }
   }
+  // MX-racksd2: a rack-only change (macro, layer gain/range) is one `rackSet` per track; the host is not re-prepared.
+  const racks = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) && s.service.protocolVersion >= RACK_SLOT_PROTOCOL
+    ? rackOnlyChanges(lastSyncedSection, mix, (id) => pluginSlots?.rackSlots(id) ?? new Set()) : null
+  if (racks && live) {
+    for (const r of racks) {
+      const reply = await live.rackSet(r.track, r.snapshot)
+      if (!reply.ok) return { ok: false, error: reply.error ?? 'The rack could not be updated.' }
+    }
+    lastSyncedSection = mix
+    liveSection = mix
+    return { ok: true, missing: [], failed: [], loaded: [] }
+  }
   lastMetronomeKey = metroKey
   // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
   // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
@@ -696,6 +719,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] }),
       plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
       outputs: (trackId) => (k.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(section, trackId) : undefined), // DAW-G2
+      rack: (trackId) => rackOf(section, trackId, k.s.service.protocolVersion), // MX-racksd2
     }
     const r = renderJobs(k.s.service).add({
       ...(instruments ? { instruments, samples: {

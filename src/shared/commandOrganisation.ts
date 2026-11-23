@@ -176,6 +176,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'combined.assistAccept': { combined: 'secondary' },
   'combined.assistDismiss': { combined: 'secondary' },
   'combined.cutToBeat': { combined: 'secondary' },
+  'combined.autoMontage': { combined: 'secondary' },
   'combined.hitsApply': { combined: 'secondary' },
   'combined.takesSync': { combined: 'secondary' },
   'combined.takesBuildAngles': { combined: 'secondary' },

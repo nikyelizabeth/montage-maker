@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.cabopen",
+  "name": "Open 1x12 cabinet",
+  "type": "cabinet",
+  "mix": 1,
+  "params": [0, 0, 0]
+}

@@ -92,3 +92,13 @@
 .mv-assist-bar .ui-btn { white-space: nowrap; }
 /* K7 Cut to beat popover: a short column of labelled selects and one action. */
 .mv-cutbeat { display: flex; flex-direction: column; gap: var(--space-2, 8px); min-width: 200px; }
+/* AU-montage-UI: Auto Montage dialog. Tokens only; the cut list scrolls inside the dialog. */
+.mv-automontage { display: flex; flex-direction: column; gap: var(--space-2, 8px); min-width: 420px; }
+.mv-automontage-line { margin: 0; color: var(--text-dim, var(--text)); }
+.mv-automontage-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); }
+.mv-automontage-edl { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.mv-automontage-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1.4fr) auto auto; align-items: center; gap: var(--space-2, 8px); padding: 2px 4px; border-bottom: 1px solid var(--border); }
+.mv-automontage-note { position: fixed; right: var(--space-3, 12px); bottom: 56px; z-index: 30; max-width: min(520px, 90vw); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; box-shadow: var(--shadow-2); }
+.mv-automontage-time { font-variant-numeric: tabular-nums; }
+.mv-automontage-name, .mv-automontage-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-automontage-why { color: var(--text-dim, var(--text)); }

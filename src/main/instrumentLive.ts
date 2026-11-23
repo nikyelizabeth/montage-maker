@@ -13,8 +13,9 @@ import type { MidiWireEvent } from '../shared/audioMidi'
 import { MAX_MIDI_BATCH } from '../shared/audioMidi'
 import { buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import type { MusicSection } from '../shared/music/model'
-import { validWireSampler, type WireInstrumentTrack, type WireSamplerZone } from '../shared/audioProtocol'
+import { validWireSampler, type WireInstrumentTrack, type WireRack, type WireRackSnapshot, type WireSamplerZone } from '../shared/audioProtocol'
 import { dbToGain } from '../shared/montage/audio'
+import { rackSnapshotOf } from '../shared/music/rackWire'
 
 export interface LiveReply { ok: boolean; result?: Record<string, unknown>; error?: string }
 export interface LiveService { request(req: Record<string, unknown>): Promise<LiveReply> }
@@ -43,6 +44,8 @@ export interface SampleLoader {
  */
 export interface SamplerSources {
   plan(trackId: string): SamplerPlan | null; loader: SampleLoader; plugin?(trackId: string): boolean
+  /** MX-racksd2: the track's rack (checked before `plugin`): the track is a fan-out source over its hosted rack slots. Null/absent = no rack. */
+  rack?(trackId: string): WireRack | null
   /** DAW-G2: the linked aux channels playing the plugin instrument's extra output buses (protocol 21 `outputs`), if any. */
   outputs?(trackId: string): Array<{ id: string; bus: number }> | undefined
 }
@@ -55,6 +58,8 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
   const handles = new Map<string, number>()
   const out: WireInstrumentTrack[] = []
   for (const t of tracks) {
+    const rack = src.rack?.(t.id) ?? null
+    if (rack) { out.push({ id: t.id, track: t.track, rack }); continue } // MX-racksd2 (exclusive with voice / sampler / plugin / outputs)
     if (src.plugin?.(t.id)) { // DAW-E3b hosted instrument; DAW-G2 its linked output channels
       const outputs = src.outputs?.(t.id)
       out.push({ id: t.id, track: t.track, plugin: true, ...(outputs ? { outputs } : {}) })
@@ -84,6 +89,26 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
     out.push({ ...base, sampler })
   }
   return { ok: true, tracks: out }
+}
+
+/**
+ * MX-racksd2: when the only difference between two synced sections is the `rack` of instrument tracks that run a rack both before
+ * and after (a macro move, a layer gain, a key range), the new snapshot is sent as `rackSet` (no re-prepare: voices keep sounding).
+ * Anything else (a rack added/removed/unreadable, slots or plugins changed, other track fields) returns null and takes the full sync.
+ */
+export function rackOnlyChanges(prev: MusicSection, next: MusicSection, running: (trackId: string) => ReadonlySet<number>): { track: string; snapshot: WireRackSnapshot }[] | null {
+  if (prev.tracks.length !== next.tracks.length) return null
+  const strip = (s: MusicSection): string => JSON.stringify({ ...s, tracks: s.tracks.map((t) => { const { rack: _rack, ...rest } = t as typeof t & { rack?: unknown }; void _rack; return rest }) })
+  if (strip(prev) !== strip(next)) return null
+  const out: { track: string; snapshot: WireRackSnapshot }[] = []
+  for (let i = 0; i < next.tracks.length; i++) {
+    const a = prev.tracks[i]!, b = next.tracks[i]!
+    if (JSON.stringify((a as { rack?: unknown }).rack) === JSON.stringify((b as { rack?: unknown }).rack)) continue
+    const was = rackSnapshotOf(a as never, running(a.id)), now = rackSnapshotOf(b as never, running(b.id))
+    if (!was || !now) return null
+    out.push({ track: b.id, snapshot: now })
+  }
+  return out.length ? out : null
 }
 
 /**
@@ -152,6 +177,12 @@ export class LiveInstruments {
     const handles = this.loaded
     this.loaded = []
     for (const h of handles) await this.samplers?.loader.unload(h).catch(() => undefined)
+  }
+
+  /** MX-racksd2: swaps a running rack's snapshot (macro / layer edit) without re-preparing the host. */
+  async rackSet(track: string, snapshot: WireRackSnapshot): Promise<{ ok: boolean; error?: string }> {
+    const r = await this.service.request({ type: 'rackSet', track, snapshot } as never)
+    return r.ok ? { ok: true } : { ok: false, error: r.error ?? 'The rack could not be updated.' }
   }
 
   get active(): boolean { return this.score !== null }

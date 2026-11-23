@@ -67,6 +67,14 @@
 //                device (offline render, tests, no chunk yet) it passes the input through delayed by p2, so every path stays
 //                aligned. Heavy buffer: per channel [0, kHwRing) the chain's dry-delay ring, [kHwRing, 2 kHwRing) the no-device
 //                ring (latencies above kMaxLat do not fit the chain's own dry line).
+//  18 Amp        Guitar/bass amplifier (AU-creative-fx, original design, no third-party code): p0 voicing 0 clean / 1 crunch / 2 lead /
+//                3 bass DI, p1 gain dB 0..48, p2 bass / p3 mid / p4 treble dB -12..12 (120 Hz shelf, 700 Hz bell, 3.2 kHz shelf), p5
+//                tightness (input high-pass) Hz 20..400, p6 level dB -24..12, p7 oversampling 1/2/4/8. Latency = the oversampling
+//                cascade (oversampleLatency). No heavy buffer.
+//  19 Cabinet    Synthesised speaker cabinet (minimum-phase IIR, no impulse response, no latency): p0 model 0 open 1x12 / 1 combo 2x12 /
+//                2 closed 4x12 / 3 bass 1x15 / 4 bass 8x10, p1 mic brightness dB -6..6, p2 level dB -24..12.
+//  20..24 Phaser, AutoFilter, Transient shaper, Stereo imager, Bitcrusher / lo-fi (MX-effects-pack): parameter layout in
+//                CreativeFx.h. Tempo-synced LFOs use the same tempo map and note values as chorus / flanger. No latency, no heavy buffer.
 #pragma once
 
 #include <algorithm>
@@ -77,6 +85,7 @@
 
 #include "Loudness.h" // mmloud::TruePeak (true-peak limiter detector)
 #include "Convolver.h" // mmconv::Convolver (convolution reverb)
+#include "CreativeFx.h" // mmcreative::CreativeFx (phaser, auto-filter, transient shaper, stereo imager, bitcrusher)
 
 #if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
 #include <xmmintrin.h>
@@ -127,8 +136,9 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
                                Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15,
-                               Multiband = 16, Hardware = 17 };
-constexpr int kTypeCount = 18;
+                               Multiband = 16, Hardware = 17, Amp = 18, Cabinet = 19, Phaser = 20, AutoFilter = 21, Transient = 22,
+                               Imager = 23, Crusher = 24 };
+constexpr int kTypeCount = 25;
 constexpr int kHwCh = 32;                       // device channels a hardware insert may address (send output / return input)
 constexpr int kMaxHwLat = 131072;               // largest round trip a hardware insert reports, frames (2.7 s at 48 kHz)
 constexpr int kHwRing = 140000;                 // per-channel ring length inside the heavy buffer (> kMaxHwLat; 2 rings fit)
@@ -208,6 +218,13 @@ inline void defaultParams (FxType t, float* p)
             p[20] = -20; p[21] = 2; p[22] = 5; p[23] = 100; p[24] = 0;
             p[25] = -20; p[26] = 2; p[27] = 3; p[28] = 80; p[29] = 0;
             break;
+        case FxType::Amp: p[0] = 1; p[1] = 18; p[2] = 0; p[3] = 0; p[4] = 0; p[5] = 80; p[6] = -6; p[7] = 2; break; // crunch, 18 dB gain, flat tone, 2x
+        case FxType::Cabinet: p[0] = 2; p[1] = 0; p[2] = 0; break; // 4x12 closed back, neutral mic position, 0 dB
+        case FxType::Phaser: p[0] = 0.4f; p[1] = 0.7f; p[2] = 800; p[3] = 4; p[4] = 0.3f; p[5] = 0.5f; p[6] = 0; p[7] = 0; break;
+        case FxType::AutoFilter: p[0] = 0; p[1] = 800; p[2] = 0.6f; p[3] = 2; p[4] = 0.5f; p[5] = 0; p[6] = 0; p[7] = 0; p[8] = 0; p[9] = 100; break;
+        case FxType::Transient: p[0] = 6; p[1] = 0; p[2] = 30; p[3] = 0; break;
+        case FxType::Imager: p[0] = 100; p[1] = 100; p[2] = 100; p[3] = 200; p[4] = 4000; p[5] = 0; break;
+        case FxType::Crusher: p[0] = 8; p[1] = 1; p[2] = 0; p[3] = 20000; p[4] = 0; break;
         case FxType::Hardware: p[0] = 3; p[1] = 1; break; // outputs 3-4 (not the main pair), inputs 1-2, not measured, 0 dB, stereo
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
@@ -291,6 +308,7 @@ inline int limiterFactor (const float* p) { return oversampleFactorFrom (p[4]); 
 // The factor a processor runs at (1 for types without oversampling). A change restarts the processor's state.
 inline int fxFactor (FxType t, const float* p)
 {
+    if (t == FxType::Amp) return oversampleFactorFrom (p[7]);
     return t == FxType::Compressor ? compFactor (p) : (t == FxType::Limiter ? limiterFactor (p) : (t == FxType::Saturation ? satFactor (p) : 1));
 }
 // Oversampled true-peak mode: the true-peak detector runs at rate * f (4x material at 48 kHz needs no further interpolation);
@@ -316,6 +334,7 @@ inline int latencyFor (FxType t, const float* p, double rate)
     if (t == FxType::Compressor) return oversampleLatency (compFactor (p));
     if (t == FxType::Gate) return gateLook (p, rate);
     if (t == FxType::Saturation) return saturationLatency (p);
+    if (t == FxType::Amp) return oversampleLatency (oversampleFactorFrom (p[7])); // the cabinet is minimum phase IIR: no latency
     if (t == FxType::ConvReverb) return mmconv::kLat;
     if (t == FxType::Multiband) return std::clamp ((int) std::lround (clampf (p[30], 0, 10) * 0.001 * rate), 0, kMaxLat); // mbLook
     if (t == FxType::Hardware) return hwLatency (p); // the measured round trip (frames at the device rate it was measured at)
@@ -544,6 +563,22 @@ public:
             case FxType::DeEsser: deEss (p, L, R, n, rate, m); break;
             case FxType::Multiband: m.grDb.store ((float) mb.process (p, L, R, n, rate, ring, lw), std::memory_order_relaxed); break;
             case FxType::Hardware: hardware (p, L, R, n, heavy); break;
+            case FxType::Amp: amp (p, L, R, n, rate, os); break;
+            case FxType::Cabinet: cabinet (p, L, R, n, rate); break;
+            case FxType::Phaser: case FxType::AutoFilter:
+            {
+                // p6 sync, p7 note value (the same tempo map and cursor as chorus / flanger; no map = the manual rate)
+                const bool sync = p[6] >= 0.5f && tv != nullptr;
+                TempoCursor tc (sync ? *tv : TempoView { &kNoTempo, 1, 0 });
+                const int64_t pos0 = sync ? tv->pos0 : 0;
+                auto bpmAt = [&] (int i) { return tc.bpmAt (pos0 + i); };
+                if (t == FxType::Phaser) cfx.phaser (p, L, R, n, rate, sync, bpmAt, noteBeats (p[7]));
+                else cfx.autoFilter (p, L, R, n, rate, sync, bpmAt, noteBeats (p[7]));
+                break;
+            }
+            case FxType::Transient: cfx.transient (p, L, R, n, rate); break;
+            case FxType::Imager: cfx.imager (p, L, R, n, rate); break;
+            case FxType::Crusher: cfx.crusher (p, L, R, n, rate); break;
             default: break;
         }
         if (ms != 0)
@@ -575,6 +610,8 @@ public:
         cur = t;
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
+        cabLp2.reset();
+        cfx.reset();
         peq.reset();
         mb.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
@@ -678,8 +715,10 @@ private:
     int curMs = 0;             // stereo mode the state was set up for (stereoMode)
     int curOs = 1;             // oversampling factor the state was set up for (fxFactor)
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
+    Bq cabLp2;                 // cabinet: second low-pass stage (24 dB/oct fizz cut)
     ParametricEq peq;
-    Multiband mb;              // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
+    mmcreative::CreativeFx cfx; // phaser / auto-filter / transient shaper / imager / crusher (one type at a time per Fx)
+    Multiband mb;             // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
 
     // dynamics
     double env = 0, grState = 0;
@@ -1425,6 +1464,75 @@ private:
             bq[0].lowShelf (1000.0, -0.5 * tone, 0.7071067811865476, rate);
             bq[1].highShelf (1000.0, 0.5 * tone, 0.7071067811865476, rate);
             for (int ch = 0; ch < 2; ++ch) { bq[0].run (ch, io[ch], n); bq[1].run (ch, io[ch], n); }
+        }
+    }
+
+    // ---- amp (type 18): tightness high-pass -> gain -> oversampled asymmetric valve-style shaper -> DC block -> tone stack -> level ----
+    // p0 voicing 0 clean / 1 crunch / 2 lead / 3 bass DI, p1 gain dB 0..48, p2 bass, p3 mid, p4 treble (dB -12..12), p5 tightness Hz
+    // 20..400, p6 level dB -24..12, p7 oversampling 1/2/4/8. Original design (no model of any named amplifier, no third-party code).
+    static float ampShape (int voicing, float xf)
+    {
+        const double x = xf;
+        switch (voicing)
+        {
+            case 0: return (float) (x >= 0 ? std::tanh (0.8 * x) / 0.8 : std::tanh (0.7 * x) / 0.7) * 0.8f;     // clean: gentle, small asymmetry
+            case 2: return (float) (x >= 0 ? std::tanh (3.0 * x) : std::tanh (1.8 * x) / 1.8 * 1.0);          // lead: hard, strongly asymmetric
+            case 3: return (float) (std::tanh (1.2 * x) * 0.9 + 0.1 * clampf (xf, -1.0f, 1.0f));              // bass DI: firm, nearly symmetric
+            default: return (float) (x >= 0 ? std::tanh (1.6 * x) : std::tanh (1.2 * x) / 1.2 * 1.0);         // crunch
+        }
+    }
+    void amp (const float* p, float* L, float* R, int n, double rate, int os)
+    {
+        const int voicing = std::clamp ((int) std::lround (p[0]), 0, 3);
+        const double gain = dbToLin (clampf (p[1], 0, 48));
+        const double lvl = dbToLin (clampf (p[6], -24, 12));
+        // lead voicing is hotter after the shaper; keep the level knob meaning "output" across voicings
+        const double makeup = voicing == 2 ? 0.7 : (voicing == 0 ? 1.0 : 0.85);
+        const double k = glideCoef (rate), dcR = dcPole (rate);
+        bq[0].highPass (clampf (p[5], 20, 400), 0.7071067811865476, rate);
+        bq[1].lowShelf (120.0, clampf (p[2], -12, 12), 0.7071067811865476, rate);
+        bq[2].peak (700.0, clampf (p[3], -12, 12), 0.8, rate);
+        bq[3].highShelf (3200.0, clampf (p[4], -12, 12), 0.7071067811865476, rate);
+        float* io[2] = { L, R };
+        const auto shaper = [voicing] (float v) { return ampShape (voicing, v); };
+        for (int i = 0; i < n; ++i)
+        {
+            const double g = gDrive.next (gain, k), q = gPost.next (lvl * makeup, k);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float hp = bq[0].tick (ch, io[ch][i]);
+                const float y = satOs[ch].run ((float) (hp * g), os, shaper);
+                const double o = (double) y - dcX[ch] + dcR * dcY[ch];
+                dcX[ch] = y; dcY[ch] = flushD (o);
+                io[ch][i] = (float) (o * q);
+            }
+        }
+        for (int ch = 0; ch < 2; ++ch) { bq[1].run (ch, io[ch], n); bq[2].run (ch, io[ch], n); bq[3].run (ch, io[ch], n); }
+    }
+
+    // ---- cabinet (type 19): synthesised speaker voicing (minimum phase IIR, no impulse response, no latency) ----
+    // p0 model 0 open 1x12 / 1 combo 2x12 / 2 closed 4x12 / 3 bass 1x15 / 4 bass 8x10, p1 mic brightness dB -6..6, p2 level dB -24..12.
+    void cabinet (const float* p, float* L, float* R, int n, double rate)
+    {
+        struct V { double hp, res, resDb, up, upDb, lp; };
+        static constexpr V v[5] = { { 90, 130, 3.0, 2800, 4.0, 5600 }, { 80, 115, 3.5, 2500, 4.5, 5200 }, { 75, 105, 4.0, 2200, 5.0, 4800 },
+                                    { 45, 70, 3.0, 1400, 3.0, 4200 }, { 40, 85, 2.5, 1800, 3.5, 5000 } };
+        const V& m = v[std::clamp ((int) std::lround (p[0]), 0, 4)];
+        bq[0].highPass (m.hp, 0.7071067811865476, rate);
+        bq[1].peak (m.res, m.resDb, 1.2, rate);
+        bq[2].peak (m.up, m.upDb + clampf (p[1], -6, 6), 1.0, rate);
+        bq[3].lowPass (m.lp, 0.7071067811865476, rate);
+        cabLp2.lowPass (m.lp * 1.15, 0.7071067811865476, rate);
+        const double k = glideCoef (rate), lvl = dbToLin (clampf (p[2], -24, 12));
+        float* io[2] = { L, R };
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            bq[0].run (ch, io[ch], n); bq[1].run (ch, io[ch], n); bq[2].run (ch, io[ch], n); bq[3].run (ch, io[ch], n); cabLp2.run (ch, io[ch], n);
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = (float) gPost.next (lvl, k);
+            L[i] *= g; R[i] *= g;
         }
     }
 

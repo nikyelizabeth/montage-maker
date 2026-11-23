@@ -226,6 +226,14 @@ set_target_properties(mm_xrun_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-xrun-test")
 
+# MX-racksb: rack zone routing + voice cap (header only, same results as src/shared/music/rack.ts).
+add_executable(mm_rack_route_test test/rack_route_test.cpp)
+target_include_directories(mm_rack_route_test PRIVATE src)
+set_target_properties(mm_rack_route_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-rack-route-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)
@@ -369,6 +377,19 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-instrument-test")
+
+    # MX-racksc: instrument rack (key split + macro gain + voice cap) over two real hosted stub instruments.
+    juce_add_console_app(mm_rack_instrument_test PRODUCT_NAME "mm-rack-instrument-test")
+    target_sources(mm_rack_instrument_test PRIVATE test/rack_instrument_test.cpp)
+    target_include_directories(mm_rack_instrument_test PRIVATE src)
+    target_compile_definitions(mm_rack_instrument_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
+    target_link_libraries(mm_rack_instrument_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
+        userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_rack_instrument_test mm_plugin_host)
+    set_target_properties(mm_rack_instrument_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-rack-instrument-test")
 
     # Test-only VST3 effect (never shipped): gain 0.5, mono/stereo. Bundle under build/mm_host_stub_gain_artefacts/.
     juce_add_plugin(mm_host_stub_gain

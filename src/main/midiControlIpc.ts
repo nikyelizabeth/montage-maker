@@ -20,6 +20,8 @@ export interface MidiControlPumpDeps {
   /** Learn mode (optional): while true the pump runs even with an empty map and hands the next usable packet to `learned` instead of dispatching. */
   learning?(): boolean
   learned?(bytes: readonly number[]): void
+  /** Live soundboard tap (LP-soundboard-padsd): while `active()` the pump runs even with an empty map and hands every packet to `packet` (after learn/map handling). */
+  tap?: { active(): boolean; packet(bytes: readonly number[]): void }
 }
 
 export class MidiControlPump {
@@ -35,7 +37,7 @@ export class MidiControlPump {
     if (this.busy) return
     this.busy = true
     try {
-      if ((this.deps.map().bindings.length === 0 && !this.deps.learning?.()) || this.deps.recordingActive()) { await this.release(); return }
+      if ((this.deps.map().bindings.length === 0 && !this.deps.learning?.() && !this.deps.tap?.active()) || this.deps.recordingActive()) { await this.release(); return }
       const wanted = new Set(this.deps.inputs())
       for (const id of [...this.started]) if (!wanted.has(id)) await this.stop(id)
       for (const id of wanted) {
@@ -69,6 +71,7 @@ export class MidiControlPump {
         if (parseMidiControlMessage(packet.data)) { try { this.deps.learned?.(packet.data) } catch { /* ignore */ } }
         continue
       }
+      if (this.deps.tap?.active()) { try { this.deps.tap.packet(packet.data) } catch { /* ignore */ } }
       const action = midiControlAction(this.deps.map(), packet.data)
       // A CC drives a transport action only on a rising edge (below 64 -> 64 or more); a held or sweeping knob fires once.
       const message = parseMidiControlMessage(packet.data)
@@ -103,6 +106,8 @@ export interface MidiControlIpcDeps {
   /** Reports the next usable message while learn mode is on (learn then turns itself off). */
   learned(bytes: readonly number[]): void
   intervalMs?: number
+  /** Live soundboard subscription (optional). */
+  tap?: MidiControlPumpDeps['tap']
 }
 
 /** DAW-E8b cp2: registration. get/set of the per-profile table and the polling pump. Returns a stop function (quit / sign-out). */
@@ -123,7 +128,8 @@ export function registerMidiControlIpc(handle: Handle, deps: MidiControlIpcDeps)
     recordingActive: deps.recordingActive,
     dispatch: deps.dispatch,
     learning: () => learning && deps.enabled() && deps.unlocked(),
-    learned: bytes => { learning = false; deps.learned(bytes) }
+    learned: bytes => { learning = false; deps.learned(bytes) },
+    tap: deps.tap
   })
   const timer = setInterval(() => {
     if (!deps.enabled()) return

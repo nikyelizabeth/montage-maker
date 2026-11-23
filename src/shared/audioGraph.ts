@@ -61,7 +61,7 @@ export const KEY_INSERT_KINDS: readonly number[] = [4, 6]
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
 export const MAX_GRAPH_INSERT_PARAMS = 32
-export const MAX_INSERT_KIND = 17
+export const MAX_INSERT_KIND = 24
 /** Wire ids reserved for types that do not exist yet (G4 format note): refused. None at the moment. */
 export const RESERVED_INSERT_KINDS: readonly number[] = []
 /** Kinds and parameter counts a protocol 22 service knows; more needs protocol 23 (BUILTIN_FX_V2_PROTOCOL). */
@@ -143,8 +143,8 @@ export type GraphTempoSeg = [number, number]
 export const MIN_GRAPH_BPM = 20
 export const MAX_GRAPH_BPM = 999
 export const MAX_GRAPH_TEMPO_SEGS = 4096
-/** Index of the tempo `sync` parameter (0 off, 1 on) per insert kind that can follow the tempo: delay 7, chorus 12, flanger 13. */
-export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5 }
+/** Index of the tempo `sync` parameter (0 off, 1 on) per insert kind that can follow the tempo: delay 7, chorus 12, flanger 13, phaser 20, auto-filter 21. */
+export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5, 20: 6, 21: 6 }
 /** True when a chain position follows the tempo map (a synced delay / chorus / flanger, bypassed or not). */
 export const insertUsesTempo = (x: GraphInsert): boolean => TEMPO_SYNC_PARAM[x.kind] !== undefined && x.params[TEMPO_SYNC_PARAM[x.kind]] === 1
 export interface GraphDescription {

@@ -54,7 +54,9 @@ test('DAW-E3b protocol 14: instrument slot -1 and instrument track `plugin: true
   assert.ok(validateRequest(add({ slot: -1 })).ok)
   const master = validateRequest(add({ slot: -1, track: '@master' }))
   assert.ok(!master.ok && /master has no instrument/.test(master.error))
-  assert.ok(!validateRequest(add({ slot: -2 })).ok)
+  assert.ok(!validateRequest(add({ slot: -5 })).ok) // MX-racksd: slots -2 .. -4 are the extra rack instruments (protocol 42), -5 is out of range
+  assert.ok(validateRequest(add({ slot: -2 })).ok)
+  assert.equal(requiredVersion('pluginSlotAdd', add({ slot: -2 })), 42)
   assert.ok(validateRequest({ type: 'pluginSlotSet', id: 1, track: 'a', slot: -1, bypass: false }).ok)
   const prep = { type: 'instrumentPrepare', id: 1, tracks: [{ id: 'a', track: 1, plugin: true }] }
   assert.ok(validateRequest(prep).ok)
@@ -79,7 +81,7 @@ test('pluginSlotAdd: valid trusted and sandboxed requests pass; every field chec
   assert.ok(validateRequest(add({ track: '@master', slot: 3 })).ok)
   const refused: [Record<string, unknown>, RegExp][] = [
     [{ slot: 4 }, /slot out of range/],
-    [{ slot: -2 }, /slot out of range/],
+    [{ slot: -5 }, /slot out of range/],
     [{ track: '' }, /track id/],
     [{ uid: 'a b' }, /uid/],
     [{ uid: '' }, /uid/],

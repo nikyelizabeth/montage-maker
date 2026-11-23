@@ -283,6 +283,32 @@ function RulerRangeOverlays({ loop, punch, m, sr, pps }: { loop: ReturnType<type
   )
 }
 
+function isAxisLinked(axis: { active: boolean; pps: number | null }): boolean {
+  return axis.active && axis.pps !== null
+}
+
+/** Visible (expanded) lanes in on-screen order → `section.tracks` index and lane height. */
+function computeVisualLanes(
+  sectionOpen: boolean,
+  groups: ReturnType<typeof groupMusicTracks>,
+  groupsView: Parameters<typeof isCollapsed>[0],
+  trackIndexById: Map<string, number>,
+  laneHs: number[],
+  automation: MusicSection['automation']
+): { ti: number; h: number }[] {
+  const out: { ti: number; h: number }[] = []
+  if (!sectionOpen) return out
+  for (const g of groups) {
+    if (isCollapsed(groupsView, musicGroupKey(g.id))) continue
+    for (const t of g.tracks) {
+      const ti = trackIndexById.get(t.id)
+      if (ti === undefined) continue
+      out.push({ ti, h: laneHs[ti] + curvesForTrack(automation, t.id).length * AUTO_H })
+    }
+  }
+  return out
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
   const installedPlugins = useInstalledPlugins()
@@ -301,19 +327,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const musicSectionOpen = !isCollapsed(groupsView, sectionKey('music'))
   const trackIndexById = useMemo(() => new Map(section.tracks.map((t, i) => [t.id, i])), [section.tracks])
   /** Visible (expanded) lanes in on-screen order → `section.tracks` index, for vertical clip moves. */
-  const visualLanes = useMemo(() => {
-    const out: { ti: number; h: number }[] = []
-    if (!musicSectionOpen) return out
-    for (const g of trackGroups) {
-      if (isCollapsed(groupsView, musicGroupKey(g.id))) continue
-      for (const t of g.tracks) {
-        const ti = trackIndexById.get(t.id)
-        if (ti === undefined) continue
-        out.push({ ti, h: laneHs[ti] + curvesForTrack(section.automation, t.id).length * AUTO_H })
-      }
-    }
-    return out
-  }, [musicSectionOpen, trackGroups, groupsView, trackIndexById, laneHs, section.automation])
+  const visualLanes = useMemo(() => computeVisualLanes(musicSectionOpen, trackGroups, groupsView, trackIndexById, laneHs, section.automation), [musicSectionOpen, trackGroups, groupsView, trackIndexById, laneHs, section.automation])
   const visualLaneHs = useMemo(() => visualLanes.map((l) => l.h), [visualLanes])
   const visualToTrack = useMemo(() => visualLanes.map((l) => l.ti), [visualLanes])
   const resizeDrag = useRef<{ id: string; y: number; h: number } | null>(null)
@@ -323,7 +337,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }, [ids.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
   // Combined Studio: zoom, scroll and label width come from the video timeline above (shared time axis).
   const axis = useCombinedAxis()
-  const linked = axis.active && axis.pps !== null
+  const linked = isAxisLinked(axis)
   useEffect(() => setLinkSampleRate(sr), [sr])
   const tvLabelW = useTimelineView().labelW
   const HEADER_W = linked ? combinedLabelW(tvLabelW) : HEADER_W_DEFAULT
