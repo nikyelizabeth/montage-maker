@@ -1,10 +1,17 @@
-# CODEX-REPORT: FIX-MIX-v3-sections-eq-gate-review
+# CODEX-REPORT: UIREVIEW-MIX-v3-pin-search-nav
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music Mix view. No passing stage changed. Master EQ BYP now bypasses / restores the master EQ (one undo step each); the Master GATE tooltip no longer claims "No gate insert" when the master has a gate (value stays —). Harness paused (NO-APP-HARNESS); shown by test/mixerV3Sections.test.tsx.
+Journey status: Music Mix view. Review only, no product code changed, no passing stage changed.
 
-Checks: typecheck clean; mixerV3Sections + mixerStripSections 16/16; rule 8 gate set 113/113.
+Verdict: FAIL (medium). The search, overview row, channel list and commands match MixerV3 / -vocal / -inspector closely.
+The one medium gap: no help page and no queued help follow-up for these user-visible features. Lows: history is only recorded
+while the list is open; a numeric query cannot find a track named "808"; the selected overview chip's outline can hide the
+focus ring.
 
-Full report: planning/reports/FIX-MIX-v3-sections-eq-gate-review.md. Next: re-review queue-hold/2160a02b (last round).
+Evidence: board PNGs read as images; no app shots (harness paused, builder listed none), so I judged from code. Full table:
+planning/reports/UIREVIEW-MIX-v3-pin-search-nav.md.
+
+Follow-up: planning/queue-hold/2160a03a-FIX-MIX-v3-pin-search-nav-review.md (help page + 3 cheap lows; it writes the final
+re-review 2160a03b).
