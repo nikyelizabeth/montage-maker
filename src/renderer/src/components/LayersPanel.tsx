@@ -195,7 +195,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
           })}
         </ul>
       )}
-      <NodeCompPanel layers={layers} />
+      <NodeCompPanel layers={layers} locked={!!layer?.locked} />
       {layer && <LayerInspector key={layer.id} project={p} layer={layer} presets={presets} onPresets={onPresets} />}
       <h4>Repeated inside panels</h4>
       <p className="hint">

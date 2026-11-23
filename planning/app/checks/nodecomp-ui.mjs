@@ -46,7 +46,10 @@ if (!srcId) {
   process.exit(1)
 }
 const ov = (id, name, x) => ({ id, name, sourceId: srcId, target: 'frame', start: 0, duration: 5, x, y: 0.1, w: 0.4, h: 0.4 })
-doc.arrangement.layers = [...(doc.arrangement.layers ?? []), ov('ovA', 'Overlay A', 0.05), ov('ovB', 'Overlay B', 0.5)]
+// Optional 3rd arg: 'unmapped' (a panel-scoped overlay keeps the stack in the layer view) or 'locked' (Overlay A locked + selected).
+const mode = ['unmapped', 'locked'].includes(process.argv[3]) ? process.argv[3] : ''
+const layerA = mode === 'unmapped' ? { ...ov('ovA', 'Overlay A', 0.05), target: 'panel', panel: 0 } : mode === 'locked' ? { ...ov('ovA', 'Overlay A', 0.05), locked: true } : ov('ovA', 'Overlay A', 0.05)
+doc.arrangement.layers = [...(doc.arrangement.layers ?? []), layerA, ov('ovB', 'Overlay B', 0.5)]
 writeFileSync(project, JSON.stringify(doc))
 
 const app = await startFresh({ port: 9495, data: path.join(root, 'profile'), env: { MM_TEST_WINDOW_SIZE: size } })
@@ -81,7 +84,21 @@ return { panel: !!q('nodecomp-panel'), unmapped: q('nodecomp-unmapped')?.textCon
 `)
   check('node view lists the graph (or states why the stack stays in layers)', prep?.panel && (prep.nodes.length >= 2 || !!prep.unmapped), prep)
 
-  if (prep?.nodes?.length >= 2) {
+  if (mode === 'unmapped') {
+    check('unmapped stack shows the layer-view Notice and no graph', !!prep?.unmapped && prep.nodes.length === 0, prep)
+  } else if (mode === 'locked') {
+    const lk = await app.ev(`${HELPERS}
+const li = [...document.querySelectorAll('.layer-list li')].find((x) => /Overlay A/.test(x.textContent));
+clk(li);
+await sleep(600);
+const n = nodes().find((x) => !/Output node/.test(x.getAttribute('aria-label')));
+clk(n);
+await sleep(500);
+const btn = (re) => [...document.querySelectorAll('button')].find((x) => re.test(x.textContent.trim()));
+return { lis: [...document.querySelectorAll('.layer-list li')].map((x) => x.textContent + '|' + x.getAttribute('aria-selected')), notice: !!q('nodecomp-locked'), addSolid: btn(/^Add solid$/)?.disabled, addMerge: btn(/^Add merge$/)?.disabled, remove: btn(/^Remove node$/)?.disabled };
+`)
+    check('locked layer: notice shown and edit controls disabled', lk?.notice === true && lk.addSolid === true && lk.addMerge === true && lk.remove === true, lk)
+  } else if (prep?.nodes?.length >= 2) {
     const sel = await app.ev(`${HELPERS}
 const n = nodes().find((x) => !/Output node/.test(x.getAttribute('aria-label')));
 clk(n);
@@ -152,9 +169,21 @@ if (p && body) { body.scrollTop += p.getBoundingClientRect().top - body.getBound
 await new Promise((x) => setTimeout(x, 300));
 return true;
 `)
-    const file = path.join(SHOTS, `nodecomp-${t.id}-${size}.png`)
+    const file = path.join(SHOTS, `nodecomp-${mode ? mode + '-' : ''}${t.id}-${size}.png`)
     await app.shot(file)
     console.log('SHOT', file)
+    // Node-only state: also shoot with the actions (Add solid / Back to layers) and node inspector in view.
+    if (!mode && ['mirage', 'light', 'hc'].includes(t.id)) {
+      await app.ev(`
+const a = document.querySelector('.nodecomp-actions');
+a?.scrollIntoView({ block: 'center' });
+await new Promise((x) => setTimeout(x, 400));
+return true;
+`)
+      const f2 = path.join(SHOTS, `nodecomp-actions-${t.id}-${size}.png`)
+      await app.shot(f2)
+      console.log('SHOT', f2)
+    }
   }
 } catch (e) {
   console.log('FAIL exception', e?.message ?? e)

@@ -84,7 +84,12 @@ export function NodeCompPanel({ layers, locked }: { layers: readonly Layer[]; lo
       <div className="nodecomp-panel" data-testid="nodecomp-panel">
         {nodeOnly && (
           <Notice tone="accent" testId="nodecomp-node-only">
-            Node-only: {nodeOnlyReason}. This graph is not saved to the project; the layer view keeps the last layer stack.
+            Node-only: {nodeOnlyReason}. This graph is not saved to the project; the layer view keeps the last layer stack, and preview and export still follow it until the graph fits again or you choose Back to layers.
+          </Notice>
+        )}
+        {locked && (
+          <Notice tone="neutral" testId="nodecomp-locked">
+            The selected layer is locked, so the node view is read-only. Unlock the layer to edit.
           </Notice>
         )}
         {message && <Notice tone="warn" onDismiss={() => setMessage(null)}>{message}</Notice>}
