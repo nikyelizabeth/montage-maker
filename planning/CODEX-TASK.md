@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (NODE-comp CP1+core)
-Done: CP1 (Owns disjoint), core model/validate/evaluate/cache/layers mapping + test/nodecomp.test.ts 11/11
-Next action: node-view UI (src/renderer/src/components/nodecomp/), held Ctrl K commands in commands.ts/menuModel.ts, harness shots, qaUi/shortcut/automation tests, then UIREVIEW-NODE-comp.
+Last commit: see git log (NODE-comp UI + held commands)
+Done: CP1; core model/validate/evaluate/cache/layers mapping (nodecomp 11/11); node view UI (NodeCompPanel in Layers inspector, nodeEdit.ts pure edits, 4 held nodecomp.* commands, CSS, command-map doc, shortcut + inventory fixtures); nodecompEdit 5/5; gate suite (qaUi, shortcutSnapshot, automation, uiSecurity, commands, nodecomp*) 92/92
+Next action: none (NODE-comp done; UIREVIEW-NODE-comp queued in planning/queue). Harness nodecomp-ui.mjs ALL PASS, 7 theme shots, full npm test 7244 pass / 0 fail, build ok, report planning/reports/NODE-comp.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: NODE-comp
 Release: 1.8.4b
 Lane: A
