@@ -1,32 +1,26 @@
-﻿## STATE (updated 2026-11-23 by claude)
-Last commit: see git log (LP-captions-b)
-Done: CP1 inspector + overlay component + style undo, CP2 chunk feeder with Stop clears (fixture), CP3 tests/typecheck/MAP
-Next action: wire program-mix audio chunks and composite CaptionOverlay once a speech model pack is installable
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: LP-captions-b
+Id: LP-auto-switchb
 Release: 1.8.6
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: LP-captions
-Owns: src/renderer/src/components/live/ caption overlay + inspector; src/main/live/captionService.ts wiring; src/shared/live/captions.ts; test/live-captions*.test.ts; planning/reports/LP-captions-b.md
-Must-not-touch: other LP-* UI files; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; OBS/libobs
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-captions*.test.ts test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts; full npm test + build if last A feature of stage
+Depends: LP-auto-switch
+Owns: src/renderer/src/components/live/LiveWorkspace.tsx (mount only); src/renderer/src/components/live/SwitchRulesPanel.tsx; src/main live focused-app/level feed hooks; test/live-auto-switch*.test.ts; planning/reports/LP-auto-switchb.md
+Must-not-touch: captions/graphics/soundboard/guests/replay UI files; docs/help; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; auto Go Live
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-auto-switch*.test.ts; the qaUi/shortcut/automation/uiSecurity set (AGENT-PROMPT rule 8)
 
 # Goal
-Finish LV-3 UI/wiring on top of the done core (src/shared/live/captions.ts, src/main/live/captionService.ts): caption inspector (opt-in, language, mute, hide, style) with shared components, burned-in caption overlay in the Live program, chunked audio feed into `CaptionService.feed`, Stop/lock clears.
+Finish LV-8: wire the pure engine in `src/shared/live/switchRules.ts` (done, 10 tests) into the Live workspace.
 
 # Checkpoints
-1. Inspector + overlay using shared UI components; style edits undoable. Done when component test shows opt-in off by default, mute/hide, style round-trip.
-2. Wire chunk feed + Stop/lock clear in main (no new exposed commands, no DECOY_PASS additions). Done when a fixture proves Stop clears overlay.
-3. qaUi/shortcut/automation/uiSecurity tests, typecheck, MAP, commit. UIREVIEW per rules.
+1. Mount `SwitchRulesPanel` in LiveWorkspace (config state + undo stack like `undoStack` there). Done when a component test renders it, adds a rule, undoes.
+2. Call `manualOverride` from every manual scene take/cut handler. Done when a test shows a manual Take disarms and Re-arm is required.
+3. Evaluator loop (renderer interval, only while armed and Live is open): levels from the existing audio analysis/VAD, focused app via a main-process read-only hook, `locked` from session state; apply `switch` through the normal scene-take path and `noteProgramScene`. Never starts Go Live/network. Done when a stubbed-input test switches scene and a locked stub refuses.
+4. Docs help page line is lane B; regenerate docs/MAP.md; commit.
 
 # Manager decisions
-- Platform caption track and translation stay deferred (no new cloud accounts); burned-in only.
+- VAD reuses existing analysis; no second audio engine. Persist rules in the Live scene document only if the format already allows additive keys; otherwise keep session-only and say so.

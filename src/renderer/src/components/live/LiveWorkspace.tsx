@@ -61,6 +61,7 @@ import {
   defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
   type LiveSwitchConfig, type LiveSwitchState
 } from '../../../../shared/live/switchRules'
+import { runSwitchTick } from '../../../../shared/live/switchLoop'
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
@@ -161,6 +162,39 @@ export function LiveWorkspace(): React.JSX.Element {
     return () => clearInterval(t)
   }, [])
   useEffect(() => () => stopAllMics(), [])
+
+  // Auto-switch evaluator (LV-8): only while armed. Reads existing mic meters; the privacy curtain counts as locked.
+  // No OS focused-app API exists in this build, so app rules see '' and never fire. Never starts Go Live or any network.
+  const switchRef = useRef({ cfg: switchCfg, state: switchState })
+  switchRef.current = { cfg: switchCfg, state: switchState }
+  const activityRef = useRef(false)
+  useEffect(() => {
+    if (!switchState.armed) return
+    const mark = (): void => { activityRef.current = true }
+    window.addEventListener('pointerdown', mark)
+    window.addEventListener('keydown', mark)
+    const t = setInterval(() => {
+      const cur = switchRef.current
+      const sources = setRef.current?.sources ?? []
+      const peaks: Record<string, number> = {}
+      for (const s of sources) if (isMicRunning(s.id)) peaks[s.id] = liveInputs.meter(s.id).peak
+      const activity = activityRef.current
+      activityRef.current = false
+      const r = runSwitchTick({
+        nowMs: Date.now(), cfg: cur.cfg, state: cur.state,
+        sceneIds: (setRef.current?.scenes ?? []).map((s) => s.id),
+        peaks, focusedApp: '', activity, locked: curtainRef.current.active,
+        takeScene: (id) => { setSceneId(id); return true }
+      })
+      switchRef.current = { cfg: cur.cfg, state: r.state }
+      setSwitchState(r.state)
+    }, 250)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('pointerdown', mark)
+      window.removeEventListener('keydown', mark)
+    }
+  }, [switchState.armed])
 
   useEffect(() => {
     let cancelled = false
