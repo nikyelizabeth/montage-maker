@@ -2874,6 +2874,20 @@
     "local": false,
     "menu": []
   },
+  "notes.trackNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.toggleBadges": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],

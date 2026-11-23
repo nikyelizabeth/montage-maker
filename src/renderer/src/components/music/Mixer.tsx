@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MusicSection } from '../../../../shared/music/model'
+import { TrackNotesButton } from '../notes/TrackNotesButton'
 import type { MusicInsert } from '../../../../shared/audioInserts'
 import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, IconButton, Select } from '../../ui'
@@ -876,6 +877,8 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
       <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} feeders={feeders} badges={<GroupBadges section={section} vcas={readVcas(section)} trackId={track.id} />} />
       {feeders !== null ? <span className="sr-only" data-testid="mixer-feeders-sr">{`${track.name}: ${feederText(feeders)}`}</span> : null}
       <StripName track={track} selected={selected} number={number} />
+      {/* NOTES-track-v2: the same open-note badge and popover as the track header (meta row is aria-hidden, so it sits here) */}
+      <TrackNotesButton track={track} surface="mixer" />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
           window (editor window only: plugin hosting is not reachable from pop-outs).
           MIX-v3-sections-eq-gate: on the Mix page the inputs/inserts, EQ and sends sections collapse (whole console, per profile). */}

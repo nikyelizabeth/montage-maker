@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 575,
+    "commands": 577,
     "menuEntries": 260,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 323,
+    "commandSearchOnly": 325,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -16900,6 +16900,77 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "NotesPanel.insertCurrentTimeInNotes",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "notes.trackNotes",
+      "label": "Track notes…",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "trackNotes.openTrackNotesForSelection",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "notes.toggleBadges",
+      "label": "Track note badges",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "trackNotes.toggleTrackNoteBadges",
       "owner": "shared",
       "tiers": {
         "video": "advanced",

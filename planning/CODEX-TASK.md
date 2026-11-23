@@ -1,35 +1,51 @@
-﻿# Task
-
-## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) UIREVIEW-NOTES-lyrics-follow: FAIL one medium
-Done: cp1, cp2, cp3 (fix file planning/queue-hold/2170a03a-FIX-NOTES-lyrics-follow-review.md)
-Next action: none — manager moves 2170a03a from queue-hold when ready
+﻿## STATE (updated 2026-11-23 by claude-opus)
+Last commit: (this commit) NOTES-track-v2 cp1-cp4
+Done: cp1, cp2, cp3, cp4
+Next action: none — task done; UIREVIEW 2170a04a is queued.
 Failing: none
-Files in progress (uncommitted): none (unrelated pre-existing dirty paths left untouched)
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Kind: uireview
+Output: see `git log --grep NOTES-track-v2` (single commit, subject "NOTES-track-v2 cp1-cp4: ...")
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-NOTES-lyrics-follow
+Id: NOTES-track-v2
 Release: project-notes
 Lane: A
-Size: small
+Size: medium
 Depends: NOTES-lyrics-follow
-Owns: planning/reports/UIREVIEW-NOTES-lyrics-follow.md, planning/reports/fidelity/ (review images only), planning/queue-hold/ (ONE fix file only if FAIL medium+)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md, baselines, product code
+Owns: src/renderer/ (Notes panel / badges / lyrics follow / timeline NOTES lane only â€” keep bounded), src/shared/commands.ts (notes commands only), planning/app/checks/ (notes checks only), planning/app/shots/ (notes shots only), planning/reports/NOTES-track-v2.md, docs/help/ only if this slice adds in-app ? links
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); destructive note migration; network/AI; native/
 
 # Goal
-Independent UI review (owner 2026-11-08). You did NOT build this screen.
-Targets: ProjectNotes.png, ProjectNotes-light.png.
-Evidence: shots listed in planning/reports/NOTES-lyrics-follow.md. Read board PNGs and app shots yourself.
-
-UX check: duplicate controls; wrong priority tier; unclear labels; missing command registry; clutter; 1366x768; keyboard/focus. Protected-tier board deviations = high.
+Project notes UI slice: Track notes v2 badges + popover; inspector parity.
+Boards: ProjectNotes-badges.png, ProjectNotes.png.
+Refs: ProjectNotes-NOTES.md, DESIGN-project-notes-concept.md.
+Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
+Notes never in logs/errors/automation descriptors.
 
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot (Read images).
-2. Write planning/reports/UIREVIEW-NOTES-lyrics-follow.md: PASS/FAIL + table element|board|app|difference|severity. List MISSING with reason.
-3. If high/medium: write ONE fix task planning/queue-hold/2170a03a-FIX-NOTES-lyrics-follow-review.md (Status: queued, Model: opus, Lane: A, Depends: UIREVIEW-NOTES-lyrics-follow, Owns from parent) listing each difference + done-when (re-shoot + compare) + require follow-up review 2170a03b-UIREVIEW-NOTES-lyrics-follow-fix.md (copy this structure). Cap: one UIREVIEW â†’ one FIX â†’ one re-review.
-4. If PASS: Status done. Manager SIGNOFF.
+1. notes[] with type/status; badges on track header + mixer; popover edit. Done when: badges shot + tests; legacy note display-migrated in UI only.
+2. Inspector parity (same popover/commands). Done when: one command implementation, multiple access points.
+3. Shared components/tokens; register commands (no note body in descriptors). AGENT-PROMPT UI gate tests before final commit.
+4. Report planning/reports/NOTES-track-v2.md with fidelity table; git add -f shots.
 
-Never change product code. Commit report with git add -f.
+## Platform fit
+- Reuses: Documents panel/dock patterns, lyric cueAt timing, command registry, sealed project IO
+- Registers: open/close Notes panel, create note, jump (ids only â€” never note body in audited args)
+- Specialised: Music/Video/Music Video notes chrome; lyrics follow playhead
+- Tests: contract round-trip; harness vs ProjectNotes*.png; UI gate tests if UI
+- New shared pattern?: no (prefer existing dock/panel)
+- Workflow: take/edit notes while composing without leaving the studio
+- Priority tier: Primary Notes button; Secondary badges/lane; Advanced All-notes filters; Rare help
+- Map: ui inventory for new commands/panels
+- Deviations: Flexible only; DESIGN-DECISIONS.md
+
+# Manager decisions
+- Owner approved 2026-11-22. After Mixer V3 (via NOTES-contract Depends).
+- UIREVIEW 2170a04a-UIREVIEW-NOTES-track-v2 queued in hold. Cap: one FIX + one re-review.
+
+# Done when
+Checkpoints green; Status done.

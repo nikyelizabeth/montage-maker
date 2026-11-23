@@ -543,6 +543,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('notes.newLyrics', 'New Lyrics document', 'Tools', 'NotesPanel.createNotesDocument(Lyrics)', 'Add a Lyrics document to this project and open it in the Notes panel (one undo step)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
   // NOTES-lyrics-follow: HELD (Tools). No arguments; the stamp is the playhead time, the text stays in the project.
   def('notes.insertCurrentTime', 'Lyrics: Insert current time', 'Tools', 'NotesPanel.insertCurrentTimeInNotes', 'Stamp the line at the caret of the Lyrics document in the Notes panel with the playhead time (one undo step)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  // NOTES-track-v2: HELD (Tools). No arguments: the popover works on the selected track; note text stays in the project.
+  def('notes.trackNotes', 'Track notes…', 'Tools', 'trackNotes.openTrackNotesForSelection', 'Open the note popover of the selected music track (several typed notes with open/done status, saved in the project)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  def('notes.toggleBadges', 'Track note badges', 'Tools', 'trackNotes.toggleTrackNoteBadges', 'Show or hide the open-note badges on track headers and mixer strips (the Inspector entry stays)', { needs: ['unlocked', 'workspace:montage'] }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)

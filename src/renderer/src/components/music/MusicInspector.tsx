@@ -35,6 +35,7 @@ import { useProjectState } from '../../store/project'
 import { noteName } from '../../../../shared/music/pianoKeys'
 import { readMusic, INSTRUMENT_HOST_TRACK_TYPES } from '../../../../shared/music/model'
 import { TrackInstrumentButton } from './TrackInstrumentButton'
+import { TrackNotesButton } from '../notes/TrackNotesButton'
 import { RackPanel } from './RackPanel'
 import { TempoRampPanel } from './TempoRampPanel'
 import { MidiFxPanel } from './MidiFxPanel'
@@ -241,7 +242,7 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   const defs: Record<string, SectionDef> = {
     [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
   }
-  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} format={section.master.format} /> }
+  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <><div className="inspector-fields" data-testid="inspector-track-notes"><TrackNotesButton track={track} surface="inspector" /></div><TrackBody track={track} format={section.master.format} /></> }
   if (clipFound) {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
     defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }

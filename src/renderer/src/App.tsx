@@ -198,6 +198,8 @@ import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { NotesPanel, createNotesDocument, insertCurrentTimeInNotes } from './components/notes/NotesPanel'
+import { getTrackNotesView, openTrackNotesForSelection, toggleTrackNoteBadges } from './store/trackNotes'
+import { musicSelection } from './store/musicSelection'
 import { getNotesPanel, notesDockAttr, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
@@ -2685,6 +2687,9 @@ export default function App(): React.JSX.Element {
     'notes.newNotes': { run: () => void createNotesDocument('Notes') },
     'notes.newLyrics': { run: () => void createNotesDocument('Lyrics') },
     'notes.insertCurrentTime': { run: () => void insertCurrentTimeInNotes(musicShown) },
+    // NOTES-track-v2: same popover as the header / mixer / inspector badges (store/trackNotes.ts).
+    'notes.trackNotes': { run: () => void openTrackNotesForSelection(musicShown, musicSelection().track) },
+    'notes.toggleBadges': { run: () => toggleTrackNoteBadges(), checked: () => getTrackNotesView().badges },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()

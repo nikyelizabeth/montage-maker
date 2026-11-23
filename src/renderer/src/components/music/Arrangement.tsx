@@ -7,6 +7,7 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { TrackNotesButton } from '../notes/TrackNotesButton'
 import { modulationOverlays } from '../../../../shared/music/modulation'
 import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
 import { AutomationVcaLanes } from './AutomationVcaLanes'
@@ -1197,6 +1198,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <Button kind="ghost" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} selected={selectedTrack === t.id} data-testid="arr-track-select" style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
                   </Button>
+                  {/* NOTES-track-v2: open-note badge (hidden at 0 or when badges are off); opens the shared track note popover */}
+                  <TrackNotesButton track={t} surface="header" />
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
                   <TrackInstrumentButton track={t} section={section} testId="arr-track-instrument" />

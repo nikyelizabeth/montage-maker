@@ -1,11 +1,11 @@
-# CODEX-REPORT: NOTES-lyrics-follow
+# CODEX-REPORT: NOTES-track-v2
 
 Agent: claude-opus
 Result: done
 
-Journey: Lyrics document in the Notes panel follows the playhead (current line marked, no focus/caret change) in Music, Video and Music Video; Insert current time stamps the caret line as one undo step.
+Journey: in Music Studio a track can carry several typed notes (Idea, Change later, Lyric, Instrument, Mix, Other; open/done). The open count shows as a badge on the track header and mixer strip; the badge and the Inspector "Notes" entry open the same popover (one undo step per edit). The legacy strip note is shown as its own row, never migrated or deleted.
 
-Full report: planning/reports/NOTES-lyrics-follow.md (fidelity table, decisions D1–D4, test output, follow-ups).
-Commits: 50b7a16e6 (+ report commit).
-Tests: notesLyricsFollow 6/6, UI gate 161/161, uiReachability 8/8, npm test 7611 tests / 7599 pass / 0 fail / 12 skipped, build ok, typecheck ok, MAP regenerated. Harness paused.
-Next: UIREVIEW 2170a03a-UIREVIEW-NOTES-lyrics-follow (in hold, per manager decision).
+Full report: planning/reports/NOTES-track-v2.md (fidelity table, decisions 1–4, test output, deviations).
+Commits: see `git log --grep NOTES-track-v2`.
+Tests: notesTrackV2 6/6, UI gate 113 / 0 fail, notes+mixer+arrangement neighbours 112 / 0 fail, full suite exit 0 after the command-map row (first run: 1 fail, command map missing notes.trackNotes), build ok, typecheck ok, MAP current. Harness paused.
+Next: UIREVIEW 2170a04a-UIREVIEW-NOTES-track-v2 (queued).
