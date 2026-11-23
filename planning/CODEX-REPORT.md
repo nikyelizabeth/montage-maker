@@ -1,11 +1,13 @@
-# CODEX-REPORT: NOTES-track-v2
+# CODEX-REPORT: FIX-NOTES-lyrics-follow-review
 
 Agent: claude-opus
 Result: done
 
-Journey: in Music Studio a track can carry several typed notes (Idea, Change later, Lyric, Instrument, Mix, Other; open/done). The open count shows as a badge on the track header and mixer strip; the badge and the Inspector "Notes" entry open the same popover (one undo step per edit). The legacy strip note is shown as its own row, never migrated or deleted.
+Journey status: no journey stage changes. This is a Notes panel layout fix. Harness paused.
 
-Full report: planning/reports/NOTES-track-v2.md (fidelity table, decisions 1–4, test output, deviations).
-Commits: see `git log --grep NOTES-track-v2`.
-Tests: notesTrackV2 6/6, UI gate 113 / 0 fail, notes+mixer+arrangement neighbours 112 / 0 fail, full suite exit 0 after the command-map row (first run: 1 fail, command map missing notes.trackNotes), build ok, typecheck ok, MAP current. Harness paused.
-Next: UIREVIEW 2170a04a-UIREVIEW-NOTES-track-v2 (queued).
+Full report: planning/reports/FIX-NOTES-lyrics-follow-review.md
+
+- Lyrics actions (Insert current time, Sync to arrangement) are now a footer pinned below the scrolling `.notes-body` (flex none, `--panel` background, border-top). The buttons, test ids, titles and disabled state are unchanged. The footer shows only for a Lyrics document on the Document tab.
+- The current lyric line is no longer bold. The pink edge and tint stay.
+- Tests: notesLyricsFollow + notesPanel 16/16; UI gate 113/113; typecheck ok; npm test 7618 tests, 7606 pass, 0 fail, 12 skipped; MAP regenerated.
+- The re-review already exists (planning/queue/2170a03b-UIREVIEW-NOTES-lyrics-follow-b.md), so no duplicate was written to queue-hold.

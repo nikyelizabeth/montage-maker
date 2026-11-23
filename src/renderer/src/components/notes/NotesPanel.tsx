@@ -170,16 +170,6 @@ export function NotesPanel({ besideAssistant, music = false }: { besideAssistant
         spellCheck
         onChange={(v) => setDocumentText(doc.id, v, body.format)}
       />
-      {lyrics && (
-        <div className="notes-lyrics-actions">
-          <Button kind="secondary" data-testid="notes-insert-time" title="Stamp the line at the caret with the playhead time (one undo step)" onClick={() => insertCurrentTimeInNotes(music)}>
-            Insert current time
-          </Button>
-          <Button kind="secondary" data-testid="notes-sync-arrangement" disabled title="Sync to arrangement is not built in the Notes panel yet">
-            Sync to arrangement
-          </Button>
-        </div>
-      )}
     </div>
   ) : (
     <p className="notes-empty" data-testid="notes-empty">
@@ -229,6 +219,17 @@ export function NotesPanel({ besideAssistant, music = false }: { besideAssistant
       </div>
       {createRow}
       <div className="notes-body">{panel.tab === 'docs' ? docsTab : documentTab}</div>
+      {/* Lyrics actions are a footer pinned below the scrolling body, so they stay visible at 1366x768 (ProjectNotes.png). */}
+      {panel.tab === 'document' && lyrics && body && (
+        <div className="notes-lyrics-actions" data-testid="notes-lyrics-footer">
+          <Button kind="secondary" data-testid="notes-insert-time" title="Stamp the line at the caret with the playhead time (one undo step)" onClick={() => insertCurrentTimeInNotes(music)}>
+            Insert current time
+          </Button>
+          <Button kind="secondary" data-testid="notes-sync-arrangement" disabled title="Sync to arrangement is not built in the Notes panel yet">
+            Sync to arrangement
+          </Button>
+        </div>
+      )}
     </>
   )
 

@@ -116,6 +116,30 @@ test('Music: the playhead line is marked (aria-current) and moves with the trans
   await draw(true)
   assert.equal(q('notes-lyrics-follow'), null)
   assert.equal(q('notes-insert-time'), null)
+  assert.equal(q('notes-lyrics-footer'), null, 'no footer for a Notes document')
+})
+
+test('Lyrics actions are a footer pinned outside the scrolling body (visible at 1366x768); current line is not bold', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => `[00:${String(10 + i * 3).padStart(2, '0')}.00] line ${i + 1}`).join('\n')
+  await freshLyrics(many, true)
+  const footer = q('notes-lyrics-footer')!
+  assert.ok(footer, 'footer rendered for a Lyrics document')
+  assert.ok(footer.contains(q('notes-insert-time')), 'Insert current time is in the footer')
+  assert.ok(footer.contains(q('notes-sync-arrangement')), 'Sync to arrangement is in the footer')
+  const body = doc.querySelector('.notes-body')!
+  assert.equal(body.contains(footer), false, 'footer is not inside the scrolling .notes-body')
+  assert.equal(footer.parentElement, body.parentElement, 'footer is a sibling of .notes-body in the panel column')
+  assert.ok(body.compareDocumentPosition(footer) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'footer comes after the body')
+  // Docs tab: no footer.
+  await act(async () => { np.setNotesTab('docs') })
+  await flush()
+  assert.equal(q('notes-lyrics-footer'), null, 'no footer on the Documents tab')
+  const css = readFileSync('src/renderer/src/components/notes/lyricsFollow.css', 'utf8')
+  const footerRule = /\.notes-lyrics-actions \{([^}]*)\}/.exec(css)![1]
+  assert.match(footerRule, /flex: none/)
+  assert.match(footerRule, /background: var\(--panel\)/)
+  const currentRule = /li\.is-current \{([^}]*)\}/.exec(css)![1]
+  assert.doesNotMatch(currentRule, /font-weight/, 'current line marks with edge + tint only, no reflowing bold')
 })
 
 test('following never steals focus or moves the caret while typing', async () => {
