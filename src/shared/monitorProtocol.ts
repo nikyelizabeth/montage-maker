@@ -16,7 +16,13 @@ export const MONITOR_FIELDS: Record<string, string[]> = {
   monitorSection: ['gain', 'mono', 'autoMute', 'clearFeedback'], // autoMute / clearFeedback: feedback guard (MX-2i cp2)
   monitorStatus: [],
   monitorSpeakers: ['outs', 'trims', 'delays', 'bass', 'crossoverHz'], // protocol 37 (R12b-monitoring), all required
+  // protocol 46 (IMM-calibration): N speakers in layout order; `tone` is the optional capped test burst
+  monitorCalibration: ['outs', 'trims', 'delays', 'tone'],
 }
+
+export const CALIBRATION_MAX_SPEAKERS = 32
+/** Test burst: one speaker index, level at most -20 dBFS, at most 10 s (the engine repeats the caps and stops it by itself). */
+export interface CalibrationToneWire { speaker: number; levelDb: number; seconds: number }
 
 export type MonitorRequest =
   | { type: 'monitorSource'; id: number; source: number; inL?: number; inR?: number; mode?: MonitorModeWire; armed?: boolean; gain?: number; pan?: number; mainLevel?: number; extraFrames?: number }
@@ -26,6 +32,7 @@ export type MonitorRequest =
   | { type: 'monitorSection'; id: number; gain?: number; mono?: boolean; autoMute?: boolean; clearFeedback?: boolean }
   | { type: 'monitorStatus'; id: number }
   | { type: 'monitorSpeakers'; id: number; outs: number[]; trims: number[]; delays: number[]; bass: boolean; crossoverHz: number }
+  | { type: 'monitorCalibration'; id: number; outs: number[]; trims: number[]; delays: number[]; tone?: CalibrationToneWire }
 
 type Bad = { ok: false; error: string }
 const bad = (error: string): Bad => ({ ok: false, error })
@@ -85,6 +92,22 @@ function speakersRequestProblem(m: Record<string, unknown>): Bad | null {
   return num(m['crossoverHz'], 40, 200) ? null : bad('crossover out of range')
 }
 
+/** monitorCalibration: 2..32 speakers, parallel arrays; same ranges as monitorSpeakers; a tone targets an existing speaker with a played output. */
+function calibrationRequestProblem(m: Record<string, unknown>): Bad | null {
+  const outs = m['outs'], trims = m['trims'], delays = m['delays']
+  if (!Array.isArray(outs) || outs.length < 2 || outs.length > CALIBRATION_MAX_SPEAKERS) return bad('bad speaker count')
+  if (!Array.isArray(trims) || !Array.isArray(delays) || trims.length !== outs.length || delays.length !== outs.length) return bad('speaker arrays differ in length')
+  if (!outs.every((v) => whole(v, -1, 63))) return bad('bad output channel')
+  if (!trims.every((v) => num(v, 0.0630957 * 0.999, 3.9810717 * 1.001))) return bad('trim out of range')
+  if (!delays.every((v) => num(v, 0, 20))) return bad('delay out of range')
+  const t = m['tone']
+  if (t === undefined) return null
+  if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('bad test tone')
+  const tone = t as Record<string, unknown>
+  if (!whole(tone['speaker'], 0, outs.length - 1) || (outs[tone['speaker'] as number] as number) < 0) return bad('bad test tone speaker')
+  return num(tone['levelDb'], -60, -20) && num(tone['seconds'], 0.25, 10) ? null : bad('test tone out of range')
+}
+
 export function validateMonitorRequest(m: Record<string, unknown>): Bad | null {
   switch (m['type']) {
     case 'monitorSource':
@@ -100,6 +123,8 @@ export function validateMonitorRequest(m: Record<string, unknown>): Bad | null {
       return talkbackRequestProblem(m)
     case 'monitorSpeakers':
       return speakersRequestProblem(m)
+    case 'monitorCalibration':
+      return calibrationRequestProblem(m)
     default:
       return null
   }

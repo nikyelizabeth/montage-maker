@@ -132,6 +132,12 @@ export const RECORD_SOURCE_PROTOCOL = 39
 export const HARDWARE_INSERT_PROTOCOL = 38
 const HARDWARE_INSERT_KIND = 17
 /**
+ * Version46 (IMM-calibration) adds `monitorCalibration`: trim, delay and output of every speaker of a non-stereo layout (N parallel
+ * arrays, speakerCalibration.ts) plus the capped test burst. New request only; stereo keeps `monitorSpeakers` (37). PROTOCOL_VERSION
+ * itself moves to 46 with the native handler (checkpoint 2); until then no service negotiates 46, so the request is never sent.
+ */
+export const MONITOR_CALIBRATION_PROTOCOL = 46
+/**
  * Version37 (R12b-monitoring) adds `monitorSpeakers`: the active speaker set of the monitor section (speaker map, trim, distance
  * delay, bass management) applied at the device write only (src/shared/monitorSpeakers.ts). Older services simply never get it.
  */
@@ -680,6 +686,7 @@ function requestTypeVersion(type: string, msg?: Record<string, unknown>): number
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (type === 'monitorSpeakers') return MONITOR_SPEAKERS_PROTOCOL
+  if (type === 'monitorCalibration') return MONITOR_CALIBRATION_PROTOCOL
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
