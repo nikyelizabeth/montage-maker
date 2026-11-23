@@ -11,5 +11,8 @@ Result: waiting
 
 Nothing can be reviewed: there is no built Documents writing mode and no evidence to compare with SuiteUI-documents.png. No review table, verdict or fix task was written. No product code was touched.
 
+## Re-check 2026-11-23 (second session)
+Still waiting: `planning/queue/2170a08-NOTES-suite-docs.md` is `Status: ready`, `planning/reports/NOTES-suite-docs.md` does not exist, and `git log --all --grep=NOTES-suite-docs` shows only this review's own waiting commit (786bdaa83). Nothing reviewed. This is the second waiting result, so the runner may move this task to queue-hold until the dependency lands.
+
 ## Next
 Run this review after 2170a08-NOTES-suite-docs finishes and writes its report with shots (or the harness-paused note plus code references).
