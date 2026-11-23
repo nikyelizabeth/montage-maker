@@ -37,10 +37,14 @@ const MEDIA = /\.(mp4|mov|m4v|mkv|webm|avi|mxf|mts|m2ts|mpg|mpeg|wav|aif|aiff|fl
 const MAX_FILES = 5000
 
 /** Candidate originals in `folder` (recursive, bounded). An unreadable file stays listed with `exists: true` and no extras. */
-export async function scanOriginals(folder: string, deps: ConformDeps, signal?: AbortSignal, profile?: string): Promise<ConformCandidate[]> {
+export async function scanOriginals(folder: string, deps: ConformDeps, signal?: AbortSignal, profile?: string, stats?: { skippedFolders: number }): Promise<ConformCandidate[]> {
   const files: string[] = []
   const walk = async (dir: string): Promise<void> => {
-    for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => {
+      if (stats) stats.skippedFolders += 1
+      return []
+    })
+    for (const e of entries) {
       if (files.length >= MAX_FILES) return
       const full = path.join(dir, e.name)
       if (e.isDirectory()) await walk(full)

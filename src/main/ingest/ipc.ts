@@ -1,6 +1,6 @@
 /**
  * IPC for verified card offload. The window never names a path to copy: folders are chosen in dialogs run
- * here (harness: MM_TEST_INGEST_SOURCE / MM_TEST_INGEST_DEST with test hooks; MM_TEST_INGEST_EJECT=ok|fail
+ * here, and `ingest:run` refuses any path that was not handed out by `ingest:pick` this session (grants.ts) (harness: MM_TEST_INGEST_SOURCE / MM_TEST_INGEST_DEST with test hooks; MM_TEST_INGEST_EJECT=ok|fail
  * replaces the real OS eject). The last report is kept here, and eject is judged from THAT report only.
  *  - `ingest:pick`   — choose the card (source) or a destination folder
  *  - `ingest:run`    — copy + verify + report (source read-only, never deleted)
@@ -13,6 +13,7 @@ import type { OffloadReport, OrganiseMode } from '../../shared/ingest/types'
 import { activeAudioProtectionDomain } from '../audioIpc'
 import { ejectAfterVerify, type Ejector } from './eject'
 import { runOffload, scanSource } from './offload'
+import { PathGrants } from './grants'
 import { basename } from 'node:path'
 import { summariseSync, type SyncResult } from '../../shared/ingest/sync'
 import { defaultDeps, runSync } from './syncWorker'
@@ -23,6 +24,7 @@ const win = (e: unknown): BrowserWindow | undefined => BrowserWindow.fromWebCont
 
 let current: AbortController | null = null
 let lastReport: OffloadReport | null = null
+const grants = new PathGrants()
 
 const MODES: OrganiseMode[] = ['none', 'day', 'camera-day-reel']
 
@@ -58,7 +60,11 @@ export function registerIngestIpc(handle: Handle): void {
       path = res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
     }
     if (!path) return { cancelled: true }
-    if (!isSource) return { path }
+    if (!isSource) {
+      grants.grantDestination(path)
+      return { path }
+    }
+    grants.grantSource(path)
     try {
       const m = await scanSource(path)
       return { path, files: m.files.length, bytes: m.totalBytes }
@@ -69,6 +75,8 @@ export function registerIngestIpc(handle: Handle): void {
 
   handle('ingest:run', async (e, req: { source: string; destinations: string[]; organise?: string; camera?: string | null }, protectedBy: unknown): Promise<OffloadReport> => {
     if (current) return { ...(await refuse(req, 'An offload is already running.')) }
+    const notPicked = grants.check(req)
+    if (notPicked) return refuse(req, notPicked)
     const ac = new AbortController()
     current = ac
     const sender = (e as { sender: Electron.WebContents }).sender
