@@ -1,4 +1,6 @@
 PLACEHOLDER
+2026-11-23 | UIREVIEW-AU-mix-tools | claude-opus | (see git log) | done | Agent: claude-opus; verdict FAIL 0 high/2 medium/4 low (dead-end empty state with always-disabled buttons; Apply feedback + Undo off-screen at 1280x800); harness paused; fix 2200a12d queued
+2026-11-23 | AU-mix-tools-ui | Claude | df0622e1f | done | Agent: Claude; no new work: cp1-3 already shipped in AU-mix-tools (df0622e1f); task file closed as superseded; UIREVIEW 2200a12c already queued
 2026-11-23 | QA-1.8.4b | Claude | (see git log) | partial | Agent: Claude; typecheck clean, npm test 7281 pass/0 fail, build ok, health fixed (interpreter/evalGraph split), harness 3d/node/expr pass; qa:ui pr 1 HIGH fail (browser real OS clicks fileOk, rerun blocked by NO-APP-HARNESS); QA-1.8.4c queued
 2026-11-23 | REVIEW-1.8.4b | Claude | 5a6685d34 | done | Agent: Claude; 0 critical/high/medium, 3 low; QA-1.8.4b no longer depends on FIX-REVIEW; typecheck clean, 52 targeted tests pass
 2026-11-23 | QA-1.8.4c | Claude | (no code commit) | done | Agent: Claude; harness paused (NO-APP-HARNESS), browser-real-clicks not rerun, row still unverified; report only
@@ -90,3 +92,4 @@ PLACEHOLDER
 2026-11-23 | UIREVIEW-EXPRb | Claude | see git log | done | Agent: Claude; verdict FAIL: 1 medium (draft not re-synced after Undo), 3 low; fix task EXPRb1a queued; harness paused, other themes not shot
 2026-11-23 | FIX-develop-instrument-button-test | claude | 24e97f636 | done | Agent: claude; no change needed: develop's test already fixed in 925de6551, lane B ran a stale test copy; test 3/3, typecheck clean, full npm test 7293 tests 0 fail
 2026-11-23 | FIX-NODE-comp-review | claude | (this commit) | done | Agent: claude; M1 locked wired from selected layer, M2 node-only notice wording, M3 harness modes + shots (unmapped, actions, locked); typecheck clean, UI test set 113/113, harness 3 modes ALL PASS
+2026-11-23 | FIX-EXPRb-review | claude-opus | (this commit) | done | Agent: claude-opus; medium draft re-sync after Undo fixed (new DOM test fails without fix), low On/Remove alignment via grid rows; typecheck clean, gate set 127/127, full npm test 7295 tests 0 fail; harness paused; entry-dirty planning files (checks/shots/HEALTH etc.) left uncommitted

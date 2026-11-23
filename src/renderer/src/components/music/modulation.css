@@ -36,7 +36,16 @@
 /* parameter name on its own line, then Depth | Response | Remove on one row aligned to the control bottoms */
 .mod-target { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 160px) auto; align-items: end; gap: var(--space-1) var(--space-2); }
 /* EXPRb expression row: name on its own line, then Expression (wide) | On | Remove */
-.mod-target.expr-row { grid-template-columns: minmax(160px, 1fr) auto auto; }
+.mod-target.expr-row { grid-template-columns: minmax(160px, 1fr) auto auto; align-items: center; }
+/* the field's label, input and error line become row items, so On | Remove line up with the input and never move when the
+   error line appears under it */
+.expr-row > .ui-textfield { display: contents; }
+.expr-row > .ui-textfield > .ui-label { grid-column: 1; grid-row: 2; }
+.expr-row > .ui-textfield > .ui-input { grid-column: 1; grid-row: 3; min-width: 0; }
+.expr-row > .ui-textfield > .ui-hint { grid-column: 1; grid-row: 4; }
+.expr-row > .ui-field { grid-column: 2; grid-row: 3; }
+.expr-row > .ui-btn { grid-column: 3; grid-row: 3; }
+.expr-row > .mod-target-name { grid-row: 1; }
 .mod-target-name { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 .mod-target > .mod-why { grid-column: 1 / -1; }
 .mod-why { margin: 0; }

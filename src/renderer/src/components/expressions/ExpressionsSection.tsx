@@ -27,6 +27,9 @@ export const exprTargetName = (target: string, panels: ReadonlyArray<{ name?: st
 function Row(p: { b: ExprBinding; name: string; list: ExprBinding[]; run: Run }): React.JSX.Element {
   const { b } = p
   const [draft, setDraft] = useState(b.source)
+  // Undo/Redo or Ctrl K can change the stored text from outside the field: the draft follows it (no stale re-commit on blur)
+  const [seen, setSeen] = useState(b.source)
+  if (seen !== b.source) { setSeen(b.source); setDraft(b.source) }
   const error = draft.trim() === '' ? null : checkSource(draft)
   const put = (next: ExprBinding | null, label: string): void => p.run(setExprBindings(next ? p.list.map((x) => (x.id === b.id ? next : x)) : p.list.filter((x) => x.id !== b.id), label))
   const commit = (): void => { if (draft !== b.source) put({ ...b, source: draft }, 'Edit expression') }
