@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 568,
+    "commands": 570,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 317,
+    "commandSearchOnly": 319,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -11046,6 +11046,76 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "mixerStereoFocus.fullscreen",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.mixerReferenceCompare",
+      "label": "Reference comparison",
+      "shortLabel": "Reference compare",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerReference.open",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.mixerSidechain",
+      "label": "Sidechain key…",
+      "shortLabel": "Sidechain",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerSidechain.focus",
       "owner": "music",
       "tiers": {
         "music": "secondary",

@@ -59,6 +59,7 @@ import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { SnapshotMenu, SnapshotPills, StripSnapshotAb } from './snapshotPanel'
 import { ConsolePanel, ConsoleSwitcher, MixFocusBanner, useConsoleCommands, useMixerConsole } from './mixerConsole'
 import { useMixerFill, useMixerFillCommands, useMixerFillTop } from './mixerStereoFocus'
+import { useReferenceCompareCommand } from './mixerReference'
 import { consoleLayout } from './mixerConsoleModel'
 import { MixerCustomizePanel, MixerMoreMenu } from './mixerCustomize'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
@@ -1027,6 +1028,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   useConsoleCommands(consoleOn)
   // MIX-v3-stereo-focus: fullscreen mixer (fills the window below the menu row; main window Mix page only; Esc exits first).
   useMixerFillCommands(consoleOn)
+  // MIX-v3-ref-sidechain: Ctrl K "Reference comparison" opens Reference match in the Tools dock.
+  useReferenceCompareCommand(consoleOn)
   const fillOn = useMixerFill() && consoleOn
   const fillTop = useMixerFillTop(fillOn)
   const recArm = useRecStrips()

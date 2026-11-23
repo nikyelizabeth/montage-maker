@@ -115,6 +115,14 @@ At the right end of the monitoring bar, the **Field** chip shows the master's st
 
 **Fullscreen mixer** at the right of the mix focus banner (Live), or **Ctrl K › Fullscreen mixer** in any workspace, lets the Mix page fill the window below the menu row: the studio bars and page tabs step aside. The window itself is not put into full screen, so it stays inside your screen and never covers the taskbar. **Esc** or **Exit fullscreen** brings the bars back; in Live, the first **Esc** leaves fullscreen and the next one leaves mix focus. Leaving the Mix page also ends it. Fullscreen is view only: it is not saved, not in Undo, and never changes the sound.
 
+## Reference comparison (Mastering) and the sidechain key
+
+In the **Mastering** console, the **Reference comparison** card compares your mix with a reference recording by measurement. Click **Ref A** to open **Tools › Mastering › Reference match** and measure a reference file; then measure the mix there (capture the master while it plays, or measure a bounced mix). The card then shows how the reference differs: **Match LUFS** (loudness), **Width** and **Tone** (the tonal region that differs most). Until both are measured these buttons are greyed out; hover them to see which step is missing. Clicking one opens Reference match, where you tick the suggested master moves and apply them as one undo step. The measurements stay in memory for the open project only.
+
+Listening to the reference file itself is not built yet, so the console's **A/B** button is greyed out; hover it for the reason.
+
+**Sidechain:** select a track and open the **Inspector**: under the track's fields, **Sidechain** picks which track the track's compressor or gate listens to (for example, duck the bass when the kick plays). Choosing a track or **None** is one undo step (**Set key source**); it is the same setting as **Key source** in the effect's editor. Without a compressor or gate on the track the choice is greyed out with the reason. **Ctrl K › Sidechain key…** jumps to it.
+
 ## Customize mixer
 
 Open **More › Customize…** in the **Mix** page header (or **Ctrl K › Customize mixer…**). The panel beside the Master strip gathers the mixer's view choices in one place:

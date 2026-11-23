@@ -18,6 +18,7 @@ import {
   type ReferenceMove,
   type ReferenceProfile
 } from './referenceMatch'
+import { setReferenceProfiles, useReferenceProfiles } from './referenceCompareModel'
 
 /** Files bigger than this are refused before decoding (decoded audio lives in memory only). */
 const MAX_FILE_BYTES = 400 * 1024 * 1024
@@ -83,8 +84,10 @@ export function ReferenceMatchPanel({
   analysisOn: boolean
   onAnalysis: (on: boolean) => void
 }): React.JSX.Element {
-  const [ref, setRef] = useState<ReferenceProfile | null>(null)
-  const [mix, setMix] = useState<ReferenceProfile | null>(null)
+  // MIX-v3-ref-sidechain: the profiles are shared with the Mastering console's Reference comparison card (memory only, this document).
+  const { ref, mix } = useReferenceProfiles()
+  const setRef = (p: ReferenceProfile): void => setReferenceProfiles({ ref: p })
+  const setMix = (p: ReferenceProfile): void => setReferenceProfiles({ mix: p })
   const [busy, setBusy] = useState<Busy>(null)
   const [error, setError] = useState<string | null>(null)
   const [capture, setCapture] = useState<LiveCapture | null>(null)

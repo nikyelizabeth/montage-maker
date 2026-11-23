@@ -131,6 +131,9 @@
 .mixer .mx-loud-fields { display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mixer .mx-loud-field { flex: 1 1 0; min-width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
 .mixer .mx-loud-field.is-over { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+/* MIX-v3-ref-sidechain: REFERENCE COMPARISON card (MixerV3-mastering.png), same card rhythm as LOUDNESS HISTORY. */
+.mixer .mx-ref-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mixer .mx-ref-card > p { margin: 0; font-variant-numeric: tabular-nums; }
 .mm-details-menu-panel > .mx-views { min-width: 300px; }
 
 /* MixerV2 GR / WIDTH / PHASE row (real host values or —). */

@@ -183,6 +183,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.mixerFolderFromSelection', 'music.mixerUngroupFolder', 'music.mixerGroupOverview',
     // MIX-v3-stereo-focus: fullscreen mixer (view only; mixerStereoFocus.tsx registers it on the Mix page).
     'music.mixerFullscreen',
+    // MIX-v3-ref-sidechain: reference comparison (Mastering console card) + sidechain key (Inspector track section).
+    'music.mixerReferenceCompare', 'music.mixerSidechain',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

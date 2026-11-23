@@ -2,6 +2,13 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 reference comparison + sidechain entry (MIX-v3-ref-sidechain)
+- Task: MIX-v3-ref-sidechain (MixerV3-mastering.png REFERENCE COMPARISON card, MixerV3-inspector.png ROUTING "Sidechain…"; Top-30 items 23, 29)
+- Decision: REFERENCE COMPARISON card on the Mastering console after LOUDNESS HISTORY: Ref A pill + Match LUFS / Width / Tone, from what Reference match really measured (profiles lifted to a memory-only store tied to the open document, shared with the Tools panel). Buttons are disabled with the missing step until reference AND mix are measured; enabled ones open Reference match (moves apply there as one undo step). The board's spec line "layout only in concept" is not built (help text rule); a short measured readout line replaces it.
+- Decision (honest A/B): reference playback is not built, so the console's former **Mix / Reference** button (it toggled a compare state that changes no audio) is now **A/B**, disabled with the reason. The Tools panel's existing Mix/Reference level-match control is unchanged.
+- Decision: the board's channel inspector (Effects / EQ / Dynamics / Sends / Routing tabs) does not exist yet; the sidechain entry goes into the existing Music **Inspector** track section (always available beside the arrangement, works without the mixer mounted) as an inline **Sidechain · Compressor** key picker driving the existing `keyFrom` (same data and undo label as the effect editor's Key source). Disabled with the reason when the track has no compressor/gate. Several keys / key buses stay in the effect editor (Phase 2 routing).
+- Evidence: test/mixerV3RefSidechain.test.tsx; planning/reports/MIX-v3-ref-sidechain.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 stereo field chip, Bass mono, fullscreen mixer (MIX-v3-stereo-focus)
 - Task: MIX-v3-stereo-focus (MixerV3.png mon-bar, MixerV3-live.png focus banner; Top-30 items 20, 21 = owner 281/291/294, 311/312)
 - Decision: **Field** chip at the right end of the monitoring bar = master phase correlation + balance from the engine's `loudness.scopes` (read only; "Field —" without a reading; red out of phase, amber wide). Click opens Tools (full scopes). The board's right-end readout area is used; LUFS/TP stays in the LUFS card (not duplicated).

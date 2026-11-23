@@ -1769,6 +1769,20 @@
     "local": false,
     "menu": []
   },
+  "music.mixerReferenceCompare": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerSidechain": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerCopySettings": {
     "shortcut": null,
     "also": [],
