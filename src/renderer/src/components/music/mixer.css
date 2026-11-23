@@ -407,6 +407,30 @@
 .mixer .mx-monbar-device[data-state='closed'] { color: var(--muted); }
 .mixer .mx-monbar-level.ui-slider { flex: 0 1 140px; min-width: 96px; }
 .mixer .mx-monbar-level .ui-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* MIX-v3-sends-inserts (MixerV3-inspector.png SENDS rows): standard-width strips show destination + level, then Pre/Post and
+   the level bar. Every strip of a standard row reserves the same height (cap + SEND_SLOTS rows) so faders still line up. */
+.mixer[data-wide='true']:not(.docked) .mx-sendbars { height: 70px; }
+.mixer .mx-sends-detail > .mx-cap.ui-btn { min-height: 0; min-width: 0; padding: 0; border: 0; line-height: 14px; font-size: var(--font-xs); justify-content: flex-start; }
+.mixer .mx-send { flex: none; display: flex; flex-direction: column; gap: 1px; height: 25px; min-width: 0; }
+.mixer .mx-send.mx-slot-empty { visibility: hidden; }
+.mixer .mx-send .ui-btn { min-height: 0; min-width: 0; padding: 0 2px; border-radius: 3px; font-size: var(--font-xs); line-height: 12px; }
+.mixer .mx-send-open.ui-btn { display: flex; justify-content: space-between; gap: 4px; width: 100%; }
+.mixer .mx-send-dest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mixer .mx-send-db { flex: none; font-family: var(--font-family-ui); font-variant-numeric: tabular-nums; color: var(--text); }
+.mixer .mx-send-line { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.mixer .mx-send-pp.ui-btn { flex: none; color: var(--muted); border: 1px solid var(--border); }
+.mixer .mx-send.is-pre .mx-send-pp.ui-btn { color: var(--warn); border-color: var(--warn); }
+.mixer .mx-send-line > .mx-sendbar { flex: 1; min-width: 0; }
+.mixer .mx-send-more.ui-btn { min-height: 0; min-width: 0; padding: 0 2px; border: 0; font-size: var(--font-xs); justify-content: flex-start; }
+/* Insert chips: grip (drag to reorder; Alt+Up / Alt+Down on the chip) and BYP toggle (shown when bypassed, on hover / focus). */
+.mixer .mx-chip.has-ctl { display: flex; align-items: center; gap: 2px; padding: 0 2px 0 0; }
+.mixer .mx-chip.has-ctl > .mx-chip-hit { flex: 1; min-width: 0; width: auto; }
+.mixer .mx-chip-grip { flex: none; width: 7px; color: var(--muted); cursor: grab; text-align: center; text-decoration: none; }
+.mixer .mx-chip.is-dragging { opacity: .5; }
+.mixer .mx-chip.is-drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+.mixer .mx-chip-byp.ui-btn { flex: none; min-height: 0; min-width: 0; height: 12px; padding: 0 2px; border: 1px solid var(--border); border-radius: 2px; font-size: var(--font-xs); line-height: 10px; text-decoration: none; color: var(--muted); opacity: 0; }
+.mixer .mx-chip:hover > .mx-chip-byp, .mixer .mx-chip:focus-within > .mx-chip-byp, .mixer .mx-chip.off > .mx-chip-byp { opacity: 1; }
+.mixer .mx-chip.off > .mx-chip-byp.ui-btn { color: var(--warn); border-color: var(--warn); }
 /* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }

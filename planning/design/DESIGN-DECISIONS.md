@@ -2,6 +2,16 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 strip sends (dest, dB, Pre/Post) + insert BYP / reorder (MIX-v3-sends-inserts)
+- Task: MIX-v3-sends-inserts (MixerV3.png, MixerV3-inspector.png; Top-30 items 11, 12)
+- Decision: standard-width (wide) Mix strips show each send as two lines: destination + dB number, then a Pre/Post toggle beside the level bar (board: "Reverb -18.0 / Post-fader · → Reverb / bar"). The "→ Reverb" echo is dropped (the name is on the line above; 92 px strip). Pre is drawn in the warn colour so a cue-safe send stands out. Narrow (64 px) and docked strips keep the plain bars (the board's compact layout collapses sends anyway). All wide strips reserve the same send height (70 px) so faders still line up.
+- Decision: Pre/Post on the strip is the same `setSend` the effects dialog sends (one undo step); the level stays in the dialog's slider (one editor for send levels; one gesture = one undo step). Locked strips: toggle disabled with the lock reason.
+- Decision: insert chips (built-in effects only) get a ⋮ grip (drag onto another chip of the same strip = move there), Alt+Up / Alt+Down on the focused chip, and a small BYP toggle (always visible when bypassed, else on hover / focus — board shows BYP only on the bypassed chip). Plugin chips get neither: plugin slots have their own dialog and model. No cross-strip effect drag (board item 50 belongs to MIX-v3.1-inserts).
+- Decision: board "Channel · Vox" inspector column is not built (no channel inspector yet); its Effects list (bypass, ↑ ↓ reorder, remove) and Sends list (level, Pre/Post) already exist in **Effects on <track>**, which the chips and send rows open. Slot search / favourites / chain preset in the inspector stay MIX-v3.1-inserts.
+- Decision: Ctrl K `music.fxMoveEarlier` / `music.fxMoveLater` in the Tools category (held from automation by category); not added to Edit › Mixer (src/shared/menuModel.ts is outside Owns).
+- Tier: Primary (send dest/dB/Pre-Post, BYP on bypassed chips) / Secondary (grip, hover BYP, Alt+arrows) / Rare (Ctrl K move commands)
+- Evidence: test/mixerV3SendsInserts.test.tsx; planning/reports/MIX-v3-sends-inserts.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 Customize panel + strip settings clipboard (MIX-v3-customize-clipboard)
 - Task: MIX-v3-customize-clipboard (MixerV3-inspector.png right column, MixerV3.png More ▾; Top-30 items 10, 22; owner items 100, 322-323)
 - Decision: header **More ▾** (after the snapshot pills) holds Customize…, Copy settings, Paste settings, Paste special… (NOTES: Customize / Paste special live under More so the header never overflows). Narrow/wide stays a header button (existing tests and muscle memory); it is also in Customize.

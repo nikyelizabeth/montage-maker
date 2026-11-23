@@ -1894,6 +1894,20 @@
       "Edit > Mixer"
     ]
   },
+  "music.fxMoveEarlier": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fxMoveLater": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.fxSavePreset": {
     "shortcut": null,
     "also": [],

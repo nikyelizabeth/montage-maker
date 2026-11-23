@@ -226,10 +226,24 @@ const FX_COMMANDS = {
       if (c.ok) musicCommand({ op: 'setInserts', target: t.chain, inserts: c.chain, label: t.insert.bypass ? 'Enable insert' : 'Bypass insert' })
     }
   },
+  'music.fxMoveEarlier': { run: (): void => fxMoveBy(-1) },
+  'music.fxMoveLater': { run: (): void => fxMoveBy(1) },
   'music.fxSavePreset': { run: (): void => fxEditorAction('save') },
   'music.fxCompareAB': { run: (): void => fxEditorAction('ab') },
   'music.fxImportIr': { run: (): void => convReverbAction(requestIrImport) },
   'music.measureRoom': { run: (): void => convReverbAction(requestSpaceMeasure) }
+}
+/** MIX-v3-sends-inserts: moves the effect the commands act on (see fxCommandTarget) one place earlier / later; one undo step. */
+function fxMoveBy(step: -1 | 1): void {
+  const r = readMusic(store.getState().project.music)
+  if (r.status !== 'ok') return
+  const t = fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null)
+  if (!t?.insert) return
+  const chain = chainInserts(r.section, t.chain) ?? []
+  const to = chain.findIndex((x) => x.id === t.insert!.id) + step
+  if (to < 0 || to >= chain.length) return
+  const c = moveInsert([...chain], t.insert.id, to)
+  if (c.ok) musicCommand({ op: 'setInserts', target: t.chain, inserts: c.chain, label: 'Move insert' })
 }
 /** Runs `request` on the convolution reverb being edited, else the first one on the target chain (opening its editor). */
 function convReverbAction(request: (insertId: string) => boolean): void {
@@ -303,9 +317,22 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
     else if (a.kind === 'editor') void showEditor(chain, a.slotId).then((why) => { if (why) { onWhy?.(why); onPlugins?.() } })
   }
   // one chip-sized hit area for every clickable row (the chip keeps its own size, colours and markers)
-  const hit = (a: ChipAction, label: string, title: string, text: string, testIdHit: string): React.JSX.Element => (
-    <button type="button" className="mx-chip-hit" data-testid={testIdHit} aria-label={label} title={title} onClick={() => run(a)}>{text}</button>
+  const hit = (a: ChipAction, label: string, title: string, text: string, testIdHit: string, onKeyDown?: (e: React.KeyboardEvent) => void): React.JSX.Element => (
+    <button type="button" className="mx-chip-hit" data-testid={testIdHit} aria-label={label} title={title} onClick={() => run(a)} onKeyDown={onKeyDown}>{text}</button>
   )
+  // MIX-v3-sends-inserts: bypass + reorder of the built-in inserts right on the strip. Each is ONE `setInserts` command (one
+  // undo step) built by the same pure helpers as the effects dialog; a refusal shows its reason.
+  const [drag, setDrag] = useState<{ id: string; over: number | null } | null>(null)
+  const edit = (r: ReturnType<typeof moveInsert>, label: string): void => {
+    const why = r.ok ? musicCommand({ op: 'setInserts', target: chain, inserts: r.chain, label }) : r.reason
+    if (why) onWhy?.(why)
+  }
+  const keyMove = (ins: MusicInsert, i: number) => (e: React.KeyboardEvent): void => {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    const to = e.key === 'ArrowUp' ? i - 1 : i + 1
+    if (to >= 0 && to < builtIns.length) edit(moveInsert([...builtIns], ins.id, to), 'Move insert')
+  }
   return (
     <ul className="mx-chips" data-testid={testId} aria-label={`${name} inserts`}>
       {shown.map((c, i) => {
@@ -326,6 +353,26 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
         const modified = !!builtIn && insertUsesProSettings(builtIn)
         const showDot = showModifiedIndicator(level, modified)
         const chipText = showDot ? `${c.label} ●` : c.label
+        if (builtIn && a.kind === 'slots') {
+          const off = insertUnavailable(builtIn)
+          const dropOk = drag !== null && drag.id !== builtIn.id
+          return (
+            <li key={builtIn.id} className={`${cls} has-ctl${drag?.id === builtIn.id ? ' is-dragging' : ''}${dropOk && drag?.over === i ? ' is-drop-target' : ''}`} data-testid="mixer-chip" data-status={src?.status} data-action={a.kind} data-modified={modified || undefined}
+              data-insert-id={builtIn.id} draggable
+              onDragStart={(e) => { e.dataTransfer?.setData('text/x-mm-insert', builtIn.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setDrag({ id: builtIn.id, over: null }) }}
+              onDragOver={(e) => { if (!drag) return; e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }) }}
+              onDragLeave={() => { if (drag?.over === i) setDrag({ ...drag, over: null }) }}
+              onDrop={(e) => { e.preventDefault(); const id = drag?.id; setDrag(null); if (id && id !== builtIn.id) edit(moveInsert([...builtIns], id, i), 'Move insert') }}
+              onDragEnd={() => setDrag(null)}>
+              <span className="mx-chip-grip" aria-hidden="true" title="Drag to reorder (or Alt+Up / Alt+Down on the effect)">⋮</span>
+              {hit(a, verb, `${title}${showDot ? ' — custom settings' : ''} — ${verb}. Alt+Up / Alt+Down moves it`, chipText, 'mixer-chip-open', keyMove(builtIn, i))}
+              <Button kind="ghost" className="mx-chip-byp" data-testid="mixer-chip-bypass" selected={builtIn.bypass} disabled={off}
+                aria-label={`${builtIn.bypass ? 'Enable' : 'Bypass'} ${c.label} on ${name}`}
+                title={off ? UNAVAILABLE_INSERT_LABEL : builtIn.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'}
+                onClick={() => edit(changeInsert([...builtIns], builtIn.id, { bypass: !builtIn.bypass }), builtIn.bypass ? 'Enable insert' : 'Bypass insert')}>BYP</Button>
+            </li>
+          )
+        }
         return (
           <li key={i} className={cls} data-testid="mixer-chip" data-status={src?.status} data-action={a.kind} data-modified={modified || undefined}>
             {a.kind === 'none' ? <span title={title}>{chipText}</span> : hit(a, verb, `${title}${showDot ? ' — custom settings' : ''} — ${verb}`, chipText, 'mixer-chip-open')}

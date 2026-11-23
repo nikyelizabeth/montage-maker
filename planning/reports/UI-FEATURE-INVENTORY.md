@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 559
+- commands: 561
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 308
+- commandSearchOnly: 310
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -154,6 +154,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Copy mixer strip settings | music.mixerCopySettings | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Paste mixer strip settings | music.mixerPasteSettings | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Paste special to mixer strips… | music.mixerPasteSpecial | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Move effect earlier | music.fxMoveEarlier | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Move effect later | music.fxMoveLater | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Recall next mix snapshot | music.mixSnapshotNext | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
@@ -639,7 +641,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 308 of 559 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 310 of 561 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -800,6 +802,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.mixAssistant (Mix assistant)
   - music.meterOptions (Meter options)
   - music.masteringScopes (Mastering: loudness and scopes)
+  - music.fxMoveEarlier (Move effect earlier)
+  - music.fxMoveLater (Move effect later)
   - music.fxImportIr (Import impulse response…)
   - music.measureRoom (Measure a room…)
   - music.insertPlugin (Insert plugin...)

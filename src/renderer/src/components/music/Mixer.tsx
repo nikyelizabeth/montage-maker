@@ -70,6 +70,7 @@ import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
 import { openStripSlots, StripChips, StripSlotsDialog, useStripSlots } from './InsertStrip'
+import { StripSendRows, sendRowsView } from './mixerSends'
 import { pluginTarget } from '../../store/musicTrackCommands'
 import { Badge } from '../../ui/Display'
 import { sectionHasPluginSlots } from '../../../../shared/plugins/pluginState'
@@ -574,8 +575,21 @@ function stripArmState(track: MusicSection['tracks'][number], ordinal: number, r
 }
 
 /** The strip's send bars. The "Sends" caption opens the strip's sends (the first send's level, or the list to add one) where the track can send. */
-function SendArea({ track, sends }: { track: MusicSection['tracks'][number]; sends: ReturnType<typeof sendBars> }): React.JSX.Element {
+function SendArea({ track, sends, detail = false, nameOf, setWhy }: {
+  track: MusicSection['tracks'][number]; sends: ReturnType<typeof sendBars>
+  /** MIX-v3-sends-inserts: standard-width Mix strips show destination, level and Pre / Post per send. */
+  detail?: boolean; nameOf?: (id: string) => string; setWhy?: (why: string | null) => void
+}): React.JSX.Element {
   const canSendHere = SEND_TRACK_TYPES.includes(track.type)
+  if (detail && nameOf && sends.length > 0) {
+    return (
+      <div className="mx-sendbars mx-sends-detail" data-testid="mixer-sendbars" role="group" aria-label={`${track.name} sends`}>
+        <Button kind="ghost" className="mx-cap mx-cap-hit" data-testid="mixer-sends-open" aria-label={`Sends of ${track.name}`} title={`Sends of ${track.name}…`} onClick={() => openStripSlots(track.id, { send: sends[0]!.key })}>Sends</Button>
+        <StripSendRows trackId={track.id} trackName={track.name} rows={sendRowsView(track.sends, nameOf)} locked={track.locked === true}
+          onOpen={(key) => openStripSlots(track.id, key ? { send: key } : null)} run={(cmd) => setWhy?.(musicCommand(cmd))} />
+      </div>
+    )
+  }
   const sendsCap = canSendHere ? (
     <button type="button" className="mx-cap mx-cap-hit" data-testid="mixer-sends-open" aria-label={sends.length ? `Sends of ${track.name}` : `Add a send to ${track.name}`}
       title={sends.length ? `Sends of ${track.name}…` : `${track.name} has no sends: click to add one`} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].key } : null)}>Sends</button>
@@ -747,7 +761,7 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
       {/* MX-5: a send bar opens that send's level in the effects dialog; "Sends" opens the list (add a send there). */}
       {docked ? <SendArea track={track} sends={sends} /> : (
         <StripSectionBlock section="sends" compact={narrow} count={sends.length} stripName={track.name}>
-          <SendArea track={track} sends={sends} />
+          <SendArea track={track} sends={sends} detail={!narrow} nameOf={nameOf} setWhy={setWhy} />
         </StripSectionBlock>
       )}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
