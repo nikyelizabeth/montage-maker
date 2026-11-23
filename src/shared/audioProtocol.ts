@@ -63,7 +63,7 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 45
+export const PROTOCOL_VERSION = 46
 /**
  * Version45 (IMM-objects) adds the graph `objects` list (audioGraph.ts GraphObject; native ObjectRenderer.h). Field-level: only a
  * graph with objects needs 45 (an older service would refuse the unknown graph field). The `object*` automation lanes are not in

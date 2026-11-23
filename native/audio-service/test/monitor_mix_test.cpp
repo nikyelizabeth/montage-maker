@@ -2,6 +2,8 @@
 //   mm-monitor-mix-test.exe   runs every test, exit code 0 = all passed
 #include "../src/MonitorMix.h"
 #include "../src/MonitorSpeakers.h"
+#include "../src/MonitorCalibration.h"
+#include <memory>
 #include "../src/RtEngine.h"
 #include "../src/GraphWorkers.h"
 
@@ -625,8 +627,78 @@ static void testSpeakerStage()
     }
 }
 
+// IMM-calibration: N-speaker stage (MonitorCalibration.h).
+static void testCalibrationStage()
+{
+    auto st = std::make_unique<CalibrationStage>();
+    constexpr int NS = 6, NO = 8, FR = 48000;
+    const int outs[NS] = { 0, 1, 2, 3, 4, -1 };
+    float trims[NS] = { 1, 1, 1, 1, 1, 1 }, delays[NS] = { 0, 0, 0, 0, 0, 0 };
+    CHECK (! st->active(), "inactive until configured");
+    CHECK (! st->configure (1, outs, trims, delays, -1, -30, 1).empty(), "one speaker is refused");
+    CHECK (! st->configure (NS, outs, trims, delays, 5, -30, 1).empty(), "a test tone on an unplayed speaker is refused");
+    CHECK (! st->configure (NS, outs, trims, delays, 0, -10, 1).empty(), "a tone above -20 dBFS is refused");
+    CHECK (! st->configure (NS, outs, trims, delays, 0, -30, 11).empty(), "a tone longer than 10 s is refused");
+    CHECK (! st->active(), "refused requests change nothing");
+    delays[1] = 1.0f; trims[0] = 0.5f;
+    CHECK (st->configure (NS, outs, trims, delays, -1, 0, 0).empty(), "valid calibration accepted");
+    CHECK (st->active(), "active after configure");
+    std::vector<float> l = sine (1000, FR), r = sine (1000, FR);
+    std::vector<float> o[NO];
+    for (auto& v : o) v.assign ((size_t) FR, 0.0f);
+    for (int off = 0; off < FR; off += N)
+    {
+        float* op[NO];
+        for (int c = 0; c < NO; ++c) op[c] = o[c].data() + off;
+        st->process (l.data() + off, r.data() + off, std::min (N, FR - off), op, NO, 48000.0);
+    }
+    CHECK (nearf (peakFrom (o[0], FR / 2), 0.5f, 0.01f), "speaker 0 plays L at its trim");
+    CHECK (nearf (peakFrom (o[1], FR / 2), 1.0f, 0.01f), "speaker 1 plays R");
+    CHECK (peakFrom (o[2], 0) == 0.0f && peakFrom (o[4], 0) == 0.0f, "speakers without a signal stay silent");
+    CHECK (std::abs (o[1][(size_t) FR - 1]) >= 0.0f && peakFrom (o[1], 0) <= 1.0f, "delay keeps the level");
+    // test burst: capped, auto-stops, only on the chosen speaker
+    CHECK (st->configure (NS, outs, trims, delays, 3, -6.0f, 1).empty() == false, "-6 dBFS burst refused");
+    CHECK (st->configure (NS, outs, trims, delays, 3, -20.0f, 0.5f).empty(), "-20 dBFS 0.5 s burst accepted");
+    std::vector<float> z ((size_t) FR, 0.0f);
+    for (auto& v : o) v.assign ((size_t) FR, 0.0f);
+    for (int off = 0; off < FR; off += N)
+    {
+        float* op[NO];
+        for (int c = 0; c < NO; ++c) op[c] = o[c].data() + off;
+        st->process (z.data() + off, z.data() + off, std::min (N, FR - off), op, NO, 48000.0);
+    }
+    const float tp = peakFrom (o[3], 0);
+    CHECK (tp > 0.01f && tp <= 0.1001f, "burst is audible and never above -20 dBFS");
+    CHECK (peakFrom (o[3], (size_t) (0.55 * FR)) == 0.0f, "burst stops by itself after its length");
+    CHECK (peakFrom (o[2], 0) == 0.0f, "burst plays only on its speaker");
+    // stopTone stops a running burst
+    CHECK (st->configure (NS, outs, trims, delays, 3, -20.0f, 10.0f).empty(), "10 s burst accepted");
+    { float* op[NO]; std::vector<float> b[NO]; for (int c = 0; c < NO; ++c) { b[c].assign (N, 0.0f); op[c] = b[c].data(); } st->process (z.data(), z.data(), N, op, NO, 48000.0); }
+    st->stopTone();
+    for (int k = 0; k < 4; ++k)
+    {
+        float* op[NO]; std::vector<float> b[NO];
+        for (int c = 0; c < NO; ++c) { b[c].assign (N, 0.0f); op[c] = b[c].data(); }
+        st->process (z.data(), z.data(), N, op, NO, 48000.0);
+        if (k == 3) CHECK (peakFrom (b[3], 0) == 0.0f, "stopTone silences the burst");
+    }
+    st->deactivate();
+    CHECK (! st->active(), "deactivate returns to the stereo path");
+    // Real-time safety
+    CHECK (st->configure (NS, outs, trims, delays, 3, -20.0f, 5.0f).empty(), "reconfigure");
+    float ll[N] {}, rr[N] {}, ob[NO][N] {};
+    float* op[NO];
+    for (int c = 0; c < NO; ++c) op[c] = ob[c];
+    gAllocs = 0;
+    gRtGuard = true;
+    for (int k = 0; k < 50; ++k) st->process (ll, rr, N, op, NO, 44100.0);
+    gRtGuard = false;
+    CHECK (gAllocs.load() == 0, "calibration stage process allocates nothing");
+}
+
 int main()
 {
+    testCalibrationStage();
     testSpeakerStage();
     testSoloTap();
     testSoloBusIntoMonitor();

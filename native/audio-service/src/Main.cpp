@@ -32,6 +32,7 @@
 #include "RecEngine.h"
 #include "MonitorMix.h"
 #include "MonitorSpeakers.h"
+#include "MonitorCalibration.h"
 #include "MidiHandoff.h"
 #include "MidiPortInput.h"
 #include "LtcPort.h" // ST6b timecode reader / leader
@@ -60,7 +61,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 45; // 45: graph `objects` (immersive point sources; ObjectRenderer.h); 44: phaser/auto-filter/transient/imager/bitcrusher inserts (kinds 20..24); 43: amp + cabinet inserts (kinds 18/19); 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 46; // 46: monitorCalibration (N-speaker trim/delay/output + capped pink-noise burst; MonitorCalibration.h); 45: graph `objects` (immersive point sources; ObjectRenderer.h); 44: phaser/auto-filter/transient/imager/bitcrusher inserts (kinds 20..24); 43: amp + cabinet inserts (kinds 18/19); 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -101,6 +102,7 @@ int64_t hostNowNs() noexcept
 int requiredVersion (const juce::String& t)
 {
     if (t == "setAutomation") return 20; // DAW-E7c automation snapshot parts
+    if (t == "monitorCalibration") return 46; // IMM-calibration N-speaker calibration
     if (t == "monitorSpeakers") return 37; // R12b-monitoring speaker map / trim / delay / bass management
     if (t.startsWith ("monitor")) return 22; // MX-2b input monitoring, cue mixes, talkback
     if (t == "ltcSet" || t == "ltcPull") return 22; // ST6b LTC reader / leader
@@ -1278,6 +1280,9 @@ struct Request
     int spkOuts[mmmon::kSpeakers] = { 0, 1, -1 };
     float spkTrims[mmmon::kSpeakers] = { 1.0f, 1.0f, 1.0f }, spkDelays[mmmon::kSpeakers] = { 0.0f, 0.0f, 0.0f }, spkXover = 80.0f;
     bool spkBass = false;
+    // monitorCalibration (protocol 46): 2..32 speakers, optional test burst (MonitorCalibration.h checks the ranges again)
+    int calCount = 0, calOuts[mmmon::kCalSpeakers] {}, calToneSpeaker = -1;
+    float calTrims[mmmon::kCalSpeakers] {}, calDelays[mmmon::kCalSpeakers] {}, calToneDb = -30.0f, calToneSeconds = 1.0f;
     // ST6b ltcSet: absent fields keep the current setting
     std::optional<bool> ltcReader, ltcLeader, ltcLoopback;
     std::optional<int64_t> ltcReaderCh, ltcLeaderCh, ltcRate, ltcUserBits, ltcOffset;
@@ -1378,6 +1383,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "monitorTalkback") return "action,input,level,latch,autoDim,dimDb,cues";
     if (t == "monitorSection") return "gain,mono,autoMute,clearFeedback"; // MX-2g: speaker gain (trim x dim, 0 = mute) + mono check, resolved by src/shared/monitorSection.ts
     if (t == "monitorStatus") return "";
+    if (t == "monitorCalibration") return "outs,trims,delays,tone"; // protocol 46, src/shared/monitorProtocol.ts
     if (t == "monitorSpeakers") return "outs,trims,delays,bass,crossoverHz"; // protocol 37, src/shared/monitorSpeakers.ts speakerWire
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
@@ -2414,6 +2420,39 @@ bool parseMonitorRequest (juce::DynamicObject* obj, const juce::String& t, Reque
         return optNum (obj, "level", 0, 1e6, out.monLevel, error) && optFlag (obj, "post", out.monPost, error) && optFlag (obj, "mute", out.monMute, error)
             && optFlag (obj, "followPan", out.monFollowPan, error) && optNum (obj, "pan", -1, 1, out.monPan, error);
     }
+    if (t == "monitorCalibration")
+    {
+        const auto o = obj->getProperty ("outs");
+        if (! o.isArray() || o.size() < 2 || o.size() > mmmon::kCalSpeakers) { error = "bad speaker count"; return false; }
+        out.calCount = o.size();
+        auto arr = [&] (const char* key, double lo, double hi, bool whole, auto&& put) -> bool {
+            const auto v = obj->getProperty (key);
+            if (! v.isArray() || v.size() != out.calCount) return false;
+            for (int k = 0; k < out.calCount; ++k)
+            {
+                if (! (v[k].isInt() || v[k].isInt64() || v[k].isDouble())) return false;
+                const double x = (double) v[k];
+                if (! std::isfinite (x) || x < lo || x > hi || (whole && x != std::floor (x))) return false;
+                put (k, x);
+            }
+            return true;
+        };
+        if (! arr ("outs", -1, 63, true, [&] (int k, double x) { out.calOuts[k] = (int) x; })) { error = "bad output channel"; return false; }
+        if (! arr ("trims", mmmon::kSpeakerMinTrim * 0.999, mmmon::kSpeakerMaxTrim * 1.001, false, [&] (int k, double x) { out.calTrims[k] = (float) x; })) { error = "trim out of range"; return false; }
+        if (! arr ("delays", 0, mmmon::kCalMaxDelayMs, false, [&] (int k, double x) { out.calDelays[k] = (float) x; })) { error = "delay out of range"; return false; }
+        if (obj->hasProperty ("tone"))
+        {
+            auto* tone = obj->getProperty ("tone").getDynamicObject();
+            if (tone == nullptr) { error = "bad test tone"; return false; }
+            int64_t sp = 0;
+            std::optional<float> db, sec;
+            if (! intIn (tone->getProperty ("speaker"), 0, out.calCount - 1, sp) || out.calOuts[sp] < 0) { error = "bad test tone speaker"; return false; }
+            if (! optNum (tone, "levelDb", mmmon::kCalToneMinDb, mmmon::kCalToneMaxDb, db, error) || ! optNum (tone, "seconds", mmmon::kCalToneMinSeconds, mmmon::kCalToneMaxSeconds, sec, error)) return false;
+            if (! db || ! sec) { error = "test tone out of range"; return false; }
+            out.calToneSpeaker = (int) sp; out.calToneDb = *db; out.calToneSeconds = *sec;
+        }
+        return true;
+    }
     if (t == "monitorSpeakers")
     {
         // three entries each (Left, Right, Sub), all required
@@ -2948,6 +2987,7 @@ public:
     // only a test-hooks service may start. ----
     mmrec::RecEngine rec;
     mmmon::MonitorMix mon; // MX-2b: input monitoring, cue mixes, talkback (header-only, atomics; the callback calls process() only)
+    mmmon::CalibrationStage calibration; // IMM-calibration: N-speaker trim / delay / test burst at the device write (inactive = stereo path)
     mmmon::SpeakerStage speakers; // R12b-monitoring: speaker map / trim / delay / bass management at the device write (identity = old write)
     int monExtraFrames[mmmon::kMaxSources] = {}; // control thread only: plugin latency on the monitored path, as told by the client
     static constexpr size_t kSinkFloats = (size_t) 1 << 24; // 64 MiB shared by all tracks, test sink only
@@ -4217,8 +4257,11 @@ public:
             if (! measuring) mon.applySection (mixL, mixR, m);
             // R12b-monitoring: a non-default speaker map routes the speaker signal through the speaker stage (map, trim, delay,
             // bass management). The default map, a mono device and a round-trip measurement keep the plain write below.
-            const bool staged = ! measuring && nOut > 1 && ! speakers.identity();
-            if (! staged) speakers.idle(); // the next staged chunk starts from silence, never from stale delay/filter state
+            // IMM-calibration: a configured non-stereo layout replaces the stereo speaker stage (the stereo project never sends it).
+            const bool calStaged = ! measuring && nOut > 1 && calibration.active();
+            const bool staged = calStaged || (! measuring && nOut > 1 && ! speakers.identity());
+            if (! staged || calStaged) speakers.idle(); // the next staged chunk starts from silence, never from stale delay/filter state
+            if (! calStaged) calibration.idle();
             for (int i = 0; i < m; ++i)
             {
                 if (toneGain < target) toneGain = std::min (target, toneGain + step);
@@ -4248,7 +4291,8 @@ public:
                     if (spkOut[c] != nullptr) std::fill (spkOut[c], spkOut[c] + m, 0.0f);
                 }
                 for (int c = nSpk; c < nOut; ++c) if (out[c] != nullptr) std::fill (out[c] + off, out[c] + off + m, 0.0f);
-                speakers.process (spkL, spkR, m, spkOut, nSpk, sr);
+                if (calStaged) calibration.process (spkL, spkR, m, spkOut, nSpk, sr);
+                else speakers.process (spkL, spkR, m, spkOut, nSpk, sr);
                 for (int c = 0; c < nSpk; ++c)
                     if (spkOut[c] != nullptr)
                         for (int i = 0; i < m; ++i) op = std::max (op, std::abs (spkOut[c][i]));
@@ -5576,6 +5620,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             else if (req.type == "monitorSend")
                 mon.setSend ((int) req.monIndex, (int) req.monIndex2, *req.monLevel, req.monPost.value_or (true), req.monMute.value_or (false),
                              req.monFollowPan.value_or (true), req.monPan.value_or (0.0f));
+            else if (req.type == "monitorCalibration") // IMM-calibration: atomic stores into the calibration stage; the mix and exports are untouched
+                e = engine.calibration.configure (req.calCount, req.calOuts, req.calTrims, req.calDelays, req.calToneSpeaker, req.calToneDb, req.calToneSeconds);
             else if (req.type == "monitorSpeakers") // R12b-monitoring: atomic stores into the speaker stage; the mix and exports are untouched
                 e = engine.speakers.configure (req.spkOuts, req.spkTrims, req.spkDelays, req.spkBass, req.spkXover);
             else if (req.type == "monitorSection") // MX-2g: absent fields keep unity gain / stereo
