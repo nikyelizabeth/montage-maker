@@ -222,7 +222,29 @@ export function AutoMontageHost(): React.JSX.Element {
                     </li>
                   ))}
                 </ul>
+                {plan.notes?.length ? (
+                  <p className="mv-automontage-line" data-testid="mv-automontage-plan-notes">
+                    {plan.notes.join(' ')}
+                  </p>
+                ) : null}
               </>
+            ) : null}
+            {state && state.exclude.length ? (
+              <div data-testid="mv-automontage-left-out">
+                <p className="mv-automontage-line">Left out ({state.exclude.length})</p>
+                <ul className="mv-automontage-edl" aria-label="Left out clips">
+                  {state.exclude.map((id) => (
+                    <li key={id} className="mv-automontage-row" data-testid="mv-automontage-left-out-row">
+                      <span className="mv-automontage-name" title={names.get(id) ?? id}>
+                        {names.get(id) ?? 'Clip'}
+                      </span>
+                      <Button kind="secondary" title="Allow this clip again" disabled={busy} onClick={() => change({ op: 'restore', assetId: id })}>
+                        Restore
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
           </div>
         </Dialog>

@@ -7676,21 +7676,12 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Music Video assists bar",
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],
-      "screenLabels": [
-        "Auto Montage"
-      ],
-      "surfaces": [
-        {
-          "kind": "studio-bar",
-          "where": "Music Video assists bar",
-          "label": "Auto Montage",
-          "via": "direct"
-        }
-      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

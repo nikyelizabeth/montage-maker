@@ -63,6 +63,15 @@ test('keep, exclude, more-of and regenerate are immutable state ops', () => {
   assert.equal(p.stats.excluded, 1)
 })
 
+test('restore undoes Leave out without touching keep or seed', () => {
+  const s = applyMontageOp(applyMontageOp(applyMontageOp(newMontageState(20), { op: 'keep', assetId: 'b' }), { op: 'regenerate' }), { op: 'exclude', assetId: 'a' })
+  const r = applyMontageOp(s, { op: 'restore', assetId: 'a' })
+  assert.deepEqual(r.exclude, [])
+  assert.deepEqual(r.keep, ['b'])
+  assert.equal(r.seed, s.seed)
+  assert.deepEqual(s.exclude, ['a'])
+})
+
 test('more-of a tag raises its score with an explanation', () => {
   const plain = scoreShot(shots[1])
   const more = scoreShot(shots[1], { city: 1 })
