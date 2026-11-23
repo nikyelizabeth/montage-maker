@@ -313,6 +313,33 @@
 .mixer .mx-db-row { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 3px; }
 .mixer .mx-fine-tag { font-size: var(--font-xs); color: var(--muted); }
 .mixer.narrow .mx-fine-tag { display: none; }
+/* MIX-v3-sections-eq-gate: section caps (Input / inserts, EQ, Sends) collapse for the whole console; a closed section paints only its cap. */
+.mixer .mx-sec { align-self: stretch; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mixer .mx-sec-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.mixer .mx-sec-cap.ui-btn {
+  flex: 1 1 auto; min-width: 0; min-height: 24px; padding: 0 2px; justify-content: flex-start; gap: 3px;
+  font-size: var(--font-xs); text-transform: uppercase; color: var(--muted); background: transparent; border-color: transparent;
+}
+.mixer .mx-sec-cap.ui-btn:hover { color: var(--text); }
+.mixer .mx-sec-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; text-align: left; min-width: 0; }
+.mixer .mx-sec-count { padding: 0 3px; border: 1px solid var(--border); border-radius: 3px; line-height: 1.1; color: var(--text); }
+.mixer .mx-sec-chev { margin-left: auto; flex: none; }
+.mixer .mx-eq-byp.ui-btn { flex: none; min-width: 0; min-height: 24px; padding: 0 4px; font-size: var(--font-xs); }
+.mixer .mx-mini-eq.ui-btn { align-self: stretch; min-height: 28px; height: 28px; padding: 0; display: block; overflow: hidden; }
+.mixer .mx-mini-eq svg { display: block; width: 100%; height: 28px; }
+.mixer .mx-mini-eq-ref { stroke: var(--border); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
+.mixer .mx-mini-eq-curve { stroke: var(--accent); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }
+.mixer .mx-mini-eq.is-bypassed .mx-mini-eq-curve { stroke: var(--muted); stroke-dasharray: 3 2; }
+.mixer .mx-mini-eq-none { margin: 0; min-height: 28px; display: flex; align-items: center; justify-content: center; font-size: var(--font-xs); }
+.mixer .mx-eq-dot { stroke: var(--panel); stroke-width: 0.75; vector-effect: non-scaling-stroke; }
+.mixer .mx-eq-dot[data-band='1'] { fill: var(--track-1); }
+.mixer .mx-eq-dot[data-band='2'] { fill: var(--track-2); }
+.mixer .mx-eq-dot[data-band='3'] { fill: var(--track-3); }
+.mixer .mx-eq-dot[data-band='4'] { fill: var(--track-4); }
+.mixer .mx-eq-dot[data-band='5'] { fill: var(--track-5); }
+.mixer .mx-eq-dot[data-band='6'] { fill: var(--track-6); }
+.mixer .mx-xmeter-gate[data-has-gate='false'] .mx-xmeter-lab { opacity: 0.7; }
+.mixer.narrow .mx-sec-label { font-size: var(--font-xs); }
 /* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }

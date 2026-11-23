@@ -1636,6 +1636,27 @@
     "local": false,
     "menu": []
   },
+  "music.mixerExpandSections": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerCollapseSections": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerEqBypass": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.modulation": {
     "shortcut": null,
     "also": [],

@@ -2,6 +2,23 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 strip sections, mini EQ + BYP, GATE row (MIX-v3-sections-eq-gate)
+- Task: MIX-v3-sections-eq-gate (MixerV3.png / -inspector / -compact, Top-30 items 2, 3, 28)
+- Decision: section open/closed is ONE state for the whole console (not per strip) so every strip and Master keep the same rows and the faders line up; kept per profile in localStorage (`mm.mixerStripSections`), never project data. The compact board's Master shows inserts/EQ open while the other strips are closed — not reproduced (would break the fader row alignment).
+- Decision: defaults — compact (narrow) strips start with all three sections closed (MixerV3-compact). Standard strips start with inserts and sends OPEN and EQ closed: the standard board draws them all closed, but closing inserts/sends by default would hide working controls from existing users; any choice the user makes is remembered and wins over the default.
+- Decision: a closed section's cap shows a count (inserts or sends it holds) so nothing is silently hidden.
+- Decision: mini EQ draws the first EQ insert (4-band or parametric) from its parameters with the engine's band shapes; markers only on bands that boost/cut (or notch), colours = track palette tokens. Clicking it opens the existing insert editor. BYP toggles every EQ insert of the strip in one `setInserts` (one undo); disabled with the reason when there is no EQ or the strip is locked. No "add EQ" shortcut on the strip (inserts already do that).
+- Decision: GATE row reads the first gate insert's live gain reduction from the engine meters (per-insert `gr`); "—" without a gate or without a reading. Master GATE stays "—" (no master per-insert reading wired). Docked mixer (MainV3) unchanged: no section caps, no GATE row (its row-label column would misalign).
+- Tier: Primary (section caps, BYP, mini EQ, GATE) / Secondary (Ctrl K: Expand / Collapse mixer strip sections, Bypass EQ on selected strips — held from automation)
+- Evidence: test/mixerStripSections.test.ts, test/mixerV3Sections.test.tsx; planning/reports/MIX-v3-sections-eq-gate.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Rack panel Advanced zones + macro target names (FIX-MX-effects-racks-review)
+- Task: FIX-MX-effects-racks-review (from UIREVIEW-MX-effects-racks M1/M2)
+- Decision: per-layer key/velocity/fade/gain sliders live under a shared `Section` titled "Advanced" with `defaultOpen={false}`; plugin Select, Bypass, Add/Remove layer, voice cap/policy and Macros stay outside so they stay reachable in a narrow inspector.
+- Decision: macro "Moves the gain of" options show the layer's plugin slot name, falling back to the layer id when the slot is missing.
+- Tier: Primary = Add rack / plugin / bypass / macros / voice policy; Advanced = zone/fade/gain
+- Evidence: test/music-racks-ui.test.tsx; planning/reports/FIX-MX-effects-racks-review.md (harness paused)
+
 ## 2026-11-23 Music — Mixer V3 strip head, fader entry, input row (MIX-v3-names-fader-trim)
 - Task: MIX-v3-names-fader-trim (MixerV3.png / -light / -compact, Top-30 items 1, 15, 26, 27)
 - Decision: strip head = slim meta row (track # = position in the song, icon, one-letter type tag G/R/M/D, ❄ when frozen, pin mark) + name clamped to two lines (no 14-character "K…" cut). Board's drag handle "⠿" not drawn: strips cannot be reordered by drag yet (honest UI). Board's note line under the name (item 8) is out of this slice.
@@ -343,3 +360,11 @@ Format:
 - Decision: the docked tools cap fixed the fader and M/S/R rows but still clips the strip output row and, at 1366x768, hides the tools below the fold. Parked in queue-hold (review-loop cap).
 - Tier: Flexible
 - Evidence: planning/reports/UIREVIEW-FIX-mixer-owner-pass-review.md
+
+## UIREVIEW-NODE-comp-fix: Node view lock = selected layer; draft does not drive preview/export
+- Task: UIREVIEW-NODE-comp-fix · Commit: see report
+- Board said: none (honesty / Layers inspector Node view).
+- We did (accepted from FIX-NODE-comp-review): pass `locked={!!layer?.locked}` into NodeCompPanel (project lock never reaches the panel — App shows the lock card); node-only Notice states preview and export still follow the layer stack until the graph maps again or Back to layers.
+- Why better: Node view cannot bypass a locked layer; creators are not misled that a node-only draft is what they will export.
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-NODE-comp-fix.md; planning/app/shots/nodecomp-{locked,actions,unmapped,*}-*-1366x768.png

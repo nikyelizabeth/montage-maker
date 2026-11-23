@@ -32,7 +32,9 @@ import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../.
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
-import { invertPolarityCommand, resetFadersCommand } from './mixerStripCommands'
+import { eqBypassSelectedCommand, invertPolarityCommand, resetFadersCommand } from './mixerStripCommands'
+import { StripEqSection, StripSectionBlock, setAllStripSections } from './stripSections'
+import { gatePosition } from './stripSectionsModel'
 import { requestRemoveTrack } from '../../store/musicRemoveTrack'
 import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
@@ -696,18 +698,33 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripMeta track={track} number={number} pinned={pinIndex >= 0} />
       <StripName track={track} selected={selected} number={number} />
-      {docked ? null : <StripInputRow track={track} trim={trim} setWhy={setWhy} />}
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
-          window (editor window only: plugin hosting is not reachable from pop-outs). */}
-      <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
-        pluginsOn={musicPluginsOn && !isViewWindow()} onPlugins={() => setPluginsOpen(true)} onWhy={setWhy} />
+          window (editor window only: plugin hosting is not reachable from pop-outs).
+          MIX-v3-sections-eq-gate: on the Mix page the inputs/inserts, EQ and sends sections collapse (whole console, per profile). */}
+      {docked ? (
+        <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
+          pluginsOn={musicPluginsOn && !isViewWindow()} onPlugins={() => setPluginsOpen(true)} onWhy={setWhy} />
+      ) : (
+        <>
+          <StripSectionBlock section="inserts" compact={narrow} count={chipSrc.length} stripName={track.name}>
+            <StripInputRow track={track} trim={trim} setWhy={setWhy} />
+            <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
+              pluginsOn={musicPluginsOn && !isViewWindow()} onPlugins={() => setPluginsOpen(true)} onWhy={setWhy} />
+          </StripSectionBlock>
+          <StripEqSection target={track.id} stripName={track.name} inserts={track.inserts} locked={track.locked === true} sampleRate={section.sampleRate} compact={narrow} onWhy={setWhy} />
+        </>
+      )}
       {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} sampleRate={section.sampleRate} onClose={() => setPluginsOpen(false)} /> : null}
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {/* MX-5: a send bar opens that send's level in the effects dialog; "Sends" opens the list (add a send there). */}
-      <SendArea track={track} sends={sends} />
+      {docked ? <SendArea track={track} sends={sends} /> : (
+        <StripSectionBlock section="sends" compact={narrow} count={sends.length} stripName={track.name}>
+          <SendArea track={track} sends={sends} />
+        </StripSectionBlock>
+      )}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
-      <StripExtraMeters id={track.id} />
+      <StripExtraMeters id={track.id} gatePos={docked ? undefined : gatePosition(track.inserts)} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
@@ -779,7 +796,7 @@ function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
   )
 }
 
-function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[]; pdc?: PdcNotice | null; sampleRate: number }): React.JSX.Element {
+function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate, docked, narrow }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[]; pdc?: PdcNotice | null; sampleRate: number; docked: boolean; narrow: boolean }): React.JSX.Element {
   const faderTop = useFaderTop()
   // DAW-E7d: in write / touch / latch while playing, a master fader move is recorded into the master volume lane (dB offset)
   const recorded = useRef(false)
@@ -800,11 +817,26 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" aria-hidden="true" />
       <h4 className="mx-name">Master</h4>
-      <StripChips chain="@master" name="Master" inserts={inserts} chips={inserts ?? []} pluginsOn={false} testId="mixer-master-chips" />
-      {/* Same section heights as the track strips (send area + pan knob row) so the Master fader lines up with theirs. */}
-      <div className="mx-sendbars mx-master-space" aria-hidden="true" />
+      {/* Same section heights as the track strips (sections, send area + pan knob row) so the Master fader lines up with theirs. */}
+      {docked ? (
+        <>
+          <StripChips chain="@master" name="Master" inserts={inserts} chips={inserts ?? []} pluginsOn={false} testId="mixer-master-chips" />
+          <div className="mx-sendbars mx-master-space" aria-hidden="true" />
+        </>
+      ) : (
+        <>
+          <StripSectionBlock section="inserts" compact={narrow} count={inserts?.length ?? 0} stripName="Master">
+            <div className="mx-input mx-input-empty" aria-hidden="true" />
+            <StripChips chain="@master" name="Master" inserts={inserts} chips={inserts ?? []} pluginsOn={false} testId="mixer-master-chips" />
+          </StripSectionBlock>
+          <StripEqSection target="@master" stripName="Master" inserts={inserts} locked={false} sampleRate={sampleRate} compact={narrow} />
+          <StripSectionBlock section="sends" compact={narrow} stripName="Master">
+            <div className="mx-sendbars mx-master-space" aria-hidden="true" />
+          </StripSectionBlock>
+        </>
+      )}
       <div className="mx-knob-space" aria-hidden="true" />
-      <MasterExtraMeters />
+      <MasterExtraMeters gate={!docked} />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
@@ -930,7 +962,14 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       const cmd = invertPolarityCommand(sectionRef.current.tracks, selectionRef.current, INSTRUMENT_HOST_TRACK_TYPES)
       if (cmd) musicCommand(cmd)
     } },
-    'music.modulation': { run: () => setModulationOpen(true) },
+    // MIX-v3-sections-eq-gate: held. Sections are a view preference (whole console, per profile); EQ bypass acts on the selection.
+    'music.mixerExpandSections': { run: () => setAllStripSections(true) },
+    'music.mixerCollapseSections': { run: () => setAllStripSections(false) },
+    'music.mixerEqBypass': { run: () => {
+      const cmd = eqBypassSelectedCommand(sectionRef.current.tracks, selectionRef.current)
+      if (cmd) musicCommand(cmd)
+    } },
+    'music.modulation':{ run: () => setModulationOpen(true) },
     // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
     'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
     // EXPRb: held commands. edit opens the dialog on the expression field; enable/disable switch every expression in one undo step.
@@ -1110,7 +1149,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
         ) : null}
       </div>
-      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} docked={docked} narrow={!view.wide} {...(perfOn ? { pdc } : {})} />
       <MixerLoudnessBlock />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">

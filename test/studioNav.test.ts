@@ -161,6 +161,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.addVca', 'music.addMacro',
     // MIX-v3-names-fader-trim: reset selected faders / invert polarity of selected strips (setTrack fields that already work; Mixer registers both).
     'music.mixerResetFaders', 'music.mixerInvertPolarity',
+    // MIX-v3-sections-eq-gate: expand / collapse strip sections (view pref) and EQ bypass of the selected strips (setInserts; Mixer registers all three).
+    'music.mixerExpandSections', 'music.mixerCollapseSections', 'music.mixerEqBypass',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.
