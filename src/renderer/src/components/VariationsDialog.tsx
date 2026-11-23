@@ -5,6 +5,13 @@
  */
 import { useEffect, useState } from 'react'
 import { Badge, Button, Dialog, ListRow, Notice, Select, TextField } from '../ui'
+import { defaultAfter } from '../store/afterExport'
+import { enqueueVariationBatch } from '../store/variationExportEnqueue'
+import { planVariationBatch } from '../../../shared/variations/exportPreset'
+import { VIDEO_GOALS } from '../../../shared/exportGoals'
+import { defaultTarget } from '../../../shared/outputTarget'
+import { useLibrary } from '../store/library'
+import * as projectStore from '../store/project'
 import { InfoTip } from './InfoTip'
 import './VariationsDialog.css'
 import type { ConflictRecord } from '../../../shared/conflicts/model'
@@ -22,7 +29,11 @@ export const CONFLICT_TEXT: Record<ConflictRecord['kind'], string> = {
 export function VariationsDialog(): React.JSX.Element | null {
   const intent = useVariationsDialog()
   const { block, active, project } = useVariations()
-  const [mode, setMode] = useState<'list' | 'create' | 'delete'>('list')
+  const [mode, setMode] = useState<'list' | 'create' | 'delete' | 'export'>('list')
+  const [picked, setPicked] = useState<string[]>([])
+  const [notes, setNotes] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const lib = useLibrary()
   const [name, setName] = useState('')
   const [kind, setKind] = useState<VariationKind>('vertical-9x16')
   const [rename, setRename] = useState('')
@@ -74,11 +85,45 @@ export function VariationsDialog(): React.JSX.Element | null {
     )
   }
 
+  if (mode === 'export') {
+    const doExport = async (): Promise<void> => {
+      const st = projectStore.getState()
+      const base = (st.filePath ?? '').split(/[\\/]/).pop()?.replace(/\.[^.]*$/, '') || 'Montage'
+      const plan = planVariationBatch(project, overlays, picked, { goalIds: Object.keys(VIDEO_GOALS), base })
+      if (!plan.ok) return setError(plan.error)
+      setBusy(true)
+      const res = await enqueueVariationBatch(plan.jobs, [], null, defaultTarget(lib, true, !!st.protection), defaultAfter())
+      setBusy(false)
+      const lines = [...plan.notices, ...res.failed.map((f) => `${f.variationId}: ${f.message}`)]
+      setError(null)
+      if (!lines.length) setMode('list')
+      else setNotes([`${res.queued.length} export${res.queued.length === 1 ? '' : 's'} added to Jobs.`, ...lines])
+    }
+    return (
+      <Dialog title="Export variations" size="S" onClose={close}
+        actions={<>
+          <Button onClick={() => setMode('list')}>Back</Button>
+          <Button kind="primary" disabled={!picked.length || busy} data-testid="variation-export-confirm" onClick={() => void doExport()}>Export {picked.length || ''} selected</Button>
+        </>}>
+        <div data-testid="variation-export" role="group" aria-label="Variations to export">
+          {overlays.map((o) => (
+            <ListRow key={o.id} selected={picked.includes(o.id)} onClick={() => setPicked((c) => (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]))}>
+              <span>{o.name}</span> <Badge>{VARIATION_KIND_LABEL[o.kind]}</Badge>
+            </ListRow>
+          ))}
+          {error ? <Notice tone="warn">{error}</Notice> : null}
+          {notes.map((n) => <Notice key={n} tone="neutral">{n}</Notice>)}
+        </div>
+      </Dialog>
+    )
+  }
+
   const conflicts = active?.conflicts ?? []
   return (
     <Dialog title="Variations" size="M" className="variation-dialog" onClose={close} headExtra={<InfoTip topic="Variations">A variation follows the master and stores only your own changes. Pick a row to show it in the preview. Edits you make in the master reach every variation unless that clip is overridden; then a conflict is listed and you choose.</InfoTip>}
       actions={<>
         <Button data-testid="variation-new" onClick={() => setMode('create')}>New variation…</Button>
+        <Button data-testid="variation-export-open" disabled={!overlays.length} onClick={() => { setPicked(overlays.map((o) => o.id)); setNotes([]); setError(null); setMode('export') }}>Export variations…</Button>
         <Button kind="primary" onClick={close}>Close</Button>
       </>}>
       <div data-testid="variation-list" role="list" className="variation-list">

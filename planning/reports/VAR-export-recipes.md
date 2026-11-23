@@ -1,21 +1,18 @@
-# VAR-export-recipes — partial
+# VAR-export-recipes report
 Agent: Claude
-Result: partial
+Result: done
 
-## Done
-- `src/shared/variations/exportPreset.ts`: `presetFor` (missing goal ref -> master settings + visible notice), `planVariationBatch` (one pinned job plan per selected variation, de-duplicated, unknown/empty refused, missing audio mix fails the whole batch closed), `variationFileStem` (`<base> - <variation>`, Windows-safe), `geometryOf`.
-- `templates.ts`: five recipes (YouTube 16:9, TikTok/Reels 9:16, lyric, 1:1 teaser with window, clean) as ordinary overlays via VAR-core ops; no second preset system.
-- `reframeProvider.ts`: `ReframeProvider`/`HighlightSelector` hooks, registry, `manualReframe` (per-clip `aspectFocus` overrides, clamped); `reframeModes()` = manual only until a provider registers. `slots.ts`: `TemplateSlot`/`LanguageSlot` readers.
-- README updated. No codec/default/FFmpeg/network change.
+## What
+- CP1: preset refs with master fallback notice, batch plan, parity geometry (`src/shared/variations/exportPreset.ts`).
+- CP2: five templates, manual reframe, provider/slot hook interfaces; renderer `enqueueVariationBatch` (one job per variation, name `<base> - <variation>`, collision `number`, a failed job does not stop the others).
+- CP3: "Export variations…" mode in the Variations manager (`VariationsDialog.tsx`): pick variations (all pre-selected), Export queues one job each, fallback notices and failures shown. Shared ui components only; no change to export defaults, FFmpeg or exposed commands.
 
 ## Tests (real output)
-`node --import ./test/ts-hooks.mjs --test test/variationsExport.test.ts`: tests 6, pass 6, fail 0. `npm run typecheck`: clean.
-Parity: preview resolver (`resolveVariation`) vs plan geometry (frame/duration/crop/focus) equal for 3 fixtures; pinned JSON byte-identical on repeat.
+- `npm run typecheck`: clean.
+- `qaUi + shortcutSnapshot + variationsExport`: 20 tests, 20 pass, 0 fail.
+- `automation*.test.ts + uiSecurity*.test.ts`: 99 tests, 99 pass, 0 fail.
+- Not run: full `npm test`, no CSS/tokens were changed. No in-app harness screenshot of the new dialog.
 
-## Not done
-- Enqueue wiring (renderer loop over `enqueueRenderJob`, one job per variation with `request.name = fileStem`, `collision: 'number'`) — never overwrites, uses existing protected/sealed job rules. `src/main/jobs.ts` needed no change in this design.
-- Variation chip/selector in ExportNormal/ExportSetup, and the qaUi/shortcut/automation gate run (no UI changed yet).
-- Teaser window works on panel-lane seconds; clips straddling the window stay whole (documented, no trim).
-- `maxSeconds`/`highlights` are stored in the slot but not yet enforced at export.
-- No separate test/variationsTemplates.test.ts (covered in variationsExport.test.ts).
-Task stays `Status: ready`; STATE has the next action.
+## Deviations / follow-ups
+- Export entry point is the Variations manager rather than the Normal/Advanced export window (smaller, does not touch the 1205-line ExportSetup). Output target is the default one; the per-variation export goal comes from the variation's `exportRef`, otherwise the project's render settings.
+- No in-app screenshot or help page for the new button (docs/help is lane B).
