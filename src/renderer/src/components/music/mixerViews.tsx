@@ -229,9 +229,7 @@ export function LoudnessHistoryCard(): React.JSX.Element {
       </div>
       {!isViewWindow() ? (
         <div className="mx-console-row">
-          <Button data-testid="mixer-loudness-history-measure" title="Turn the master loudness analysis on or off (the same switch as Mixer › Tools › Scopes)" onClick={() => void runCommand('music.masteringScopes')}>
-            Measure
-          </Button>
+          {/* FIX-MIX-v3-meters-loudness-review: one Measure on screen; it lives on the LUFS card (music.masteringScopes). */}
           <Button kind="ghost" data-testid="mixer-loudness-history-clear" disabled={h.points.length === 0} title="Clear the drawn loudness history (view only; the analysis keeps running)" onClick={clearLoudnessHistory}>
             Clear history
           </Button>

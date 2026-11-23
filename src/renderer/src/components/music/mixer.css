@@ -111,8 +111,11 @@
 .mixer .mx-loudness .mx-loud-target.is-over, .mixer .mx-loudness .mx-loud-target.is-under { border-color: var(--warn); }
 .mixer .mx-loudness .mx-loud-measure { font-size: var(--font-xs); min-height: 24px; padding: 1px 6px; }
 /* MIX-v3-meters-loudness: Pk / RMS row under the meters (MixerV3.png); docked strips keep the spoken readouts only. */
-.mixer .mx-pkrms { display: flex; justify-content: space-between; gap: 4px; width: 100%; font-size: var(--font-xs); line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.mixer.docked .mx-pkrms { display: none; }
+/* FIX-MIX-v3-meters-loudness-review: never clipped. The row wraps (Pk over RMS) when both don't fit on one line (strips under
+   about 104 px, the 92 px master); narrow and docked strips hide it (narrow strips are 60 px). */
+.mixer .mx-pkrms { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 4px; width: 100%; font-size: var(--font-xs); line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--muted); }
+.mixer .mx-pkrms > span { white-space: nowrap; max-width: 100%; }
+.mixer.docked .mx-pkrms, .mixer.narrow .mx-pkrms { display: none; }
 /* Loudness history: compact line in the LUFS card, full card in the Mastering console (MixerV3-mastering.png). */
 .mixer .mx-loud-spark { display: block; width: 100%; height: 28px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 .mixer .mx-loud-spark.is-compact { height: 18px; }

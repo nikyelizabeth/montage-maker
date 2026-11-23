@@ -67,6 +67,8 @@ test('store + card: history fills from the meters source; card shows Integrated 
   await act(async () => { root.render(h(views.LoudnessHistoryCard)) })
   const q = (id: string): HTMLElement => host.querySelector(`[data-testid="${id}"]`) as HTMLElement
   assert.equal(q('mixer-loudness-history').dataset['live'], 'false')
+  assert.equal(host.querySelectorAll('[data-testid="mixer-loudness-history-measure"]').length, 0, 'one Measure on screen: the LUFS card owns it')
+  assert.ok(q('mixer-loudness-history-clear'))
   assert.equal(q('mixer-loudness-history-integrated').textContent, 'Integrated —')
   assert.ok(push, 'subscribed while drawn')
   for (const [at, st] of [[0, -15], [1000, -13.9]] as const) {
@@ -83,6 +85,15 @@ test('store + card: history fills from the meters source; card shows Integrated 
   assert.equal(q('mixer-loudness-history-spark').getAttribute('data-points'), '0')
   assert.equal(q('mixer-loudness-history-integrated').textContent, 'Integrated -14.6', 'the analysis reading stays')
   assert.equal((q('mixer-loudness-history-clear') as HTMLButtonElement).disabled, true)
+})
+
+test('Pk / RMS row never clips: wraps on slim strips, hidden on narrow and docked', () => {
+  const css = readFileSync('src/renderer/src/components/music/mixer.css', 'utf8')
+  const rule = /\.mixer \.mx-pkrms \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.match(rule, /flex-wrap:\s*wrap/)
+  assert.doesNotMatch(rule, /overflow:\s*hidden/)
+  assert.match(css, /\.mixer\.narrow \.mx-pkrms[^{]*\{\s*display:\s*none/)
+  assert.match(css, /\.mixer\.docked \.mx-pkrms/)
 })
 
 test('Pk / RMS text and the held command', () => {

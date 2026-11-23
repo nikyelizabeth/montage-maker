@@ -22,7 +22,7 @@ The three bars are M, S and I. Until the measuring runs, every value shows **—
 
 ### Loudness history
 
-Under the rows, a small line draws the short-term loudness (**S**) of the last two minutes, one point per second. The **Mastering** console (Mix page header › **CONSOLE › Mastering**) shows the same history larger, in a **Loudness history** card with **Integrated**, **Short** and **TP** under it, plus **Measure** and **Clear history**.
+Under the rows, a small line draws the short-term loudness (**S**) of the last two minutes, one point per second. The **Mastering** console (Mix page header › **CONSOLE › Mastering**) shows the same history larger, in a **Loudness history** card with **Integrated**, **Short** and **TP** under it, plus **Clear history** (turn the measuring on with **Measure** on the LUFS card).
 
 - The line only has points while the measuring runs; nothing is drawn from guesses.
 - Starting a new measurement clears the line. **Clear history** (or **Ctrl K › Clear loudness history**) clears just the drawing: the measurement keeps running and **I** is not reset.
@@ -30,7 +30,7 @@ Under the rows, a small line draws the short-term loudness (**S**) of the last t
 
 ### Pk and RMS under each strip
 
-Under the meters of each wide strip, a small row shows **Pk** (the peak hold, in dBFS) and **RMS** (the average level of the louder channel). Clicking the red clip bar above resets the peak hold too. The Master strip shows **Pk** only; its **RMS** shows **—** because the engine does not report a master RMS (use the LUFS card for the master). Docked, narrow strips leave the row out.
+Under the meters of each wide strip, a small row shows **Pk** (the peak hold, in dBFS) and **RMS** (the average level of the louder channel). Clicking the red clip bar above resets the peak hold too. The Master strip shows **Pk** only; its **RMS** shows **—** because the engine does not report a master RMS (use the LUFS card for the master). On a strip too slim for one line, **RMS** moves under **Pk**. Narrow strips and the docked mixer leave the row out.
 
 Measuring runs outside the audio engine's playback thread and never changes the sound or an export.
 
