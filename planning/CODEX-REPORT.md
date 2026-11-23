@@ -1,15 +1,13 @@
-# CODEX-REPORT: FIX-AU-mix-tools-review
+# CODEX-REPORT: UIREVIEW-AU-mix-tools-fix
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changed (Mix assistant still waits for a production analysis feed, separate task); no regression.
+Journey status: no journey stage changed (the Mix assistant still waits for a production analysis feed, a separate task); no regression.
 
-- M1: honest empty state (one line "Suggestions need track level analysis, which this build cannot run yet."), no Apply/Undo without something to apply/undo.
-- M2: status + Apply/Undo directly under the Target hint, above the step list; status scrolls into view.
-- L1 heading scroll `block: 'start'`; L2 "Ctrl+Z"; L3 "Level · Audio 1: 0.0 → −4.0 dB"; L4 `__mmMixTools` only with test hooks on.
-- Tests: new `test/mixAssistantDom.test.tsx` (5); gate set + mix tests 124/124 pass; typecheck clean; MAP regenerated. Full `npm test` not run (small fix).
-- Help: new docs/help/music/mix-assistant.md. In-app: harness paused (NO-APP-HARNESS).
-- Queued: planning/queue/2200a12e-UIREVIEW-AU-mix-tools-fix.md (last review round).
+- Verdict **PASS** (0 high, 0 medium, 4 low). Round-1 findings M1, M2 and L1–L4 are verified fixed in code and the DOM tests.
+- Low items (stale status line, Apply above its list, "Master · Master" label, help page order) are in ONE polish file: planning/queue-hold/2200a12eb-POLISH-AU-mix-tools.md. Review-loop cap, so no new fix round.
+- Harness paused (NO-APP-HARNESS): the theme shots and the 1280x800/1366x768 pixel checks are untested and owed in the polish file.
+- No product code changed. No tests run (review-only task).
 
-Full report: `planning/reports/FIX-AU-mix-tools-review.md`.
+Full report: `planning/reports/UIREVIEW-AU-mix-tools-fix.md`.
