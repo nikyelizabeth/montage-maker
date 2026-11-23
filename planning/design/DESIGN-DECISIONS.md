@@ -317,3 +317,9 @@ Format:
 - Decision: strips (Primary) keep full height; docked tools (Secondary) get a capped, scrolling area; floating panel sizes to its content.
 - Tier: Flexible
 - Evidence: planning/reports/UIREVIEW-mixer-owner-pass.md
+
+## UIREVIEW-FIX-mixer-owner-pass-review: strip output row is Primary, tools must not clip it
+- Task: UIREVIEW-FIX-mixer-owner-pass-review
+- Decision: the docked tools cap fixed the fader and M/S/R rows but still clips the strip output row and, at 1366x768, hides the tools below the fold. Parked in queue-hold (review-loop cap).
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-FIX-mixer-owner-pass-review.md
