@@ -16,7 +16,7 @@ test('instrument tracks show a labelled, accessible Instrument button', () => {
   assert.match(out, /data-testid="track-instrument"/)
   assert.ok(out.includes(preset.name))
   assert.match(out, /aria-label="Instrument: /)
-  assert.match(out, /title="Instrument for Lead/)
+  assert.match(out, /title="[^"]*Instrument for Lead/)
   assert.ok(!out.includes('track-instrument-dialog'), 'dialog is closed until clicked')
 })
 

@@ -125,6 +125,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.editEffects',
     // R12b-master-ui: Mastering panel (chain / gain / reference A/B match) under Mixer › Tools.
     'music.masteringPanel', 'music.editMasterEffects', 'music.masteringReferenceAB', 'music.masteringLoudnessMatch',
+    // AU-mix-tools: Mix assistant (suggested levels / masking cuts, one undo step) under Mixer › Tools.
+    'music.mixAssistant',
     // R12b meters: Meter options (Mixer › Tools › Meters) and the master loudness + scopes analysis switch both work.
     'music.meterOptions', 'music.masteringScopes',
     // UI-builtin-fx-editors: the effect editor commands act on the open (else first) built-in effect.

@@ -12,6 +12,7 @@ import { MasteringScopes } from './meterScopesView'
 import { setMasterAnalysis } from '../../store/meterTap'
 import { InsertStrip, openStripSlots } from './InsertStrip'
 import { ReferenceMatchPanel } from './referenceMatchPanel'
+import { MixAssistant } from './MixAssistant'
 import {
   EMPTY_MASTERING_METERS,
   formatLufs,
@@ -208,6 +209,8 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
       </div>
 
       <ReferenceMatchPanel section={section} loudness={meters.loudness} analysisOn={tapOn} onAnalysis={(on) => void setTap(on)} />
+
+      <MixAssistant section={section} />
 
     </section>
   )

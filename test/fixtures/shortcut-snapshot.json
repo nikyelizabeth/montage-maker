@@ -1687,6 +1687,13 @@
     "local": false,
     "menu": []
   },
+  "music.mixAssistant": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.editMasterEffects": {
     "shortcut": null,
     "also": [],

@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | AU-mix-tools | Claude | (see git log) | partial | Agent: Claude; Mix assistant panel + music.mixAssistant (held, category AI) + measure adapter; typecheck clean, full suite 0 fail, build ok, harness all pass; production analysis decoder feed deferred; UIREVIEW 2200a12c queued
 2026-11-22 | FIX-mixer-remove-group-return | Claude | (see git log) | partial | Agent: Claude; Delete group/return in strip menu + confirm with routing counts via Ctrl K/Edit; typecheck clean, npm test 7258 tests 0 fail; harness shots + right-click menu not done
 2026-11-22 | FIX-REVIEW-1.8.4-ml | Claude | (see git log) | done | Agent: Claude; branch.* held from automation, runtime save path traced (generic writeProjectTo snapshots+atomic) with tests, cleanBranches keeps overflow/invalid under unreadable; typecheck clean, npm test 7234 tests 0 fail
 2026-11-22 | CA-boards | Claude | (see git log) | done | Agent: Claude; storyboard board editor + reorder/retitle ops + layout field on the existing mind-map doc kind; typecheck clean, npm test 7124 tests 0 fail, qaUi group 118/118, ca-boards harness ALL PASS 12

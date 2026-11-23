@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 533,
+    "commands": 534,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 282,
+    "commandSearchOnly": 283,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -10732,6 +10732,50 @@
           "where": "Mixer › Tools › Mastering › Reference A/B",
           "label": "Match loudness",
           "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.mixAssistant",
+      "label": "Mix assistant",
+      "shortLabel": null,
+      "category": "AI",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MixAssistant.focus",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mix assistant",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mix assistant"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mix assistant",
+          "label": "Mix assistant",
+          "via": "registry"
         }
       ],
       "permission": null

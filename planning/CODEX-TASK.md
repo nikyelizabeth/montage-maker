@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (checkpoint 1 commit, see git log)
-Done: checkpoint 1 (src/shared/music/mixTools.ts pure planner + test/mixTools.test.ts, 4 tests pass, typecheck clean)
-Next action: checkpoint 2 — MixAssistant*.tsx panel (shared components), register music.mixTools* commands (not in exposed-commands.json), measurement adapter from shared analysis cache, consent/protected guard, harness check; then qa/ui test run, report, UIREVIEW queue file.
+Last commit: AU-mix-tools cp2+3 (Claude), on top of 9b5fc1dc7; report planning/reports/AU-mix-tools.md (Result: partial)
+Done: checkpoints 1, 2, 3 (planner, measure adapter, MixAssistant panel + music.mixAssistant command, harness mix-tools-ui.mjs all pass, full suite green, build ok, MAP regenerated). UIREVIEW queued: planning/queue/2200a12c-UIREVIEW-AU-mix-tools.md
+Next action: none for this task; deferred = production decoder feeding the in-memory analysis store (propose to manager).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: AU-mix-tools
 Release: 1.8.5
 Lane: A
