@@ -121,3 +121,4 @@ PLACEHOLDER
 2026-11-23 | PREP-1.8.5 | claude | b90c090e7 | done | Agent: claude; version 1.8.6 (package.json + lock, manager-named), static checks report; AI music hidden
 2026-11-23 | MX-racksb | claude | see git log | partial | Agent: claude; RackRoute.h native routing + voice cap with TS parity tests (typecheck ok, 3+1 tests pass); SourceHost wiring/UI/proof -> 2300a11c; harness paused
 2026-11-23 | MX-racksc | claude | see git log | partial | Agent: claude; RackInstrumentSource + addRack over two real stub instruments (key split, macro gain, voice cap; native 128/130 pass, 0 fail), typecheck ok; service wiring/UI/proof -> 2300a11d; harness paused
+2026-11-23 | MX-racksd | claude | see git log | partial | Agent: claude; rack service wiring + rackSet + RackPanel UI + protected/older-save proof; typecheck ok, full npm test 7427 cases 0 fail, rack native 2/2; app-side wiring -> 2300a11e; harness paused
