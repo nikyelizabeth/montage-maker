@@ -1,14 +1,14 @@
-# CODEX-REPORT: FIX-BRANCH-UI-review
+# CODEX-REPORT: UIREVIEW-BRANCH-UI-fix
 
 Agent: claude-opus
 Result: done
 
-Journey: Branches journey passes end to end in the real app (harness 30/30, 56 shots in 7 themes): create, switch, branches made to differ, compare, merge with a change + a conflict ("Take theirs"), history, delete confirm, switcher, File > Branches.
+Journey status: Branches journey unchanged (builder harness 30/30: create, switch, compare, merge with conflict, history, delete confirm, File > Branches). No regression; review-only task.
 
-Fixed D1 (help page + tutorial + 5 real shots), D2/D4 (shared RadioGroup picker and conflict choice, checked state), D3 (focus on the first choice, tip closed), D5 (Comparing tip + Show this branch), D6/U3 (Rename group, Delete apart), D7 (56 shots), D9 (visible delete reason), U1 (File > Branches 5 entries), U2 ("Branch main"). Merge button count now includes Take theirs.
+Verdict: **PASS** (last review round, cap). Every high/medium finding of UIREVIEW-BRANCH-UI is resolved in the real app. Low leftovers are in `planning/queue-hold/2100a141c-POLISH-v5-BRANCH-UI-leftovers.md`.
 
-Tests: typecheck clean; UI gate set + branches/variations/commands 156/156; full suite pass on run 1, run 2 one unrelated flaky failure (test/scene3d-export-main.test.ts:113 temp-folder race with parallel tests; 6/6 alone); build ok; MAP current.
+Full report: `planning/reports/UIREVIEW-BRANCH-UI-fix.md` (32 images read, finding table D1-D9/U1-U5, new low observations L1-L5, usability table).
 
-Follow-up: planning/queue/2100a141b-UIREVIEW-BRANCH-UI-fix.md (last round). Manager: queue a fix for the scene3d temp-folder race; delete planning/queue-hold/2100b21b-UIREVIEW-BRANCH-UI-fix-waiting.md.
+Tests: none run (no code changed).
 
-Full report: planning/reports/FIX-BRANCH-UI-review.md
+Manager: write the BRANCH-UI SIGNOFF line; delete `planning/queue-hold/2100b21b-UIREVIEW-BRANCH-UI-fix-waiting.md` (superseded).
