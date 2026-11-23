@@ -3280,7 +3280,7 @@ export async function checkInputs(
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          const k = kindFromFrames(kind ?? 'video', m.frames)
+          const k = kindFromFrames(kind === 'model3d' || !kind ? 'video' : kind, m.frames)
           await putMeta(p, {
             ...(m.frames ? { frames: m.frames } : {}),
             size,

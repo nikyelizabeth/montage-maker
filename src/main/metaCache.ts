@@ -3,7 +3,7 @@ import { COLOR_VERSION, type ColorInfo } from './hdr'
 import { isLocked } from './security'
 import { readAppJson, writeAppJson } from './storage'
 
-export type CachedKind = 'image' | 'gif' | 'video' | 'audio'
+export type CachedKind = 'image' | 'gif' | 'video' | 'audio' | 'model3d'
 
 export interface MetaEntry {
   size: number

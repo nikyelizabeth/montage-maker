@@ -16,6 +16,7 @@ import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } f
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import type { LocalRuntimeKind } from '../shared/models'
+import type { Scene3D } from '../shared/scene3d/types'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import { insertPresetBridge } from './insertPresets'
 import { fxPresetBridge } from './fxPresets'
@@ -316,7 +317,7 @@ const api = {
       duration: number
     }): Promise<{ lufs: number | null } | { error: string }> => ipcRenderer.invoke('audio:measureClip', p),
     /** Reads overlay files (size, length, transparency). */
-    overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
+    overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: { path: string; name: string; scene: Scene3D; notes: string[] }[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
   },
   sampler: {

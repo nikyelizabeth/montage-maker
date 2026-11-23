@@ -113,6 +113,7 @@ export function itemDuration(item: MediaItem, s: RenderSettings, p?: PanelConfig
   if (item.durationOverride != null && item.durationOverride > 0) return item.durationOverride
   switch (item.kind) {
     case 'image':
+    case 'model3d':
       return p?.photoDuration ?? s.photoDuration
     case 'gif':
       if ((p?.gifUseNatural ?? s.gifUseNatural) && item.naturalDuration) {

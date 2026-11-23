@@ -3,6 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { defaultAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
 import { usedExtraMedia } from '../../../shared/montage/background'
 import { clipPanel, defaultLayerBox, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
+import { modelLayer, modelNotice } from '../../../shared/montage/modelLayers'
+import { pushToastNotification } from './notifications'
 import { keepInside, nudgeBy } from '../../../shared/montage/textSnap'
 import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
 import type { Layer, OverlayPreset, ShapeType } from '../../../shared/montage/model'
@@ -78,10 +80,11 @@ function timing(p: Project, natural: number | null): { start: number; duration: 
 /** Adds overlay files as layers (whole frame, from the playhead). Returns files that couldn't be read. */
 export async function addLayerFiles(paths: string[]): Promise<string[]> {
   if (!paths.length) return []
-  const { items, failed } = await window.api.preview.overlayFiles(paths)
-  if (!items.length) return failed
+  const { items, failed, models } = await window.api.preview.overlayFiles(paths)
+  if (!items.length && !models.length) return failed
   const ids: string[] = []
-  store.edit(items.length === 1 ? 'Add overlay' : `Add ${items.length} overlays`, (d) => {
+  const count = items.length + models.length
+  store.edit(count === 1 ? 'Add overlay' : `Add ${count} overlays`, (d) => {
     const p = current(d) as Project
     const media: MediaItem[] = [...(p.layerMedia ?? [])]
     const layers: Layer[] = [...(p.arrangement.layers ?? [])]
@@ -96,10 +99,18 @@ export async function addLayerFiles(paths: string[]): Promise<string[]> {
       layers.push({ id, name: displayTitle(item), sourceId: item.id, target: 'frame', start, duration, ...fittedBox(aspect, W / H, 0.4), end: 'loop' })
       ids.push(id)
     }
+    // 3D models: a layer carrying its own scene (flag compositing3d is stamped by the project's requires).
+    for (const m of models) {
+      const id = newLayerId(layers)
+      layers.push(modelLayer(m, id, timing(p, null)))
+      ids.push(id)
+    }
     d.layerMedia = castDraft(media)
     d.arrangement.layers = castDraft(layers)
   })
   if (ids.length) selectLayer(ids.at(-1)!)
+  const notice = modelNotice(models)
+  if (notice) pushToastNotification(notice)
   return failed
 }
 

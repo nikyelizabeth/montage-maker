@@ -13,6 +13,7 @@ import {
   AUDIO_EXTS,
   GIF_EXTS,
   IMAGE_EXTS,
+  MODEL3D_EXTS,
   VIDEO_EXTS,
   type AudioTrack,
   type MediaItem,
@@ -36,6 +37,7 @@ export function classify(file: string): CachedKind | null {
   if (GIF_EXTS.includes(ext)) return 'gif'
   if (VIDEO_EXTS.includes(ext)) return 'video'
   if (AUDIO_EXTS.includes(ext)) return 'audio'
+  if ((MODEL3D_EXTS as readonly string[]).includes(ext)) return 'model3d'
   return null
 }
 
@@ -97,6 +99,8 @@ async function probeFile(file: string, kind: CachedKind, signal: AbortSignal, no
   const meta = await scheduler.run({ lane: 'probe', priority: 'normal', memMB: kind === 'image' ? 20 : 30 }, async (): Promise<MetaEntry> => {
     const base = { size, mtime, kind, duration: null, width: 0, height: 0, orientation: 1, hasAudio: false, hasAlpha: false }
     try {
+      // A 3D model has no video/audio stream to probe; it is a still, sized when placed as a layer.
+      if (kind === 'model3d') return base
       if (kind === 'image') {
         if (path.extname(file).toLowerCase() === '.webp') {
           // An animated WebP plays like an animated GIF (its video copy is made on first use); one frame is a still.
@@ -215,7 +219,7 @@ export async function scanPaths(
               path: file,
               name,
               kind,
-              naturalDuration: kind === 'image' ? null : meta.duration,
+              naturalDuration: kind === 'image' || kind === 'model3d' ? null : meta.duration,
               width: meta.width,
               height: meta.height,
               durationOverride: null,

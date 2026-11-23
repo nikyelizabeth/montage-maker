@@ -10,6 +10,7 @@ import { mediaStat } from './protectedPaths'
 import { isProtectedPath, protectedDisplayName } from '../shared/library'
 import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, type Timed } from './overlayMerge'
 import { classify } from './scan'
+import { stageOverlayModel } from './scene3dImport'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
 import { extraMediaPaths } from '../shared/montage/background'
@@ -57,15 +58,31 @@ export interface OverlayPlan {
 
 const n6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'
 
+/** A staged 3D model ready to become an overlay layer's `threeD` scene; `notes` are what the import changed or dropped. */
+export interface OverlayModel {
+  path: string
+  name: string
+  scene: Scene3D
+  notes: string[]
+}
+
 /** Reads overlay files into library-style items (with transparency and codec). Unreadable files come back in `failed`. */
-export async function probeOverlayFiles(paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> {
+export async function probeOverlayFiles(paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: OverlayModel[] }> {
   const items: MediaItem[] = []
   const failed: string[] = []
+  const models: OverlayModel[] = []
   for (const file of paths) {
     const kind = classify(file)
     const st = await mediaStat(file)
     if (!st?.isFile() || !kind || kind === 'audio') {
       failed.push(file)
+      continue
+    }
+    if (kind === 'model3d') {
+      // A 3D model becomes a layer's own scene (no media item). Siblings (.bin, textures, .mtl) are only the other files the user picked.
+      const m = await stageOverlayModel(file, paths)
+      if (m) models.push(m)
+      else failed.push(file)
       continue
     }
     const base = { id: randomUUID(), path: file, name: isProtectedPath(file) ? protectedDisplayName(file) : path.basename(file), durationOverride: null, filter: 'inherit' as const, panels: [], size: st.size, mtime: Math.round(st.mtimeMs) }
@@ -94,7 +111,7 @@ export async function probeOverlayFiles(paths: string[]): Promise<{ items: Media
       failed.push(file)
     }
   }
-  return { items, failed }
+  return { items, failed, models }
 }
 
 /**

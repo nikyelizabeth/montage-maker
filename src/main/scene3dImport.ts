@@ -10,7 +10,8 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
-import { isProtectedPath } from '../shared/library'
+import { isProtectedPath, protectedDisplayName } from '../shared/library'
+import { MODEL3D_EXTS } from '../shared/types'
 import { SCENE3D_LIMITS } from '../shared/scene3d/limits'
 import { IMPORT_LIMITS, ImportError, importModel, type ImportedModel } from '../shared/scene3d/import'
 import type { Scene3D, Texture, Transform3D } from '../shared/scene3d/types'
@@ -89,7 +90,7 @@ export async function stageModelImport(modelPath: string, siblings: string[] = [
   return { ...out, textureCount: [...decoded.values()].filter(Boolean).length }
 }
 
-export const MODEL_IMPORT_EXTS = ['.glb', '.gltf', '.obj'] as const
+export const MODEL_IMPORT_EXTS = MODEL3D_EXTS
 export const isModelPath = (p: string): boolean => (MODEL_IMPORT_EXTS as readonly string[]).includes(path.extname(p).toLowerCase())
 
 const ID_TX = (z = 0): Transform3D => ({ position: [0, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] })
@@ -108,6 +109,19 @@ export async function stageModelAsScene(modelPath: string, siblings: string[] = 
     lights: [{ id: 'sun', kind: 'parallel', color: [1, 1, 1], intensity: Math.PI, transform: ID_TX(), range: 0, spotAngleDeg: 45, spotBlend: 0.2, castShadow: false }]
   }
   return { scene, notes: r.notes }
+}
+
+/**
+ * A picked model file as a ready overlay model (display name never reveals a protected file's name), or null when it
+ * cannot be imported. Siblings (.bin, textures, .mtl) are only the other files the user picked alongside it.
+ */
+export async function stageOverlayModel(file: string, picked: string[]): Promise<{ path: string; name: string; scene: Scene3D; notes: string[] } | null> {
+  try {
+    const { scene, notes } = await stageModelAsScene(file, picked.filter((p) => p !== file))
+    return { path: file, name: isProtectedPath(file) ? protectedDisplayName(file) : path.basename(file), scene, notes }
+  } catch {
+    return null
+  }
 }
 
 /** Pass 2 may hand over a fresh Uint8Array for the same embedded image: match by content. */
