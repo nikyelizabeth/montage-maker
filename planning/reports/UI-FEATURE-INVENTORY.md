@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 555
+- commands: 559
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 304
+- commandSearchOnly: 308
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -150,6 +150,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Live | music.consoleLive | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Vocal | music.consoleVocal | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Customize mixer… | music.mixerCustomize | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Copy mixer strip settings | music.mixerCopySettings | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Paste mixer strip settings | music.mixerPasteSettings | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Paste special to mixer strips… | music.mixerPasteSpecial | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Recall next mix snapshot | music.mixSnapshotNext | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
@@ -635,7 +639,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 304 of 555 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 308 of 559 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -774,6 +778,10 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.consoleVocal (Console: Vocal)
   - music.mixerChannelNav (Show or hide mixer channel list)
   - music.mixerPinSelected (Pin or unpin selected mixer strips)
+  - music.mixerCustomize (Customize mixer…)
+  - music.mixerCopySettings (Copy mixer strip settings)
+  - music.mixerPasteSettings (Paste mixer strip settings)
+  - music.mixerPasteSpecial (Paste special to mixer strips…)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
   - expr.edit (Edit expression…)

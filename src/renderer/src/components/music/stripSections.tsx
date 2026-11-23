@@ -39,6 +39,8 @@ export const useStripSections = (): StripSectionsState =>
 export const toggleStripSection = (section: StripSection, compact: boolean): void => persist(toggleSection(state, section, compact))
 /** Ctrl K "Expand / Collapse mixer strip sections" (held commands). */
 export const setAllStripSections = (open: boolean): void => persist(setAllSections(state, open))
+/** MIX-v3-customize-clipboard: Customize panel checkboxes (one section, whole console, per profile). */
+export const setStripSection = (section: StripSection, open: boolean): void => persist({ ...state, [section]: open })
 
 /** The section's caption: names the section, shows how many items it holds while collapsed, and opens / closes it. */
 function SectionCap({ section, compact, count, stripName }: { section: StripSection; compact: boolean; count?: number; stripName: string }): React.JSX.Element {

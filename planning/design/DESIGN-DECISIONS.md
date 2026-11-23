@@ -2,6 +2,17 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 Customize panel + strip settings clipboard (MIX-v3-customize-clipboard)
+- Task: MIX-v3-customize-clipboard (MixerV3-inspector.png right column, MixerV3.png More ▾; Top-30 items 10, 22; owner items 100, 322-323)
+- Decision: header **More ▾** (after the snapshot pills) holds Customize…, Copy settings, Paste settings, Paste special… (NOTES: Customize / Paste special live under More so the header never overflows). Narrow/wide stays a header button (existing tests and muscle memory); it is also in Customize.
+- Decision: the Customize panel is a 280 px card at the right of the strip board (after the loudness card), not a second inspector column: the product has no channel inspector yet. Each control writes an EXISTING per-profile store (mixerView wide, strip sections, channel list, meter bridge, console workspace), so the panel adds no new preference format and no project data.
+- Decision: board "Standard / Compact / Wide" → the two widths the product has ("Wide strips" / "Narrow strips"); a third width is not built. Meter modes: Peak / RMS / Peak + RMS on the panel (VU and K in Tools › Meters); per-strip LUFS/TP ("Advanced meters") and Spectrum are disabled checkboxes with "not built yet". Board "Accent · Mirage pink" not drawn as a control (NOTES #84 NR: arbitrary accents vs brand); the card says colours follow the app theme and UI scale. Board "Save as template…" → pointer to the existing Views ▾ menu (saved mixer views).
+- Decision: clipboard is session memory only (holds project settings; never localStorage/disk). Copy needs exactly one selected strip; paste targets the other selected strips. Parts: Volume, Pan, Input trim & polarity, Built-in effects (new ids), Sends (replace), Output, Colour & icon. The note is never copied. Plug-ins and Automation are disabled rows in Paste special ("not built yet").
+- Decision: every part is validated against the real music model first; a refused part (strip lock, loop, type) is skipped for that strip only and listed in the status line beside More. The model's lock allows effects and colour/icon, so a locked strip still receives those; level/pan/trim/sends/output stay.
+- Decision: commands in the Tools category so they are held from automation by category (commandMeta HELD list is outside Owns), like MIX-v3-workspaces.
+- Tier: Secondary (More ▾) / Advanced (Customize panel, Paste special) / Rare (Ctrl K: Customize mixer…, Copy / Paste mixer strip settings, Paste special — held)
+- Evidence: test/mixerV3Clipboard.test.tsx; planning/reports/MIX-v3-customize-clipboard.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 console workspaces (MIX-v3-workspaces)
 - Task: MIX-v3-workspaces (MixerV3.png, -recording, -mastering, -live, -vocal; Top-30 items 9, 24, 25)
 - Decision: a workspace is per-profile VIEW state (`mm.mixerConsole`, like the channel-list flag), not project state: switching adds no undo step and never touches the project. "Undo-friendly" = one UI value; the previous workspace is kept so Esc / Exit focus goes back.

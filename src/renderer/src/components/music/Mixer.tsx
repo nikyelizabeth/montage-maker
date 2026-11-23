@@ -59,6 +59,7 @@ import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { SnapshotMenu, SnapshotPills, StripSnapshotAb } from './snapshotPanel'
 import { ConsolePanel, ConsoleSwitcher, MixFocusBanner, useConsoleCommands, useMixerConsole } from './mixerConsole'
 import { consoleLayout } from './mixerConsoleModel'
+import { MixerCustomizePanel, MixerMoreMenu } from './mixerCustomize'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
@@ -1166,6 +1167,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
         {!isViewWindow() ? <SnapshotMenu section={section} selected={selection} /> : null}
         {/* MIX-v3-snapshots: named mix pills (instant recall) beside the Snapshots menu; main window Mix page only. */}
         {!docked && !isViewWindow() ? <SnapshotPills section={section} /> : null}
+        {/* MIX-v3-customize-clipboard: More ▾ (Customize, copy / paste strip settings, Paste special); main window Mix page only. */}
+        {consoleOn ? <MixerMoreMenu section={section} /> : null}
         {spill ? (
           <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
             <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>
@@ -1236,6 +1239,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} docked={docked} narrow={!view.wide} {...(perfOn ? { pdc } : {})} />
       <MixerLoudnessBlock />
+      {consoleOn ? <MixerCustomizePanel /> : null}
       </div>
       {consoleOn ? <ConsolePanel section={section} channels={navChannels} selected={selection} onJump={jumpTo} /> : null}
       <div className="mx-add" role="group" aria-label="Add routing track" hidden={layout.focus}>

@@ -95,6 +95,24 @@ The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layo
 
 **Production**, **Drum** and **Video Audio** in **More** and **Control surface** in Live are not built yet; they are shown greyed out. Switching back to **Mixing**, **Recording** or **Mastering** turns the channel list off; **Live** and **Vocal** turn it on. You can still turn it on or off inside any workspace.
 
+## Customize mixer
+
+Open **More › Customize…** in the **Mix** page header (or **Ctrl K › Customize mixer…**). The panel beside the Master strip gathers the mixer's view choices in one place:
+
+- **Layout**: **Wide strips** or **Narrow strips**, and which strip sections are open on every strip (**Inputs & inserts**, **Mini EQ**, **Sends**) plus the **Channel list**.
+- **Meter type**: **Peak**, **RMS** or **Peak + RMS**. VU, K-system, falls and peak holds are in **Tools › Meters**.
+- **Console workspace**: the same choices as the **CONSOLE** buttons (see above).
+
+Every choice is a view preference remembered for your profile. Nothing changes in the project, the sound or the export, and nothing is added to Undo. **LUFS / true peak on strips** and **Spectrum** are not built yet and are shown greyed out; colours follow the app theme and UI scale.
+
+## Copy and paste strip settings
+
+1. Select one strip (click its name) and choose **More › Copy settings**.
+2. Select the strips to paste onto (Ctrl-click or Shift-click to add strips).
+3. Choose **More › Paste settings** to paste everything, or **More › Paste special…** to tick only what you want: **Volume**, **Pan**, **Input trim & polarity**, **Built-in effects**, **Sends**, **Output**, **Colour & icon**.
+
+A paste is one undo step: **Ctrl Z** puts every strip back. Pasted sends replace the target's sends; pasted effects are copies with their own settings. The strip note is never copied. A locked strip keeps its level, pan, trim, sends and output (the line beside **More** says what was skipped and why); a strip that cannot take a setting (for example a bus routed into itself) skips just that setting. **Plug-ins** and **Automation** are not pasted yet and are shown greyed out in Paste special. The copied settings stay only while the app is open. The same actions are in **Ctrl K**: **Copy mixer strip settings**, **Paste mixer strip settings**, **Paste special to mixer strips…**.
+
 ## Deleting a group or return track
 
 Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.

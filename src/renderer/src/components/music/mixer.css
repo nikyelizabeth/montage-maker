@@ -85,6 +85,14 @@
 .mixer .mx-console-chain { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--font-sm); }
 .mixer .mx-console-chain > li { padding: 2px 6px; border: 1px solid var(--border); border-radius: 3px; }
 .mixer .mx-console-chain > li.is-bypassed { color: var(--muted); border-style: dashed; }
+/* MIX-v3-customize-clipboard: Customize mixer panel (MixerV3-inspector.png right column, 280 px) and the Paste special list. */
+.mixer .mx-board > .mx-customize { flex: none; width: 280px; display: flex; flex-direction: column; gap: 8px; padding: 6px 8px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-customize-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.mixer .mx-customize-card { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.mixer .mx-customize-head { margin: 0; font-size: var(--font-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mx-customize-group { display: grid; gap: 2px; }
+.mixer .mx-more-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.mixer .mx-clip-note { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Live: large M/S/R on every strip (MixerV3-live.png); hit targets grow, the strip layout stays the same. */
 .mixer.mx-big .mx-strip .mu-toggles { gap: 3px; }
 .mixer.mx-big .mx-strip .mu-toggle { min-width: 32px; height: 32px; font-size: var(--font-md); }
