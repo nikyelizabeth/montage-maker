@@ -1,32 +1,50 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (this commit) IMM-objects-native-ui-b cp4-5: ObjectPanner UI (Labs labs.objectAudio), help page, MAP
-Done: cp1, cp2 (TS), cp3 (native ObjectRenderer.h, GraphSpec/TrackSpec objects, Main.cpp parse, PROTOCOL_VERSION + kProtocolVersion = 45, testObjects in rt_test.cpp: ALL PASSED via build:native + hw.ps1 test-rt; object automation lanes are NOT in native yet, objects play at base position)
-Also done: cp4 (src/renderer/.../music/ObjectPanner.tsx top+side views, XYZ fields, keys, lane write; Labs flag labs.objectAudio; mounted in MusicInspector), cp5 (full npm test 7647/0 fail, typecheck, docs:map regenerated, help/music/object-audio.md + offline help regen).
-Next action: none required; follow-ups: cp3b native object* automation lanes, registry commands (surround has none either), real-app theme shots (harness paused), ObjectPanner unit test.
+Last commit: see git log (IMM-calibration model + spec)
+Done: cp1 audit/plan, cp2 model (speakerCalibration.ts + tests)
+Next action: engine + UI continue in planning/queue/2350a13b-IMM-calibration-engine-ui.md
 Failing: none
-Files in progress (uncommitted): none of mine (tree already had unrelated dirty baselines/styles.css/nodeEdit.ts)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: IMM-objects-native-ui-b
+Id: IMM-calibration
 Release: 1.8.8
 Lane: A
 Model: opus
 Agents: claude
 Size: large
 Overlap-ok: yes
-Depends: IMM-objects
-Owns: same as planning/queue/2350a10b-IMM-objects-native-ui.md (original text: planning/CODEX-TASK.md history, checkpoints 2-5)
-Must-not-touch: same as IMM-objects-native-ui
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/objectAudio.test.ts test/objectAudioLanes.test.ts test/surroundGraph.test.ts; native parity via planning/hw.ps1; qaUi/shortcut/automation/uiSecurity suite; full npm test + build:native before last commit
+Depends: IMM-contract
+Owns: src/shared/monitorSpeakers.ts (extend beyond L/R/Sub); native/audio-service/src/MonitorSpeakers.h; src/shared/audioProtocol.ts + src/main/audioService* for speaker-map protocol; src/renderer Monitoring / Speaker setup files only; src/shared/commands.ts registry for speaker setup / test tone; test/monitorSpeakers*.test.ts + native monitor fixtures; docs/MAP.md if regenerated; planning/reports/IMM-calibration.md
+Must-not-touch: ObjectPanner / binaural / ADM files (other IMM-*); docs/help (lane B); docs/automation/exposed-commands.json; export/bounce paths; room-measurement greenfield (deferred); stable checkout/data; runner scripts; changing OS/driver/Focusrite Control settings; RT allocations/locks
+Tests: npm run typecheck; monitor speaker tests; npm run test:native / planning/hw.ps1 test-rt when native touched; full npm test + build before final DSP stage commit
+Patent: none specific
 
 # Goal
-Remaining from IMM-objects-native-ui after checkpoint 1 (object automation lane props, commit in report planning/reports/IMM-objects-native-ui.md):
-2. Protocol + graph: objects in the graph only when `planObjectRender(...).active`; stereo/no-object graph byte-identical (golden); validation refuses bad fields; field-level requiredVersion.
-3. Native `ObjectRenderer.h` (twin of `objectMatrix`, no alloc/lock/IPC/disk in process()); fixtures via hw.ps1; offline == live.
-4. UI `ObjectPanner*.tsx` (top + side views, numeric XYZ, keyboard nudge, automation write), commands in src/shared/commands.ts, Labs/surround flag, all themes.
-5. Full npm test, build:native, MAP check; commit; UIREVIEW-IMM-objects stays in queue-hold 2350b20.
+Ship **speaker calibration** for N-channel layouts: extend the existing monitor speaker map (today Left/Right/Sub trim âˆ’24..12 dB, delay, bass management) to any layout from the registry â€” per-speaker output, trim, distance delay, safe capped test tone â€” in the existing Speaker setup UI. Fold 512013â€“512014 + 5135/5136. **Room measurement deferred.**
+
+# Acceptance
+- Old stereo Main/Alt maps load unchanged; default stereo map bit-identical on golden buffer.
+- Validation: finite ranges; no duplicate outputs unless explicitly allowed; additive persistence/versioning.
+- UI: per-speaker pickers, trim/delay, pink-noise burst at safe low level with clear stop on blur/close; keyboard + numeric; all themes; Ctrl K.
+- Real interface claims only with OWNER-PRESENT dated today; never change hardware settings/drivers/gain.
+- Nothing in exposed-commands.json; stereo projects keep prior behaviour.
+
+# Done when
+Targeted + native tests quote real output; typecheck green; ledger calibration gaps closed; UIREVIEW may follow.
+
+# Checkpoints
+1. Audit MonitorSpeakers TS+H + protocol 37; name schema/version extension. Done when plan written.
+2. Implement model + UI. Done when acceptance fixtures pass.
+3. Typecheck + native/RT + targeted tests; MAP; commit.
+
+# Manager rules (1.8.8 Immersive audio)
+- Extend existing monitor stage â€” never a second one; OWNER-PRESENT for real hardware; never change drivers/gain.
+- PREP version = next after 1.8.7 (ask manager if unclear); R Depends PREP + R-release-1.8.7.
 
 # Manager decisions
-Same as IMM-objects-native-ui. Decided in checkpoint 1: object lanes use `target` = object id, props `objectAzimuth|Elevation|Distance|Size|Gain`, normalised 0..1 (no param field); decide the `KNOWN_FEATURES` ('immersive-objects') stamp together with the protocol bump in checkpoint 2.
+- Merge calibration-model + calibration-ui into one Id; defer room-measurement to 1.8.8b.
+
+## Manager notes
+- Apply must-fix items for this feature from planning/reports/IMM-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.
