@@ -5,6 +5,8 @@ Linked variations (VAR-core, 1.8.4). A variation is an **overlay** on the master
 **Public interface**
 - `model.ts`: `VariationsBlock`, `VariationOverlay`, `ItemOverride`, `itemKey`, `collectItems`, `cleanVariations`, `createVariation`, `deleteVariation`, `setActiveVariation`, `updateOverlay`, `overrideItem`, `revertItem`, `excludeItem`, `propagate`, `resolveConflict`, `remapOverrideKeys`, `VARIATIONS_FEATURE`.
 - `resolve.ts`: `resolveVariation(master, overlay, opts)`, `pinResolved`, `isEffectiveSafeFromRegenerate`.
+- `exportPreset.ts` (VAR-export-recipes): `presetFor` (missing goal ref falls back to master with a notice), `planVariationBatch` (one pinned job plan per selected variation, `<base> - <variation>` stems, missing mix fails closed), `geometryOf` (frame/duration/crop for preview-export parity).
+- `templates.ts`: `applyTemplate` builds the five named recipes as ordinary overlays. `reframeProvider.ts`: `ReframeProvider`/`HighlightSelector` hooks + `manualReframe` (per-clip `aspectFocus` overrides, focus 0..1); `reframeModes()` lists manual only until a provider registers. `slots.ts`: `TemplateSlot`/`LanguageSlot` (seconds, lengths > 0).
 - Persistence lives in `src/main/variations.ts` (`projectWithVariations`, `saveVariations`), which only calls a caller-supplied sealed atomic writer.
 
 **Allowed dependencies:** `shared/conflicts`, type-only `shared/montage/model` and `shared/types`. Never Electron, React, fs, clock or random (callers pass ids). `shared/montage/migrate.ts` depends on this package (explicit `variations` copy + `requires` stamp), not the reverse.
