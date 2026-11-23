@@ -3,6 +3,8 @@
  * the native menu and the shortcut table; writes planning/reports/UI-FEATURE-INVENTORY.md and
  * test/fixtures/ui-feature-inventory.json. Prints anything it could not place (missing = non-zero exit).
  * Run: npm run ui:inventory
+ * Suite feature counts (AUDIT-feature-inventory): npm run ui:inventory -- --report
+ *   → planning/designs/concept/FEATURE-INVENTORY.md only (no fixture rewrite).
  */
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -13,6 +15,12 @@ import { shortcutTable } from '../../src/shared/shortcuts'
 import { formatAccelerator, parseAccelerator } from '../../src/shared/accelerator'
 import { commandState, type CommandContext } from '../../src/shared/commands'
 import { commandOrganisation, organisationProblems, tierIn, ORG_CONTEXTS, type OrgContext, type Owner, type Tier } from '../../src/shared/commandOrganisation'
+import { writeFeatureInventoryReport } from './featureReport'
+
+if (process.argv.includes('--report')) {
+  writeFeatureInventoryReport()
+  process.exit(0)
+}
 
 const MD = 'planning/reports/UI-FEATURE-INVENTORY.md'
 const JSON_OUT = 'test/fixtures/ui-feature-inventory.json'
