@@ -1,39 +1,34 @@
 ﻿# Task
 
 Status: done
-Id: PREP-1.8.1
-Release: 1.8.1
+Id: REVIEW-1.8.2
+Release: 1.8.2
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: large
 Overlap-ok: yes
-Depends: R-release-1.8.0, QA-1.8.1
-Owns: package.json; package-lock.json (version bump to **1.8.1** required); planning/reports/PREP-1.8.1.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if sync deps changed)
-Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json
-Tests: static installer checks only; typecheck if docs/version touched; no live install
-Patent: distribution notices only
+Depends: FIX-CF-conform-review, UIREVIEW-CF-conform-fix, IN-proxies-b, IN-proxies-c, IN-sync-b, FIX-IN-offload-review, UIREVIEW-IN-offload-fix, IX-contract, IN-offload, IN-sync, IN-proxies, CF-conform, IX-AAF-licence, IX-help-tutorials, UIREVIEW-IN-offload, UIREVIEW-CF-conform
+Owns: planning/reports/REVIEW-1.8.2.md; FIX-REVIEW-1.8.2-ml follow-up file only if needed (manager places)
+Must-not-touch: stable checkout/data; publishing; queues except naming FIX Ids; weakening security/protected-media/RT gates; claiming AAF done if deferred; claiming source-delete on eject
+Tests: review every commit since previous release against this task set; security first; typecheck/tests only if filing tiny fixes
+Patent: confirm no plaintext protected leaks; no GPL/OBS; decoy deny; RT never waits; AAF licence facts only
 
 # Goal
-Prep milestone 1.8.1: **MUST bump package.json and package-lock.json version to 1.8.1 itself.** Static installer checks only (NO live install/uninstall). Confirm notices/DEPENDENCIES cover any new licence-clean deps; no GPL/OBS slipped in.
+Independent review of Pro ingest / interchange / conform first slice: offload never deletes source; ingest sync; source-bound proxies; offline-to-online conform; AAF adopt-or-defer honesty; help truthful; CE interchange not forked.
 
 # Acceptance
-- `package.json` / `package-lock.json` version field is **1.8.1** (not left at prior release).
-- Static checklist complete in report; no live install by agents.
-- QA-1.8.1 is Result: done with no critical/high open.
+- Critical/high fixed or FIX filed before QA; medium capped per review-loop rule.
+- Confirm additive project fields only; AAF not advertised if deferred; slow-mo conform untouched as PF2-3.
+- Report lists 90-DEFERRED items still out.
 
 # Done when
-Version bump committed; PREP report committed; static checks listed; ready for runner R-release.
+REVIEW report committed; critical/high cleared or FIX Ids filed.
 
-# Manager rules (1.8.1 Advanced timeline part 2 + multicam)
+# Manager rules (1.8.2 Pro ingest / interchange / conform)
 - Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs.
+- No network calls, no new paid/GPL deps (MIT/BSD/Apache; LGPL only dynamic); no OBS/libobs; AAF only where licence allows.
+- Offload/eject never deletes source media.
 - Real-time audio thread never waits; DAW RT safety tests unchanged.
 - Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.1.
-
-# Manager decisions
-- Prep = static only **plus mandatory version bump to 1.8.1**.
-
-## Manager notes
-- Depends on the previous release so develop's version is never bumped past a release that has not published yet (release-auto reads the version from develop).
+- PREP task MUST bump package.json/package-lock.json to 1.8.2.
