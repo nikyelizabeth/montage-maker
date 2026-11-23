@@ -14,5 +14,8 @@ Nothing can be reviewed: there is no built Documents writing mode and no evidenc
 ## Re-check 2026-11-23 (second session)
 Still waiting: `planning/queue/2170a08-NOTES-suite-docs.md` is `Status: ready`, `planning/reports/NOTES-suite-docs.md` does not exist, and `git log --all --grep=NOTES-suite-docs` shows only this review's own waiting commit (786bdaa83). Nothing reviewed. This is the second waiting result, so the runner may move this task to queue-hold until the dependency lands.
 
+## Re-check 2026-11-23 (third session)
+Still waiting: `2170a08-NOTES-suite-docs.md` is `Status: ready` (its own Depends is NOTES-all-view), no `planning/reports/NOTES-suite-docs.md`, and `git log --grep=NOTES-suite-docs` shows only this review's two waiting commits (786bdaa83, 8d208ada8). Nothing reviewed, no fix task. Third waiting result: this task should sit in queue-hold until 2170a08 lands (manager rule 2026-11-10 12:18).
+
 ## Next
 Run this review after 2170a08-NOTES-suite-docs finishes and writes its report with shots (or the harness-paused note plus code references).
