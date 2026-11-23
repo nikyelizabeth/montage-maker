@@ -27,6 +27,8 @@ import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg,
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, scrollCropExpr, scrollOf, textScale, type PlacedText } from '../shared/montage/text'
+import { MULTIPLE_3D_REFUSED, threeDFrames, threeDInputArgs, threeDSteps } from './overlay3d'
+import type { Scene3D } from '../shared/scene3d/types'
 import type { MediaItem, Project, TextJob } from '../shared/types'
 import { ensureGradeCube } from './gradeCubes'
 
@@ -44,7 +46,14 @@ export interface OverlayPlan {
   /** Graph from `[in]` to `[out]`, with the overlays' inputs numbered from `base`. */
   /** `hdr`: the picture is in the HDR output signal; the (SDR) layers are converted to it before they are laid over. */
   graph: (inLabel: string, outLabel: string, base: number, hdr?: HdrSettings | null) => string
+  /**
+   * 3D layer frames for the plan's `-i pipe:0` input: a fresh RGBA sequence per FFmpeg run (versions run it again). Frames
+   * are made in memory and go straight to FFmpeg's stdin: no file in `work`, so nothing from a protected project is on disk.
+   * Callers pass it as the run's `input`; a run that cannot take stdin (sealed output) must refuse the plan.
+   */
+  pipe?: () => AsyncIterable<Uint8Array>
 }
+
 
 const n6 = (v: number): string => v.toFixed(6).replace(/\.?0+$/, '') || '0'
 
@@ -177,9 +186,13 @@ export async function layersPlan(
       inputs.push(...c.input)
     }
   })
+  const threeDs = chains.filter((c) => c.threeD)
+  if (threeDs.length > 1) throw new Error(MULTIPLE_3D_REFUSED)
+  const t3 = threeDs[0]?.threeD
   return {
     inputs,
     count,
+    ...(t3 ? { pipe: () => threeDFrames(t3.scene, t3.w, t3.h, F, t3.frames, signal) } : {}),
     graph: (inLabel, outLabel, base, hdr) => {
       const parts: string[] = []
       for (const sh of shared.values()) {
@@ -289,6 +302,8 @@ interface Chain extends Timed {
    * identity grade (opacity/mask still apply). Graph builder must not call `chain`/`laid`.
    */
   adjustment?: { cube: string; opacity: number; maskSuffix: string }
+  /** A 3D layer: `input` reads stdin; these are the frames written to it. */
+  threeD?: { scene: Scene3D; w: number; h: number; frames: number }
 }
 
 /**
@@ -437,6 +452,7 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
   // Polygon/Bezier masks: the PNG is drawn at the layer's final (cut) size, multiplied into alpha with the key/geq masks.
   const drawn = masksNeedDrawn(l.masks) ? await drawnMaskSteps(work, l.masks!, w, h, `o${pl.index}`) : undefined
   let input: string[] | string
+  let threeD: Chain['threeD']
   const moving = item && item.kind !== 'image'
   const merge = preset ? mergeKey(pl, F) : null
   if (preset && merge) {
@@ -467,6 +483,11 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     // The loop runs on the montage's clock (as in the preview), so the layer starts mid-loop.
     input = preset
     steps.push(`trim=start_frame=${pl.f0}:end_frame=${pl.f1}`, 'setpts=PTS-STARTPTS', 'format=rgba')
+  } else if (l.threeD) {
+    // RGBA frames from stdin at the layer's box size, one per output frame from the layer's start.
+    threeD = { scene: l.threeD, w: box.w, h: box.h, frames: n }
+    input = threeDInputArgs(box.w, box.h, F)
+    steps.push(...threeDSteps(n))
   } else {
     const src = !moving ? await stillSteps(pl, F, W, H, work) : movingSteps(pl, F, colors)
     input = src.input
@@ -486,7 +507,7 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     const on = `between(t\\,${n6((m.f0 - 0.5) / F)}\\,${n6((m.f1 - 0.5) / F)})`
     steps.push(`drawbox=x=${m.rect.x - x}:y=${m.rect.y - y}:w=${m.rect.w}:h=${m.rect.h}:color=black@0:t=fill:replace=1:enable='${on}'`)
   }
-  return { input, chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: pl.f0, f1: pl.f1, blend }
+  return { input, chain: (src) => `${src}${steps.join(',')}`, x, y, w, h, f0: pl.f0, f1: pl.f1, blend, ...(threeD ? { threeD } : {}) }
 }
 
 /** µs-exact seconds for frame `f`, so concat durations add up to exact frame times. */

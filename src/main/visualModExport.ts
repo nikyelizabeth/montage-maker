@@ -28,6 +28,7 @@ export function withPictureModulation(plan: OverlayPlan | null, keys: VisualModK
   return {
     inputs: plan?.inputs ?? [],
     count: plan?.count ?? 0,
+    ...(plan?.pipe ? { pipe: plan.pipe } : {}),
     graph: (inLabel, outLabel, base, hdr) => {
       const mod = `${chain('[mmvmi]', '[mmvmo]', !!hdr)};[mmvmo]setsar=1${outLabel}`
       return plan ? `${plan.graph(inLabel, '[mmvmi]', base, hdr)};${mod}` : `${inLabel}null[mmvmi];${mod}`

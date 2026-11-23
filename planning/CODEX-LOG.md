@@ -47,3 +47,5 @@ PLACEHOLDER
 2026-11-22 | 3D-scene-render-c | claude | none | waiting | Agent: claude; G-GPU additive brief approval not recorded by the manager; no code changed
 2026-11-22 | 3D-scene-render-c | claude | none | waiting | Agent: claude; G-GPU additive brief approval still not recorded; no code changed
 2026-11-22 | 3D-assets-export | Claude | see git log | partial | Agent: Claude; glTF/GLB+OBJ import, extrude, motion blur, tracking hand-off consumer as pure modules; 42/42 scene3d tests, typecheck clean, MAP current; main wiring queued as 2150a12b
+2026-11-22 | 3D-assets-export-b | Claude | 968afe19f | partial | Agent: Claude; staging, sharp decodeImage, shared frame feed with parity/cancel tests (32/32, typecheck clean); overlays.ts pipe + project-media wiring queued as 2150a12c
+2026-11-22 | 3D-assets-export-c | Claude | see git log | partial | Agent: Claude; 3D layer export via stdin pipe (overlays.ts/render.ts, sealed destinations refuse), overlay3d.ts, pipe tests 4/4, typecheck clean, MAP regenerated; import call site queued as 2150a12d

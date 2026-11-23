@@ -193,8 +193,8 @@ export function placeLayers(p: Pick<Project, 'layerMedia' | 'render' | 'arrangem
     if (layer.hidden) return
     const item = layerItem(p, layer)
     const adjustment = isAdjustmentLayer(layer)
-    // Adjustments need no media/shape/preset; ordinary overlays still require one.
-    if (!adjustment && (layer.sourceId ? !item || item.missing : !layer.shape && !layer.preset)) return
+    // Adjustments need no media/shape/preset; ordinary overlays still require one. A 3D layer (`threeD`) draws its own scene.
+    if (!adjustment && (layer.sourceId ? !item || item.missing : !layer.shape && !layer.preset && !layer.threeD)) return
     const frames = layerFrames(layer, a, fps, item, places)
     const t = frames && targetRect(layer, a, W, H, gutter, places)
     if (!frames || !t) return
