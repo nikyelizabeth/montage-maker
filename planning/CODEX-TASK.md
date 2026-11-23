@@ -1,52 +1,51 @@
-﻿## STATE (updated 2026-11-22 by claude)
-Last commit: see git log (3D-UI)
-Done: CP1 contract audit, CP2 viewport + inspector + media.addThreeDModel, CP3 harness shots (7 themes) + typecheck
-Next action: none for this task; manager places queue-hold/2150b20-UIREVIEW-3D-UI-waiting.md
-Failing: none (full npm test not re-run end to end after the commands.test.ts list fix; affected files 34/34)
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: see git log (NODE-comp CP1+core)
+Done: CP1 (Owns disjoint), core model/validate/evaluate/cache/layers mapping + test/nodecomp.test.ts 11/11
+Next action: node-view UI (src/renderer/src/components/nodecomp/), held Ctrl K commands in commands.ts/menuModel.ts, harness shots, qaUi/shortcut/automation tests, then UIREVIEW-NODE-comp.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Id: 3D-UI
+Status: ready
+Id: NODE-comp
 Release: 1.8.4b
 Lane: A
 Model: opus
 Agents: claude,cursor
 Size: large
 Overlap-ok: yes
-Depends: 3D-scene-render, 3D-assets-export
-Owns: src/renderer/src/components/scene3d/ (new viewport + orbit/dolly tools); src/renderer/src/components/inspector/ (3D camera/light/material/import sections only â€” agreed paths in 3D-contract); src/shared/commands.ts + menuModel.ts (register 3D commands once); test/ui or harness planning/app/checks/ for 3D UI only if needed; planning/app/shots/3d-* (via harness); docs/MAP.md if regenerated; planning/reports/3D-UI.md
-Must-not-touch: docs/help (lane B UIREVIEW/help); node graph UI (NODE-comp); expression UI (EXPR); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; second page selector; removing menu row
-Tests: npm run typecheck; relevant unit tests; harness via planning/hw.ps1 for viewport/inspector (all 7 themes evidence in report or follow-up); design:check if tokens; full npm test + build before final if CSS/tokens
-Patent: none
+Depends: 3D-scene-render
+Owns: src/shared/nodecomp/ (new: model, layerâ†”node mapping, evaluator, per-node content-hash cache, README); src/renderer/src/components/nodecomp/ (node view UI); src/shared/commands.ts + menuModel.ts (node-view commands only); test/nodecomp*.test.ts; planning/app/shots/nodecomp-* via harness; docs/MAP.md if regenerated; planning/reports/NODE-comp.md
+Must-not-touch: 3D viewport/inspector files owned by 3D-UI; expression package (EXPR); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; second compositor process
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/nodecomp*.test.ts; fixtures: lossless layerâ†”node round-trip for supported set, node-only badge when unmappable, cache invalidation, CPU/GPU parity tolerances vs layer view; harness for UI; full suite before final if CSS/tokens
+Patent: none known
 
 # Goal
-Ship **3D viewport + inspector UI**: orbit/dolly, camera/light/material/import controls, empty/error/protected states, command registry entries. Fold old 4998m + 4998o. Reuse shared components/tokens; help text behind â€œ?â€ only.
+Ship **node-based compositing** as an alternative **view** of the same compositing data: model, engine with per-node caching + GPU path/CPU fallback, and UI. Fold old 4998r/s/t. One evaluator; never a second compositing truth.
 
 # Acceptance
-- Viewport shows 3D-enabled layers; tools undoable; menu row intact; one left page selector only.
-- Inspector covers camera/light/material/import; FBX refuse and unsupported extension notes honest.
-- All themes readable; taskbar-safe; zero critical a11y on new UI.
-- Protected refuse honest; decoy cannot open new 3D channels.
-- Feature inventory updated; Ctrl K finds new commands.
+- Supported layer stacks map losslessly to nodes and back; graphs that cannot show as layers open node-only with a clear badge.
+- Evaluator matches layer-view output within documented tolerances; cache keyed by content hash.
+- UI: create/connect/select/disable nodes; undoable; themes + taskbar-safe; Ctrl K commands.
+- Protected: node caches sealed; lock clears; decoy denied.
+- Feature flag respects `compositing3d` / compositing availability â€” no fake empty graph that claims AE parity.
 
 # Done when
-Harness shots + typecheck; report lists theme evidence; ready for UIREVIEW-3D-UI.
+Tests + harness evidence; ready for UIREVIEW-NODE-comp.
 
 # Checkpoints
-1. Audit 3D-contract Owns for exact renderer paths. Done when disjoint from NODE/EXPR/help.
-2. Implement viewport + inspector + commands. Done when acceptance met.
-3. Harness shots (desktops 2/3/4); typecheck; commit.
+1. Confirm Owns disjoint from 3D-UI / EXPR. Done when plan written.
+2. Implement model + engine + UI. Done when acceptance fixtures pass.
+3. Typecheck + tests + harness; commit.
 
 # Manager rules (1.8.4b 3D + node + expressions)
-- Additive only; protected plaintext forbidden; no fake tracker; no network without opt-in.
+- Additive only; protected plaintext forbidden; no GPL/AGPL; no OBS/libobs.
 - RT audio never waits; nothing in exposed-commands.json; decoy unchanged.
 - PREP asks manager for runner version; R Depends PREP + R-release-1.8.4.
-- All-themes gate for UI tasks.
 
 # Manager decisions
-- Merge viewport + inspector into one UI task; one UIREVIEW covers both (review-loop cap).
+- Merge 4998r/s/t; if overrun, split NODE+EXPR to 1.8.4d per 90-DEFERRED â€” never ship stub evaluator.
 
 ## Manager notes
-- GPU path stays gated (3D-scene-render-b CP4); build on the software path. Shared ui components; run test/ui/qaUi.test.ts before finishing.
+- 3D-scene-render-b left CP4 (GPU) gated; build on the CPU/software path and keep GPU-only parts behind the same gate. Shared ui components; run test/ui/qaUi.test.ts before finishing.
