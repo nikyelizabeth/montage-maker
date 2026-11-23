@@ -696,7 +696,8 @@ export type MusicCommand =
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
   | { op: 'trimClip'; id: string; sourceStart: number; length: number; start: number }
   | { op: 'removeClip'; id: string }
-  | { op: 'setTempo'; tick: number; bpm: number }
+  /** `ramp` (MX-tempo-ramps): true = bpm moves linearly to the next event; false clears it; omitted keeps the event's current flag. */
+  | { op: 'setTempo'; tick: number; bpm: number; ramp?: boolean }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
   | { op: 'addMarker'; id: string; sample: number; name: string; kind?: MarkerKind }
   /** Rename a marker or memory location (one undo step). */
@@ -1348,7 +1349,10 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
   }
   if (cmd.op === 'setTempo') {
-    const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
+    if (cmd.ramp !== undefined && typeof cmd.ramp !== 'boolean') return no('tempo ramp must be true or false')
+    const ramp = cmd.ramp ?? s.tempoMap.find((e) => e.tick === cmd.tick)?.ramp ?? false
+    const ev: TempoEvent = ramp ? { tick: cmd.tick, bpm: cmd.bpm, ramp: true } : { tick: cmd.tick, bpm: cmd.bpm }
+    const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat(ev).sort((a, b) => a.tick - b.tick)
     // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
     // One snapshot-producing command, so a single undo restores tempo and clip positions together.
     let before: TempoMap

@@ -36,6 +36,7 @@ import { noteName } from '../../../../shared/music/pianoKeys'
 import { readMusic, INSTRUMENT_HOST_TRACK_TYPES } from '../../../../shared/music/model'
 import { TrackInstrumentButton } from './TrackInstrumentButton'
 import { RackPanel } from './RackPanel'
+import { TempoRampPanel } from './TempoRampPanel'
 import { MidiFxPanel } from './MidiFxPanel'
 import { ExpressionMapPanel } from './ExpressionMapPanel'
 import { SidechainEntryField } from './mixerSidechain'
@@ -121,6 +122,7 @@ function SongBody({ section }: Props): React.JSX.Element {
           <NumberField label="Beat unit (1/n)" value={s0.den} min={1} max={32} testId="insp-sig-den" onCommit={(den) => note(musicCommand({ op: 'setTimeSig', bar: s0.bar, num: s0.num, den }))} />
         </>
       )}
+      <TempoRampPanel section={section} />
       <p className="muted">Sample rate {section.sampleRate / 1000} kHz (set when the project was created)</p>
       <p className="muted">
         {section.tracks.length} tracks · master {dbLabel(section.master.gainDb)} dB

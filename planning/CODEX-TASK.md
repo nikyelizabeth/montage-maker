@@ -1,33 +1,41 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (FIX-health-mixer-v3)
-Done: cycle break, buildInstrumentScore, rackProblem, playbackSync, Mixer/TrackStrip, LiveWorkspace; health:check OK; full npm test 7565/7577
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none of this task's
-
-# Task
+﻿# Task
 
 Status: done
-Kind: fix
-Id: FIX-health-mixer-v3
-Release: mixer-v3
+Id: MX-tempo-ramps
+Release: 1.8.7
 Lane: A
-Model: sonnet
+Model: opus
 Agents: claude
 Size: medium
 Overlap-ok: yes
-Depends: QA-mixer-v3
-Owns: src/shared/music/ (cycle files only), src/renderer/src/components/music/Mixer.tsx, src/shared/music/instrumentScore.ts, src/shared/music/rack.ts, src/main/audioPlaybackIpc.ts, src/renderer/src/components/live/LiveWorkspace.tsx, planning/reports/FIX-health-mixer-v3.md
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; weakening tests; no behaviour change
-
-Tests: npm run typecheck; npm run health:check; relevant mixer/instrumentScore/rack tests; full npm test once before the last commit
+Depends: MX-contract
+Owns: src/shared/music/ tempo-ramp editor ops (extend existing TempoEvent.ramp; no second integrator); audio/MIDI follow scheduling tests; src/renderer tempo-track ramp UI only; test/tempo-ramps*.test.ts / timebase ramp fixtures; docs/MAP.md if regenerated; planning/reports/MX-tempo-ramps.md
+Must-not-touch: other MX-* UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; replacing timebase.ts ramp math with a fork; video absolute-anchor breakage
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/tempo-ramps*.test.ts test/*timebase*.test.ts (as applicable); quote sample-tolerance assertions
+Patent: none
 
 # Goal
-`npm run health:check` fails with 7 new serious regressions (see planning/reports/QA-mixer-v3.md). Make it pass with behaviour-preserving refactors: break the dependency cycle (midiFx, mixerSnapshotModel, model, noteTransforms), split Mixer/TrackStrip, buildInstrumentScore, rackProblem, playbackSync, LiveWorkspace below threshold 40 or back to baseline.
+Complete **tempo ramps** (MS-11): editor for smooth BPM curves, audio/MIDI following, keep canonical ramp tolerance (Â±1 sample documented). Fold draft 508040 / hold 5100e. **Reuse** `TempoEvent.ramp` â€” never a second tempo integrator.
 
-# Manager decisions
-- Do not run `health:check --update` unless a function genuinely cannot be reduced; then log it for the manager.
-- Pure extraction only; clip waveforms/thumbnails unchanged.
+# Acceptance
+- Ramp create/edit/undo/save/reopen; audio and MIDI clips follow within documented tolerance.
+- Absolute video anchor stability preserved for Combined/Music Video.
+- Behind `musicStudio`; nothing in exposed-commands.json.
 
 # Done when
-health:check passes; typecheck and affected tests pass; then re-run QA-mixer-v3 health step and note it in the report.
+Targeted tests quote real output; typecheck green; ledger gaps for tempo ramps closed.
+
+# Checkpoints
+1. Audit MX-contract + timebase TempoMap. Done when gap list written.
+2. Implement editor + follow wiring. Done when tolerance fixtures pass.
+3. Typecheck + tests; MAP; commit.
+
+# Manager rules (1.8.7 Music expansion)
+- Additive only; extend existing ramp math; no RT alloc/lock.
+- PREP version = next after 1.8.6 (ask manager if unclear).
+
+# Manager decisions
+- Partial shipped ramp math = verify+UI/follow, not greenfield rewrite.
+
+## Manager notes
+- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.
