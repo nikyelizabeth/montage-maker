@@ -81,3 +81,4 @@ PLACEHOLDER
 2026-11-22 | FIX-instrument-discoverability-shots | claude | see git log | done | Agent: claude; harness check instrument-button-shots.mjs (18 PASS) + 8 shots Mirage/Light 1920+1366, jsdom test for button->picker->setInstrument one undo step; typecheck clean, 5 targeted tests pass; no product code changed
 2026-11-23 | FIX-instrument-button-look | claude | see git log | done | Agent: claude; instrument chip = secondary Button + icon + name + caret, hover/focus style, tooltip; 115 UI tests pass, harness all PASS, shots re-read
 2026-11-23 | EXPR | claude | see git log | partial | Agent: claude; sandboxed expression interpreter + bindings core, 7 tests pass, typecheck clean; UI/commands/persistence follow-up EXPRb
+2026-11-23 | AU-montage-core | claude | see git log | done | Agent: claude; pure autoMontage score/plan/EDL + keep/exclude/regenerate ops, 8 tests pass, typecheck clean; UI in AU-montage-UI
