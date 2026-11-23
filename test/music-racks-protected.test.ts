@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { Keyring } from '../src/main/keyring'
 import { isProtectedEnvelope, openEnvelope, sealProject } from '../src/main/projectFile'
 import { applyMusicCommand, readMusic, type MusicSection } from '../src/shared/music/model'
-import { compileRackSnapshot, readRack } from '../src/shared/music/rack'
+import { compileRackSnapshot, readRack, type Rack } from '../src/shared/music/rack'
 import { starterMusicSection } from '../src/shared/music/starter'
 
 const FAST = { N: 1024, r: 8, p: 1 }
@@ -59,7 +59,7 @@ test('protected project: a rack is sealed with the project (no readable text) an
   const ids = track.pluginSlots.map((s) => s.id)
   const rack = readRack(track.rack, ids)
   assert.ok(rack, 'the reopened rack is readable against its own plugin slots')
-  assert.deepEqual(compileRackSnapshot(rack!, ids), compileRackSnapshot(RACK, ids), 'same compiled snapshot after reopen')
+  assert.deepEqual(compileRackSnapshot(rack!, ids), compileRackSnapshot(RACK as unknown as Rack, ids), 'same compiled snapshot after reopen')
 })
 
 test('a save made before racks existed has no rack key and reopens and re-saves byte-identically; removing an absent rack changes nothing', async () => {
