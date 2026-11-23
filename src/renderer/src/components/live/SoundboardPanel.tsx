@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Notice, Section, TextField } from '../../ui'
+import { validSoundPath, type PadEffect } from '../../../../shared/live/soundboard'
 import {
-  emptyPadSet, handlePadEvent, initialPadRuntime, stopAllSounds, validSoundPath,
-  type PadEffect, type PadSet
-} from '../../../../shared/live/soundboard'
+  createSoundboardController, createStoragePadStore, type KeyValueStorage, type SoundPlayer
+} from '../../../../shared/live/soundboardRuntime'
 
 /**
  * Live soundboard panel (LP-soundboard-pads). Dark behind `liveStudio`. Pads are user audio files; pressing a
@@ -14,38 +14,67 @@ interface Props {
   locked: boolean
   armed: boolean
   onEffect: (e: PadEffect) => void
+  /** Profile whose pad set is stored (localStorage, validated on load). */
+  profileId?: string
+  /** Real playback via the audio path; absent = pads are silent (no fake playback). */
+  player?: SoundPlayer
 }
 
-export function SoundboardPanel({ locked, armed, onEffect }: Props): React.JSX.Element {
-  const [set, setSet] = useState<PadSet>(emptyPadSet)
-  const [rt, setRt] = useState(initialPadRuntime)
+const SILENT: SoundPlayer = { start: () => undefined, stop: () => undefined }
+
+function browserStorage(): KeyValueStorage | null {
+  try { return window.localStorage } catch { return null }
+}
+
+export function SoundboardPanel({ locked, armed, onEffect, profileId = 'default', player }: Props): React.JSX.Element {
+  const onEffectRef = useRef(onEffect)
+  onEffectRef.current = onEffect
+  const playerRef = useRef(player ?? SILENT)
+  playerRef.current = player ?? SILENT
+  const controller = useMemo(() => {
+    const storage = browserStorage()
+    return createSoundboardController({
+      player: { start: (p, e) => playerRef.current.start(p, e), stop: (id) => playerRef.current.stop(id) },
+      sinks: {
+        scene: (sceneId) => onEffectRef.current({ type: 'scene', sceneId }),
+        mute: (sourceId) => onEffectRef.current({ type: 'mute', sourceId }),
+        marker: (label) => onEffectRef.current({ type: 'marker', label }),
+        replay: () => onEffectRef.current({ type: 'replay' })
+      },
+      store: storage ? createStoragePadStore(storage, profileId) : undefined
+    })
+  }, [profileId])
+  const [, bump] = useState(0)
+  const refresh = (): void => bump((n) => n + 1)
+  const set = controller.set()
+  const rt = controller.runtime()
   const [path, setPath] = useState('')
   const [note, setNote] = useState<string | null>(null)
+
+  // Locking the session stops every playing pad.
+  useEffect(() => { if (locked) { controller.stopAll(); refresh() } }, [locked, controller])
+  useEffect(() => () => controller.stopAll(), [controller])
 
   const add = (): void => {
     if (!validSoundPath(path)) { setNote('Choose a local audio file (wav, mp3, flac, ogg, m4a, aac).'); return }
     const id = `pad${set.sounds.length + 1}`
     const label = path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') ?? id
-    setSet({
+    controller.replaceSet({
+      ...set,
       sounds: [...set.sounds, { id, label, path, loop: false, gain: 1 }],
       macros: [...set.macros, { id: `m-${id}`, source: 'hotkey', trigger: `pad:${id}`, action: 'soundboard', target: id }]
     })
     setPath('')
     setNote(null)
+    refresh()
   }
 
   const press = (padId: string): void => {
-    const r = handlePadEvent(set, rt, { source: 'hotkey', trigger: `pad:${padId}`, at: Date.now() }, { focused: true, locked, armed })
-    setRt(r.runtime)
-    setNote(r.ignored)
-    if (r.effect) onEffect(r.effect)
+    setNote(controller.handle({ source: 'hotkey', trigger: `pad:${padId}`, at: Date.now() }, { focused: true, locked, armed }))
+    refresh()
   }
 
-  const stopAll = (): void => {
-    const s = stopAllSounds(rt)
-    setRt(s.runtime)
-    s.effects.forEach(onEffect)
-  }
+  const stopAll = (): void => { controller.stopAll(); refresh() }
 
   return (
     <Section title="Soundboard">

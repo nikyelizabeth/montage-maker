@@ -111,6 +111,83 @@ export function duckInsertPlan(set: PadSet, trackIdForPad: (padId: string) => st
   return { trackId, insert: { type: 'compressor', keyFrom: set.duck.keyTrackId } }
 }
 
+// ---------- profile-scoped store ----------
+
+/** Minimal Storage shape (window.localStorage fits). */
+export interface KeyValueStorage {
+  getItem(k: string): string | null
+  setItem(k: string, v: string): void
+}
+
+/** One pad set per profile; load() is validated by the controller (validatePadSet). Failures degrade to an empty set. */
+export function createStoragePadStore(storage: KeyValueStorage, profileId: string): PadStore {
+  const key = `mm.live.soundboard.${profileId || 'default'}`
+  return {
+    load() { try { const raw = storage.getItem(key); return raw ? JSON.parse(raw) : null } catch { return null } },
+    save(set) { try { storage.setItem(key, JSON.stringify(set)) } catch { /* quota/private mode: keep running */ } }
+  }
+}
+
+// ---------- audio-path player ----------
+
+/** Facade over the existing audio path. `play` only queues work (off the RT thread) and returns a handle. */
+export interface AudioPathFacade {
+  play(path: string, opts: { loop: boolean; gain: number }, onEnded: () => void): string
+  stop(handle: string): void
+}
+
+export function createFacadePlayer(facade: AudioPathFacade): SoundPlayer {
+  const handles = new Map<string, string>()
+  return {
+    start(pad, onEnded) {
+      const h = facade.play(pad.path, { loop: !!pad.loop, gain: pad.gain ?? 1 }, () => { handles.delete(pad.id); onEnded() })
+      handles.set(pad.id, h)
+    },
+    stop(padId) {
+      const h = handles.get(padId)
+      if (h === undefined) return
+      handles.delete(padId)
+      facade.stop(h)
+    }
+  }
+}
+
+// ---------- main-process MIDI input ----------
+
+/** Handler for raw MIDI bytes from the main-process input subscription. Returns why nothing happened, or null. */
+export function createMidiPadInput(
+  controller: SoundboardController, ctx: () => PadContext, now: () => number = Date.now
+): (bytes: readonly number[]) => string | null {
+  return (bytes) => {
+    const ev = midiBytesToPadEvent(bytes, now())
+    if (!ev) return 'not a pad message'
+    return controller.handle(ev, ctx())
+  }
+}
+
+// ---------- live session sinks + duck ----------
+
+export interface LiveSessionPorts {
+  addMarker(label: string): void
+  saveReplay(): void
+  setScene(sceneId: string): void
+  toggleMute(sourceId: string): void
+}
+
+/** Binds pad marker/replay/scene/mute effects to the live session. */
+export function sinksForSession(s: LiveSessionPorts): PadSinks {
+  return { scene: (id) => s.setScene(id), mute: (id) => s.toggleMute(id), marker: (l) => s.addMarker(l), replay: () => s.saveReplay() }
+}
+
+/** Applies the duck plan to the bed's mixer track through the mixer's insert API; returns whether an insert was added. */
+export function applyDuckPlan(
+  plan: DuckInsertPlan | null, mixer: { addInsert(trackId: string, insert: DuckInsertPlan['insert']): void }
+): boolean {
+  if (!plan) return false
+  mixer.addInsert(plan.trackId, plan.insert)
+  return true
+}
+
 // ---------- lights ----------
 
 /** Sends the configured cue for an event through the adapter; failures never reach the live session. */

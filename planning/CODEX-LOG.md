@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | LP-soundboard-padsc | Claude | see git log | partial | Agent: Claude; store/facade player/MIDI router/session sinks/duck apply as ports + panel on controller; 19 soundboard + 113 UI-gate tests pass, typecheck ok; real adapters in 2250a13d; harness paused
 2026-11-23 | LP-soundboard-pads | claude | see git log | partial | Agent: claude; pure soundboard/macro-pads/lights module + SoundboardPanel in LiveWorkspace; 7 tests + 120 UI-gate pass, typecheck ok; playback/MIDI/HID/lights adapters deferred to 2250a13b; harness paused
 2026-11-23 | LP-auto-switch | claude | 66ff6e43e | partial | Agent: claude; pure switch engine (speaker/app/timer/idle, priority, debounce, manual wins) + rules panel + 10 tests, typecheck ok, 33 tests pass; LiveWorkspace mount + evaluator loop in queue/2250a11b; harness paused
 2026-11-23 | LP-captions | claude | (see git log) | partial | Agent: claude; captions core (shared/live/captions.ts, main/live/captionService.ts) + 7 tests pass, typecheck ok; UI overlay/inspector in queue/2250a10b; harness paused
