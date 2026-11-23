@@ -1,17 +1,15 @@
-# CODEX-REPORT: UIREVIEW-MIX-v3-pin-search-nav
+# CODEX-REPORT: MIX-v3-monitor-cues
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music Mix view. Review only, no product code changed, no passing stage changed.
+Journey status: Music Mix view. The everyday monitoring controls are now on an always-visible bar on the Mix page; no passing
+stage changed (Tools › Monitoring, docked and pop-out mixers unchanged).
 
-Verdict: FAIL (medium). The search, overview row, channel list and commands match MixerV3 / -vocal / -inspector closely.
-The one medium gap: no help page and no queued help follow-up for these user-visible features. Lows: history is only recorded
-while the list is open; a numeric query cannot find a track named "808"; the selected overview chip's outline can hide the
-focus ring.
+What: MonitorBar (speakers A/B, Dim, Mono, Mute, open output device, Cue 1–4 + level, Talkback · ON, Set up…) driving the
+existing monitor section in main; held command `music.monitorSpeakers`; help section in docs/help/music/monitoring.md.
 
-Evidence: board PNGs read as images; no app shots (harness paused, builder listed none), so I judged from code. Full table:
-planning/reports/UIREVIEW-MIX-v3-pin-search-nav.md.
+Tests: typecheck clean; mixerV3MonitorBar 7/7; UI gate set + studioNav/commands/mixer 169/169; full npm test 7510 tests,
+7498 pass, 0 fail; build ok; ui:inventory complete; MAP regenerated. Harness paused: no app shots.
 
-Follow-up: planning/queue-hold/2160a03a-FIX-MIX-v3-pin-search-nav-review.md (help page + 3 cheap lows; it writes the final
-re-review 2160a03b).
+Full report with fidelity table: planning/reports/MIX-v3-monitor-cues.md. Next: planning/queue/2160a04a-UIREVIEW-MIX-v3-monitor-cues.md.

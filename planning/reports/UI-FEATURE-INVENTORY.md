@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 547
+- commands: 548
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 296
+- commandSearchOnly: 297
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -405,6 +405,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Speakers dim on/off | music.monitorDim | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Mono check on/off | music.monitorMono | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Mute speakers on/off | music.monitorMute | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Speakers A/B (Main/Alt) | music.monitorSpeakers | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Solo mode: In place / AFL / PFL | music.soloMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Timecode sync settings | timecodeSync.openSettings | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Toggle MIDI Clock leader | timecodeSync.toggleClockLeader | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
@@ -627,7 +628,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 296 of 547 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 297 of 548 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -797,6 +798,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.monitorDim (Speakers dim on/off)
   - music.monitorMono (Mono check on/off)
   - music.monitorMute (Mute speakers on/off)
+  - music.monitorSpeakers (Speakers A/B (Main/Alt))
   - music.soloMode (Solo mode: In place / AFL / PFL)
   - timecodeSync.openSettings (Timecode sync settings)
   - timecodeSync.toggleClockLeader (Toggle MIDI Clock leader)

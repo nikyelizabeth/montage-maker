@@ -2,6 +2,17 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 always-on monitoring bar, Cue 1–4, talkback (MIX-v3-monitor-cues)
+- Task: MIX-v3-monitor-cues (MixerV3.png / -recording, Top-30 items 6, 7)
+- Decision: the Monitor bar sits between the Mix sub-bar and the overview navigator (board: same row order). Main window Mix page only; not in the docked mixer (row-label alignment) nor the pop-out mixer window (audio IPC stays in the main window). Shown only when monitoring is available (musicStudio flag, same gate as Tools › Monitoring); otherwise nothing is drawn (honest UI).
+- Decision: speaker set labels "A · Main / B · Alt" (board "A · Studio"): the app's speaker sets are named Main/Alt everywhere else; renaming is a monitor-section change, not chrome.
+- Decision: "Bass mono" (board) is not drawn: the monitor section has no bass-mono switch (speaker setup has bass management to a Sub, which is different). MISSING-with-reason, no fake control.
+- Decision: the device chip shows only what the `audio:state` broadcast says (driver name for ASIO, driver type for WASAPI whose ids are opaque; pair; rate), so the bar never starts the engine. Click = existing `music.deviceSetup`.
+- Decision: Cue 1–4 pills select which cue the level slider edits (board: pills + one slider). Talkback = click toggle via the existing `toggleTalkback` path ("Talkback · ON" while on); disabled with the reason until a talkback mic is chosen; momentary mode is released on window blur (same rule as the panel). Cue sends, talkback mic/cues, trims stay in Tools › Monitoring ("Set up…" opens it) so no setup control is duplicated.
+- Decision: console workspaces (Recording etc., Top-30 item 9) do not exist yet, so the Recording board's Cue 1–4 + Talkback chrome is surfaced on the always-on bar (both boards show it there); the Recording dock "Headphone mixes · Talkback" box waits for the workspace slice.
+- Tier: Primary (bar) / Secondary (Tools › Monitoring) / Rare (Ctrl K: Speakers A/B (Main/Alt) — held from automation)
+- Evidence: test/mixerV3MonitorBar.test.tsx; planning/reports/MIX-v3-monitor-cues.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 channel search, overview navigator, channel list (MIX-v3-pin-search-nav)
 - Task: MIX-v3-pin-search-nav (MixerV3.png / -vocal / -inspector, Top-30 items 4, 5, 17)
 - Decision: "Filter channels…" search sits in the Mix page sub-bar right after the All/Tracks/Buses/FX pills (board position); it matches every word of the name (any order, case-insensitive) or a track number ("6" / "#6"), and combines with the type pills. Empty result says "No channel matches". The docked mixer has no search, overview or list (row-label column would misalign).

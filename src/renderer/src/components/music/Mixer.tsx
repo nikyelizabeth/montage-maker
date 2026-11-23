@@ -48,6 +48,7 @@ import { RecordInputs } from './RecordInputs'
 import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
 import { MonitorPanel } from './MonitorPanel'
+import { MonitorBar } from './MonitorBar'
 import { MasteringPanel } from './MasteringPanel'
 import { MeterOptionsPanel } from './meterScopesView'
 import { useBridgeLevel, useMeterBridge } from './meterOptions'
@@ -1178,6 +1179,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           </span>
         ) : null}
       </div>
+      {/* MIX-v3-monitor-cues: always-on monitoring bar (main window Mix page only; audio IPC stays in the main window). */}
+      {!docked && !isViewWindow() ? <MonitorBar /> : null}
       {!docked ? <MixerOverview channels={overviewChannels} /> : null}
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}

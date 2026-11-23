@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 547,
+    "commands": 548,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 296,
+    "commandSearchOnly": 297,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -12182,6 +12182,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.monitorMute",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.monitorSpeakers",
+      "label": "Speakers A/B (Main/Alt)",
+      "shortLabel": "Speakers A/B",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MonitorBar.speakers",
       "owner": "music",
       "tiers": {
         "music": "secondary",

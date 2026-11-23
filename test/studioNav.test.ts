@@ -165,6 +165,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.mixerExpandSections', 'music.mixerCollapseSections', 'music.mixerEqBypass',
     // MIX-v3-pin-search-nav: find channel (focus the search), channel list toggle, pin selected strips (view state; Mixer registers all three).
     'music.mixerFindChannel', 'music.mixerChannelNav', 'music.mixerPinSelected',
+    // MIX-v3-monitor-cues: speakers A/B on the Mix page monitoring bar (existing monitor section in main; MonitorBar registers it).
+    'music.monitorSpeakers',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

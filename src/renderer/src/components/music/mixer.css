@@ -363,6 +363,16 @@
 .mixer .mx-nav-mark.ui-btn.is-selected { color: var(--warn); }
 .mixer .mx-nav-sec { display: flex; flex-direction: column; gap: 2px; }
 .mixer .mx-nav-cap { font-size: var(--font-xs); text-transform: uppercase; color: var(--muted); font-weight: 600; }
+/* MIX-v3-monitor-cues (MixerV3.png / MixerV3-recording.png mon-bar): always-on monitoring bar under the Mix sub-bar. */
+.mixer .mx-monbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px) var(--space-2, 8px); padding: 2px var(--space-2, 8px); border-block: 1px solid var(--border); background: var(--panel); }
+.mixer .mx-monbar-cap { font-weight: 600; margin-right: var(--space-1, 4px); }
+.mixer .mx-monbar-sep { width: 1px; align-self: stretch; margin-block: 4px; background: var(--border); }
+.mixer .mx-monbar-cues { display: inline-flex; gap: 4px; }
+.mixer .mx-monbar-device.ui-btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mixer .mx-monbar-device[data-state='lost'] { color: var(--danger); }
+.mixer .mx-monbar-device[data-state='closed'] { color: var(--muted); }
+.mixer .mx-monbar-level.ui-slider { flex: 0 1 140px; min-width: 96px; }
+.mixer .mx-monbar-level .ui-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }
