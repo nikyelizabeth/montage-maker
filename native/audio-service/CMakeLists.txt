@@ -226,6 +226,14 @@ set_target_properties(mm_xrun_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-xrun-test")
 
+# MX-racksb: rack zone routing + voice cap (header only, same results as src/shared/music/rack.ts).
+add_executable(mm_rack_route_test test/rack_route_test.cpp)
+target_include_directories(mm_rack_route_test PRIVATE src)
+set_target_properties(mm_rack_route_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-rack-route-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)

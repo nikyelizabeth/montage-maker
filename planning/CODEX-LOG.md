@@ -118,3 +118,5 @@ PLACEHOLDER
 2026-11-23 | QA-1.8.5 | claude | uncommitted | partial | Agent: claude; typecheck ok, npm test 7396/7409 (1 stale native binary, fixed by build:native), test:native 127/129 pass, build ok; health:check FAILS 2 complexity regressions -> follow-up 2200z2b; no critical/high; harness paused
 2026-11-23 | QA-1.8.5b | claude | 53f4b6a62 | done | Agent: claude; commandBucket rule table + Arrangement helpers (computeVisualLanes, isAxisLinked); typecheck ok, health:check OK (no new regression); harness paused
 2026-11-23 | MX-racks | claude | e6e64a423 | partial | Agent: claude; rack.ts model + setRack command, 7 rack + 44 model tests pass, typecheck ok; native runtime + UI -> 2300a11b; harness paused
+2026-11-23 | PREP-1.8.5 | claude | b90c090e7 | done | Agent: claude; version 1.8.6 (package.json + lock, manager-named), static checks report; AI music hidden
+2026-11-23 | MX-racksb | claude | see git log | partial | Agent: claude; RackRoute.h native routing + voice cap with TS parity tests (typecheck ok, 3+1 tests pass); SourceHost wiring/UI/proof -> 2300a11c; harness paused
