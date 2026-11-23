@@ -39,7 +39,7 @@
   },
   "11": {
    "verdict": "PARTIAL",
-   "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2075}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
+   "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2074}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
   }
  },
  "results": [
@@ -48,13 +48,9 @@
    "name": "first launch reached Home",
    "pass": true,
    "detail": [
-    "Get started",
     "Continue",
-    "Continue",
-    "Continue",
-    "Continue",
-    "Finish → Hub",
-    "Close"
+    "Home: open as me",
+    "Not now"
    ]
   },
   {
@@ -70,7 +66,13 @@
     "d": true,
     "c": true,
     "a": true,
-    "b": true
+    "b": true,
+    "tries": 1,
+    "errs": [],
+    "armed": [
+     true,
+     true
+    ]
    }
   },
   {
@@ -112,12 +114,12 @@
    "pass": true,
    "detail": [
     {
-     "id": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
-     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4"
+     "id": "f80c057b-0f51-470e-9ed9-5c3157610e0e",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261123011038\\library\\objects\\47\\47e0375c0dfc0c12ecf1f4a8e47c0c0f.mp4"
     },
     {
-     "id": "7cb56493-9936-4afa-b8e2-6ea5b944b8d9",
-     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\3d\\3d618a3b345ef3b7fbacb9d7a4c80f56.png"
+     "id": "89417223-ecad-424a-a194-ec564ea514a6",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261123011038\\library\\objects\\5d\\5d2fbd9d2262d13877730ce1aa05cf65.png"
     }
    ]
   },
@@ -129,13 +131,13 @@
     "via": "studio tab",
     "lanes": null,
     "view": {
-     "checked": null,
+     "checked": "combined",
      "pill": "● Music Video studio ▾",
      "combinedTimeline": false,
      "lanes": false,
      "arrangement": false,
      "preview": false,
-     "text": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music Video studio ▾\nUntitled\nUnsaved\nQuick\nAdvanced\nEst. —\nExport\nAI\nNo video yet\n\nM"
+     "text": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\n? Help\nLock\nTester\n● Music Video studio ▾\nVideo\nMusic\nMusic Video\nUntitled\nUnsaved\nQuick\nAdv"
     }
    }
   },
@@ -166,7 +168,7 @@
        "kind": "cut",
        "duration": 0
       },
-      "sourceId": "e4e828a8-0acb-49de-b4c4-d3763aa813c4"
+      "sourceId": "f8d35b6a-6924-456b-8f94-7b56b56dd915"
      },
      {
       "scene": "s1",
@@ -179,12 +181,12 @@
        "kind": "cut",
        "duration": 0
       },
-      "sourceId": "23b6a30d-f46c-438b-99d8-8f3225574d36"
+      "sourceId": "786d46d4-26e7-44ab-bccb-e092c509558b"
      }
     ],
     "assets": [
-     "2f8f3002-7c12-4bd4-8458-adfd747ea187",
-     "7cb56493-9936-4afa-b8e2-6ea5b944b8d9"
+     "f80c057b-0f51-470e-9ed9-5c3157610e0e",
+     "89417223-ecad-424a-a194-ec564ea514a6"
     ],
     "scene": "s1",
     "panel": "p1"
@@ -207,7 +209,7 @@
       "kind": "dissolve",
       "duration": 0.5
      },
-     "sourceId": "23b6a30d-f46c-438b-99d8-8f3225574d36"
+     "sourceId": "786d46d4-26e7-44ab-bccb-e092c509558b"
     }
    }
   },
@@ -352,12 +354,12 @@
    "pass": true,
    "detail": {
     "editor": {
-     "music": "af3dc66a8c512079",
-     "video": "e3787d34fa099219"
+     "music": "50ce86a2e9f0f09d",
+     "video": "f340995ca8276641"
     },
     "disk": {
-     "music": "af3dc66a8c512079",
-     "video": "e3787d34fa099219"
+     "music": "50ce86a2e9f0f09d",
+     "video": "f340995ca8276641"
     }
    }
   },
@@ -377,12 +379,12 @@
    "pass": true,
    "detail": {
     "saved": {
-     "music": "af3dc66a8c512079",
-     "video": "e3787d34fa099219"
+     "music": "50ce86a2e9f0f09d",
+     "video": "f340995ca8276641"
     },
     "reopened": {
-     "music": "af3dc66a8c512079",
-     "video": "e3787d34fa099219"
+     "music": "50ce86a2e9f0f09d",
+     "video": "f340995ca8276641"
     }
    }
   },
@@ -417,13 +419,13 @@
    "detail": {
     "procs": {
      "mains": [
-      34576
+      49780
      ],
      "services": [
-      90232
+      48712
      ]
     },
-    "spawnsBefore": 3
+    "spawnsBefore": 2
    }
   },
   {
@@ -431,7 +433,7 @@
    "name": "audio service restarted by the supervisor",
    "pass": true,
    "detail": {
-    "spawnsAfter": 4,
+    "spawnsAfter": 3,
     "state": "{\"ok\":true,\"saved\":null,\"resolved\":{\"choice\":{\"backend\":\"wasapi-shared\",\"outputId\":\"Odyssey G95SC (NVIDIA High Definition Audio)\",\"sampleRate\":48000,\"bufferFrames\":480},\"notices\":[\"Odyssey G95SC (NVIDIA High Definition Audio) does not offer a 512-frame buffer; using 480 frames. Your saved choice is "
    }
   },
@@ -454,7 +456,7 @@
    "pass": true,
    "detail": {
     "found": true,
-    "opener": "Audio",
+    "opener": "Mixer",
     "label": "Mixer: Include the sound of the videos",
     "panelsMute": false
    }
@@ -524,16 +526,16 @@
    "pass": true,
    "detail": {
     "asset": {
-     "id": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
+     "id": "f80c057b-0f51-470e-9ed9-5c3157610e0e",
      "name": "sync-flash-click.mp4",
-     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4",
-     "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4",
+     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261123011038\\library\\objects\\47\\47e0375c0dfc0c12ecf1f4a8e47c0c0f.mp4",
+     "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261123011038\\library\\objects\\47\\47e0375c0dfc0c12ecf1f4a8e47c0c0f.mp4",
      "storage": "object"
     },
     "media": {
-     "id": "e4e828a8-0acb-49de-b4c4-d3763aa813c4",
-     "assetId": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
-     "path": "7491f8770aadba48a0479cf46a630f6e.mp4"
+     "id": "f8d35b6a-6924-456b-8f94-7b56b56dd915",
+     "assetId": "f80c057b-0f51-470e-9ed9-5c3157610e0e",
+     "path": "47e0375c0dfc0c12ecf1f4a8e47c0c0f.mp4"
     }
    }
   },
@@ -543,7 +545,7 @@
    "pass": true,
    "detail": {
     "err": null,
-    "kept": "kept-7491f8770aadba48a0479cf46a630f6e.mp4"
+    "kept": "kept-47e0375c0dfc0c12ecf1f4a8e47c0c0f.mp4"
    }
   },
   {
@@ -581,8 +583,8 @@
    "name": "music section hash unchanged while the clip is missing",
    "pass": true,
    "detail": {
-    "before": "af3dc66a8c512079",
-    "after": "af3dc66a8c512079"
+    "before": "50ce86a2e9f0f09d",
+    "after": "50ce86a2e9f0f09d"
    }
   },
   {
@@ -605,12 +607,12 @@
    "pass": true,
    "detail": {
     "before": {
-     "music": "af3dc66a8c512079",
-     "video": "82ffc05531cc32ac"
+     "music": "50ce86a2e9f0f09d",
+     "video": "be22218ec95e3f57"
     },
     "after": {
-     "music": "af3dc66a8c512079",
-     "video": "82ffc05531cc32ac"
+     "music": "50ce86a2e9f0f09d",
+     "video": "be22218ec95e3f57"
     }
    }
   },
@@ -629,7 +631,7 @@
       "120"
      ],
      "shown": "25",
-     "via": "Export"
+     "via": "export-video-btn"
     },
     "fps": 25
    }
@@ -639,7 +641,7 @@
    "name": "export written to the scratch folder",
    "pass": true,
    "detail": {
-    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu\\export\\e2e-music-video-25fps.mp4"
+    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CXYqPl\\export\\e2e-music-video-25fps.mp4"
    }
   },
   {
@@ -649,9 +651,9 @@
    "detail": {
     "status": "done",
     "error": null,
-    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu\\export\\e2e-music-video-25fps.mp4",
+    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CXYqPl\\export\\e2e-music-video-25fps.mp4",
     "fps": 25,
-    "seconds": 3.5
+    "seconds": 2.5
    }
   },
   {
@@ -699,8 +701,8 @@
    "name": "music hash unchanged by the frame-rate change",
    "pass": true,
    "detail": {
-    "before": "af3dc66a8c512079",
-    "after": "af3dc66a8c512079"
+    "before": "50ce86a2e9f0f09d",
+    "after": "50ce86a2e9f0f09d"
    }
   },
   {
@@ -718,9 +720,9 @@
       "result": {
        "playing": false,
        "position": 0,
-       "clock": 76032,
+       "clock": 74752,
        "graphGen": 0,
-       "blocks": 297,
+       "blocks": 292,
        "xruns": 0,
        "callbackOverruns": 0,
        "lateCommands": 0,
@@ -728,8 +730,11 @@
        "missingFrames": 0,
        "nodeFaults": 0,
        "outputFaults": 0,
-       "cpuLoad": 0.0011,
-       "cpuPeak": 0.0013,
+       "cpuLoad": 0.0009,
+       "cpuPeak": 0.001,
+       "workers": 0,
+       "parallelRuns": 0,
+       "worstJoinUs": 0,
        "tracks": 0,
        "deviceOpen": false,
        "nullClock": true,
@@ -774,23 +779,23 @@
    "pass": true,
    "detail": {
     "stateBefore": {
-     "state": "closed",
+     "state": "open",
      "reason": null,
      "status": null
     },
     "during": {
-     "state": "closed",
+     "state": "open",
      "reason": null,
      "status": null
     },
     "afterState": {
-     "state": "closed",
+     "state": "open",
      "reason": null,
      "status": null
     },
     "playing0": {
      "playing": true,
-     "samplePosition": 69376,
+     "samplePosition": 69632,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
@@ -798,11 +803,11 @@
     },
     "playing1": {
      "playing": true,
-     "samplePosition": 456192,
+     "samplePosition": 441344,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
-     "n": 120
+     "n": 110
     }
    }
   },
@@ -812,12 +817,12 @@
    "pass": true,
    "detail": {
     "before": {
-     "music": "af3dc66a8c512079",
-     "video": "82ffc05531cc32ac"
+     "music": "50ce86a2e9f0f09d",
+     "video": "be22218ec95e3f57"
     },
     "after": {
-     "music": "af3dc66a8c512079",
-     "video": "82ffc05531cc32ac"
+     "music": "50ce86a2e9f0f09d",
+     "video": "be22218ec95e3f57"
     }
    }
   },
@@ -833,10 +838,10 @@
      "ok": true,
      "result": {
       "playing": false,
-      "position": 540416,
-      "clock": 914944,
+      "position": 515072,
+      "clock": 832000,
       "graphGen": 0,
-      "blocks": 3574,
+      "blocks": 3250,
       "xruns": 0,
       "callbackOverruns": 0,
       "lateCommands": 0,
@@ -844,8 +849,11 @@
       "missingFrames": 0,
       "nodeFaults": 0,
       "outputFaults": 0,
-      "cpuLoad": 0.0013,
-      "cpuPeak": 0.0024,
+      "cpuLoad": 0.0009,
+      "cpuPeak": 0.0018,
+      "workers": 0,
+      "parallelRuns": 0,
+      "worstJoinUs": 0,
       "tracks": 0,
       "deviceOpen": false,
       "nullClock": true,
@@ -859,21 +867,21 @@
     },
     "t0s": {
      "playing": true,
-     "samplePosition": 585984,
+     "samplePosition": 560384,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
-     "n": 26
+     "n": 22
     },
     "t1s": {
      "playing": true,
-     "samplePosition": 1067008,
+     "samplePosition": 1041664,
      "xruns": 0,
      "clockSource": "null",
      "syncState": "locked",
-     "n": 211
+     "n": 184
     },
-    "advancedSeconds": 10.021
+    "advancedSeconds": 10.027
    }
   },
   {
@@ -882,14 +890,14 @@
    "pass": true,
    "detail": {
     "mem0": {
-     "heapMB": 20,
-     "mainMB": 131,
-     "serviceMB": 28
+     "heapMB": 30,
+     "mainMB": 151,
+     "serviceMB": 46
     },
     "mem1": {
-     "heapMB": 20,
-     "mainMB": 131,
-     "serviceMB": 28
+     "heapMB": 30,
+     "mainMB": 152,
+     "serviceMB": 46
     }
    }
   },
@@ -911,16 +919,16 @@
      "lateCommands": 0,
      "missingFrames": 0,
      "xruns": 0,
-     "blocks": 3574,
-     "cpuPeak": 0.0024
+     "blocks": 3250,
+     "cpuPeak": 0.0018
     },
     "c1": {
      "callbackOverruns": 0,
      "lateCommands": 0,
      "missingFrames": 0,
      "xruns": 0,
-     "blocks": 5649,
-     "cpuPeak": 0.0009
+     "blocks": 5324,
+     "cpuPeak": 0.0024
     }
    }
   },
@@ -933,20 +941,20 @@
     "lateCommands": 0,
     "missingFrames": 0,
     "xruns": 0,
-    "blocks": 2075
+    "blocks": 2074
    }
   }
  ],
  "perf": {
-  "startup": 8.2,
-  "step1": 16.8,
-  "step2": 26.4,
-  "step3": 36.9,
-  "step5": 40.5,
-  "reopenSeconds": 11.8,
-  "step4": 57.7,
-  "step7": 69.5,
-  "exportSeconds": 3.5,
+  "startup": 5.5,
+  "step1": 13.7,
+  "step2": 23.5,
+  "step3": 37.1,
+  "step5": 48,
+  "reopenSeconds": 8.1,
+  "step4": 65.6,
+  "step7": 72.6,
+  "exportSeconds": 2.5,
   "avSync": [
    {
     "flash": 1,
@@ -960,10 +968,10 @@
    }
   ],
   "songInVideoExport": "not available: video export does not mix the song; the song exports separately (Mix as)",
-  "step6": 80.1,
-  "rendererHeapMB": 22,
-  "step8": 111.9,
-  "export25Seconds": 3.5,
+  "step6": 81.5,
+  "rendererHeapMB": 32,
+  "step8": 110.5,
+  "export25Seconds": 2.5,
   "avSync25": [
    {
     "flash": 1,
@@ -976,22 +984,22 @@
     "offsetMs": 0
    }
   ],
-  "step9": 120.7,
+  "step9": 118.7,
   "unplug": {
    "observed": false,
    "during": {
-    "state": "closed",
+    "state": "open",
     "reason": null,
     "status": null
    },
    "afterState": {
-    "state": "closed",
+    "state": "open",
     "reason": null,
     "status": null
    },
    "playing0": {
     "playing": true,
-    "samplePosition": 69376,
+    "samplePosition": 69632,
     "xruns": 0,
     "clockSource": "null",
     "syncState": "locked",
@@ -999,30 +1007,30 @@
    },
    "playing1": {
     "playing": true,
-    "samplePosition": 456192,
+    "samplePosition": 441344,
     "xruns": 0,
     "clockSource": "null",
     "syncState": "locked",
-    "n": 120
+    "n": 110
    },
    "started": "playback.transport API",
    "realDevice": null
   },
-  "step10": 136.5,
+  "step10": 133.2,
   "playback10s": {
-   "advancedSeconds": 10.021,
+   "advancedSeconds": 10.027,
    "xrunsDelta": 0,
    "engineTracks": 0,
    "clockSource": "null",
    "mem0": {
-    "heapMB": 20,
-    "mainMB": 131,
-    "serviceMB": 28
+    "heapMB": 30,
+    "mainMB": 151,
+    "serviceMB": 46
    },
    "mem1": {
-    "heapMB": 20,
-    "mainMB": 131,
-    "serviceMB": 28
+    "heapMB": 30,
+    "mainMB": 152,
+    "serviceMB": 46
    },
    "counters": {
     "start": {
@@ -1030,40 +1038,40 @@
      "lateCommands": 0,
      "missingFrames": 0,
      "xruns": 0,
-     "blocks": 3574,
-     "cpuPeak": 0.0024
+     "blocks": 3250,
+     "cpuPeak": 0.0018
     },
     "stop": {
      "callbackOverruns": 0,
      "lateCommands": 0,
      "missingFrames": 0,
      "xruns": 0,
-     "blocks": 5649,
-     "cpuPeak": 0.0009
+     "blocks": 5324,
+     "cpuPeak": 0.0024
     },
     "delta": {
      "callbackOverruns": 0,
      "lateCommands": 0,
      "missingFrames": 0,
      "xruns": 0,
-     "blocks": 2075
+     "blocks": 2074
     }
    }
   },
-  "step11": 154.5,
+  "step11": 150,
   "audioDeadlineMisses": {
    "callbackOverruns": 0,
    "lateCommands": 0,
    "missingFrames": 0,
    "xruns": 0,
-   "blocks": 2075
+   "blocks": 2074
   }
  },
- "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu",
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CXYqPl",
  "saved": {
   "editor": {
-   "music": "af3dc66a8c512079",
-   "video": "e3787d34fa099219"
+   "music": "50ce86a2e9f0f09d",
+   "video": "f340995ca8276641"
   },
   "bpm": 90,
   "clips": 2

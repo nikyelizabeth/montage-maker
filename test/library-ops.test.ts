@@ -140,6 +140,12 @@ test('an encrypted project is only recorded in encrypted indexes', () => {
   assert.deepEqual(sec.references[0].assetIds, ['x1'])
 })
 
+test('Finished exports counts real job outputs only, not Browser downloads or imports', () => {
+  const assets = [asset('i', { origin: 'import' }), asset('dl', { origin: 'download' }), asset('x', { origin: 'export' }), asset('c', { origin: 'convert' }), asset('s', { origin: 'split' })]
+  const view = { assets, folders: [], collections: [], recent: [] }
+  assert.deepEqual(queryAssets(view, { ...DEFAULT_QUERY, place: { type: 'exports' }, sort: 'name', desc: false }).map((a) => a.id).sort(), ['c', 's', 'x'])
+})
+
 test('queries: places, search over titles, names and tags, filters and sorting', () => {
   const assets = [
     asset('v1', { title: 'Sunset', folderId: 'A', duration: 30, size: 300, tags: ['beach'] }),

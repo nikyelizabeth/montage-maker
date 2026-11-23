@@ -1,0 +1,10 @@
+{
+  "follow": true,
+  "followSwitch": true,
+  "write": true,
+  "writeCurrent": true,
+  "snapshot": true,
+  "relative": true,
+  "inspector": true,
+  "helpImage": true
+}

@@ -1,0 +1,41 @@
+[
+ {
+  "name": "Video Advanced, Preview docked: one Play",
+  "pass": true,
+  "detail": {
+   "n": 1
+  }
+ },
+ {
+  "name": "Music Video, Preview docked: one Play",
+  "pass": true,
+  "detail": {
+   "sw": true,
+   "n": 1
+  }
+ },
+ {
+  "name": "Video Advanced, Timeline popped out (Preview is not poppable in this build): window opened",
+  "pass": true,
+  "detail": {
+   "popped": true,
+   "windows": 2
+  }
+ },
+ {
+  "name": "Timeline popped out: every window shows exactly one Play (main: Preview; timeline window: its own)",
+  "pass": true,
+  "detail": {
+   "per": [
+    {
+     "title": "Montage Mirage",
+     "n": 1
+    },
+    {
+     "title": "Montage Mirage",
+     "n": 1
+    }
+   ]
+  }
+ }
+]

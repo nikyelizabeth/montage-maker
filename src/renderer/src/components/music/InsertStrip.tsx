@@ -311,8 +311,8 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
       {shown.map((c, i) => {
         if (!c) {
           return i === firstEmpty ? (
-            <li key={i} className="mx-chip mx-chip-none">{hit({ kind: 'slots' }, `Add an effect to ${name}`, `Add an effect to ${name}…`, '–', 'mixer-chip-add')}</li>
-          ) : <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
+            <li key={i} className="mx-chip mx-chip-none">{hit({ kind: 'slots' }, `Add an effect to ${name}`, `Add an effect to ${name}…`, '+', 'mixer-chip-add')}</li>
+          ) : <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">+</li>
         }
         const src = c.more ? undefined : chips[i]
         const folded = c.more ? chips.slice(i) : []

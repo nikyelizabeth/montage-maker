@@ -1629,6 +1629,27 @@
     "local": false,
     "menu": []
   },
+  "expr.edit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "expr.enable": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "expr.disable": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.punchIn": {
     "shortcut": null,
     "also": [],
@@ -1681,6 +1702,13 @@
     ]
   },
   "music.masteringPanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixAssistant": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -1975,6 +2003,13 @@
     "menu": []
   },
   "music.spotClip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.audioQuantize": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -2569,6 +2604,15 @@
       "Media"
     ]
   },
+  "media.addThreeDModel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],
@@ -2703,6 +2747,34 @@
     "menu": []
   },
   "takeStack.confirm": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.addSolid": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.addMerge": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.toggleSelected": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.backToLayers": {
     "shortcut": null,
     "also": [],
     "scope": "global",

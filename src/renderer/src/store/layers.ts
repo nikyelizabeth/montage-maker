@@ -4,7 +4,7 @@ import { defaultAdjustmentLayer } from '../../../shared/montage/adjustmentLayers
 import { usedExtraMedia } from '../../../shared/montage/background'
 import { clipPanel, defaultLayerBox, fittedBox, newLayerId, targetRect, updateLayers } from '../../../shared/montage/layers'
 import { modelLayer, modelNotice } from '../../../shared/montage/modelLayers'
-import { pushToastNotification } from './notifications'
+import { pushToastNotification, setNotificationsOpen } from './notifications'
 import { keepInside, nudgeBy } from '../../../shared/montage/textSnap'
 import { gutterPx, parseResolution } from '../../../shared/montage/layouts'
 import type { Layer, OverlayPreset, ShapeType } from '../../../shared/montage/model'
@@ -80,7 +80,10 @@ function timing(p: Project, natural: number | null): { start: number; duration: 
 /** Adds overlay files as layers (whole frame, from the playhead). Returns files that couldn't be read. */
 export async function addLayerFiles(paths: string[]): Promise<string[]> {
   if (!paths.length) return []
-  const { items, failed, models } = await window.api.preview.overlayFiles(paths)
+  const { items, failed, models, problems } = await window.api.preview.overlayFiles(paths)
+  // A refused model (FBX, compressed, unreadable) is always told to the user, never dropped silently.
+  for (const msg of problems ?? []) pushToastNotification(msg)
+  if (problems?.length) setNotificationsOpen(true) // the notification centre shows the reason right away
   if (!items.length && !models.length) return failed
   const ids: string[] = []
   const count = items.length + models.length
@@ -112,6 +115,12 @@ export async function addLayerFiles(paths: string[]): Promise<string[]> {
   const notice = modelNotice(models)
   if (notice) pushToastNotification(notice)
   return failed
+}
+
+/** Media › Add 3D model: pick .glb/.gltf/.obj (plus textures/.bin/.mtl beside it) and add the model as a 3D layer. Returns unreadable files. */
+export async function addModelFromPicker(): Promise<string[]> {
+  const paths = await window.api.pickFiles('media')
+  return paths.length ? addLayerFiles(paths) : []
 }
 
 const SHAPE_NAMES: Record<ShapeType, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', line: 'Line', arrow: 'Arrow' }

@@ -1,0 +1,71 @@
+{
+  "size": "1366x768",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-studio-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-hardware-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-light-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-gray-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-pink-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-overlay-hc-1366x768.png"
+  ],
+  "hub": true,
+  "create": true,
+  "add": true,
+  "steps": {
+    "hub": true,
+    "create": true,
+    "add": true,
+    "saved": true
+  },
+  "lanes": [
+    {
+      "modulated": true,
+      "chip": "Modulated by Wobble",
+      "overlayPts": 1201,
+      "line": true
+    },
+    {
+      "modulated": false,
+      "chip": null,
+      "overlayPts": 0,
+      "line": true
+    }
+  ],
+  "ys": [
+    "7.0",
+    "33.0"
+  ],
+  "chipFits": {
+    "inside": true,
+    "w": 122,
+    "h": 17
+  },
+  "passAll": true,
+  "results": [
+    {
+      "name": "the WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "two pan lanes in the arrangement",
+      "pass": true
+    },
+    {
+      "name": "Left pan lane: modulated, chip \"Modulated by Wobble\", overlay drawn over its line",
+      "pass": true
+    },
+    {
+      "name": "Right pan lane: no chip, no overlay",
+      "pass": true
+    },
+    {
+      "name": "overlay: square wave between two levels",
+      "pass": true
+    },
+    {
+      "name": "chip stays inside the lane header",
+      "pass": true
+    }
+  ]
+}

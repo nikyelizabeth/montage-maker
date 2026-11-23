@@ -1,0 +1,72 @@
+{
+  "size": "1366x768",
+  "checks": {
+    "seed": {
+      "stackOk": true,
+      "txOk": true,
+      "count": 2,
+      "names": [
+        "Harness warm stack",
+        "Harness dissolve"
+      ],
+      "state": "ok"
+    },
+    "select": {
+      "ok": true,
+      "id": "h1p0.0"
+    },
+    "open": {
+      "ok": true,
+      "rows": [
+        "Preset browser…Tools",
+        "Browser capturesTools",
+        "Cut to beat…Not available right nowTools",
+        "Preset browserHelp article",
+        "Optional sound packsHelp article",
+        "Music Video workspaceHelp article",
+        "Music, mixer and EQHelp article",
+        "User helpHelp article"
+      ]
+    },
+    "list": {
+      "ok": true,
+      "rows": [
+        "Harness warm stack · Effect stack",
+        "Harness dissolve · Transitions"
+      ],
+      "cats": [
+        "fx-preset-cat-all",
+        "fx-preset-cat-effectStack",
+        "fx-preset-cat-transitionSet",
+        "fx-preset-cat-look",
+        "fx-preset-cat-favourites"
+      ],
+      "search": true
+    },
+    "apply": {
+      "ok": true,
+      "applyDisabled": false,
+      "preview": "Warm grade 70% + Vignette 50%",
+      "rowId": "fx-preset-row-fx-f58a0199-6925-4ba1-a583-bcb899fc0435",
+      "pick": "stack",
+      "steps": [
+        "warm",
+        "vignette"
+      ]
+    },
+    "shots": {
+      "count": 7,
+      "expected": 7
+    }
+  },
+  "shots": [
+    "fx-preset-browser-mirage-1366x768.png",
+    "fx-preset-browser-light-1366x768.png",
+    "fx-preset-browser-hc-1366x768.png",
+    "fx-preset-browser-studio-1366x768.png",
+    "fx-preset-browser-hardware-1366x768.png",
+    "fx-preset-browser-gray-1366x768.png",
+    "fx-preset-browser-pink-1366x768.png"
+  ],
+  "ok": true
+}

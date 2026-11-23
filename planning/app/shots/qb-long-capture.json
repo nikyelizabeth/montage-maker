@@ -1,0 +1,935 @@
+{
+ "results": [
+  {
+   "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "real-time test interface with two armed inputs",
+   "pass": true,
+   "detail": {
+    "d": {
+     "ok": true
+    },
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "name": "recording started",
+   "pass": true
+  },
+  {
+   "name": "no lost or dropped frames",
+   "pass": true,
+   "detail": {
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0
+   }
+  },
+  {
+   "name": "both inputs captured the same frame count",
+   "pass": true,
+   "detail": [
+    28889088,
+    28889088
+   ]
+  },
+  {
+   "name": "capture ran past the old 174.76 s test-sink cap",
+   "pass": true,
+   "detail": {
+    "seconds": 601.86
+   }
+  },
+  {
+   "name": "capture kept pace with wall time (within 2 %)",
+   "pass": true,
+   "detail": {
+    "seconds": 601.86,
+    "elapsed": 601.66
+   }
+  },
+  {
+   "name": "two clips placed, length equals captured frames (clip >= status before Stop, and not more than 1 s longer)",
+   "pass": true,
+   "detail": {
+    "clips": [
+     28889600,
+     28889600
+    ],
+    "beforeStop": 28889088
+   }
+  }
+ ],
+ "metrics": {
+  "seconds": 600,
+  "samples": [
+   {
+    "t": 10,
+    "frames": [
+     489472,
+     489472
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 20,
+    "frames": [
+     971008,
+     971008
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 30,
+    "frames": [
+     1452544,
+     1452544
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 40,
+    "frames": [
+     1933824,
+     1933824
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 50,
+    "frames": [
+     2415616,
+     2415616
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 60,
+    "frames": [
+     2897152,
+     2897152
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 70,
+    "frames": [
+     3379456,
+     3379456
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 80,
+    "frames": [
+     3860480,
+     3860480
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 90,
+    "frames": [
+     4341248,
+     4341248
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 100,
+    "frames": [
+     4823040,
+     4823040
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 110,
+    "frames": [
+     5304320,
+     5304320
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 120,
+    "frames": [
+     5785344,
+     5785344
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 130,
+    "frames": [
+     6266624,
+     6266624
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 140,
+    "frames": [
+     6747648,
+     6747648
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 150,
+    "frames": [
+     7229184,
+     7229184
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 160,
+    "frames": [
+     7710464,
+     7710464
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 170,
+    "frames": [
+     8191488,
+     8191488
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 180,
+    "frames": [
+     8672512,
+     8672512
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 191,
+    "frames": [
+     9153792,
+     9153792
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 201,
+    "frames": [
+     9635072,
+     9635072
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 211,
+    "frames": [
+     10116352,
+     10116352
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 221,
+    "frames": [
+     10597376,
+     10597376
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 231,
+    "frames": [
+     11078400,
+     11078400
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 241,
+    "frames": [
+     11559936,
+     11559936
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 251,
+    "frames": [
+     12041728,
+     12041728
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 261,
+    "frames": [
+     12523520,
+     12523520
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 271,
+    "frames": [
+     13004544,
+     13004544
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 281,
+    "frames": [
+     13485824,
+     13485824
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 291,
+    "frames": [
+     13966592,
+     13966592
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 301,
+    "frames": [
+     14447360,
+     14447360
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 311,
+    "frames": [
+     14928640,
+     14928640
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 321,
+    "frames": [
+     15410432,
+     15410432
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 331,
+    "frames": [
+     15892224,
+     15892224
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 341,
+    "frames": [
+     16373504,
+     16373504
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 351,
+    "frames": [
+     16854784,
+     16854784
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 361,
+    "frames": [
+     17335808,
+     17335808
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 371,
+    "frames": [
+     17816832,
+     17816832
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 381,
+    "frames": [
+     18297856,
+     18297856
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 391,
+    "frames": [
+     18779392,
+     18779392
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 401,
+    "frames": [
+     19261440,
+     19261440
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 411,
+    "frames": [
+     19742464,
+     19742464
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 421,
+    "frames": [
+     20223488,
+     20223488
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 431,
+    "frames": [
+     20704256,
+     20704256
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 441,
+    "frames": [
+     21184768,
+     21184768
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 451,
+    "frames": [
+     21666304,
+     21666304
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 461,
+    "frames": [
+     22147328,
+     22147328
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 471,
+    "frames": [
+     22628864,
+     22628864
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 481,
+    "frames": [
+     23110144,
+     23110144
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 491,
+    "frames": [
+     23591936,
+     23591936
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 501,
+    "frames": [
+     24072704,
+     24072704
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 511,
+    "frames": [
+     24554240,
+     24554240
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 521,
+    "frames": [
+     25035776,
+     25035776
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 531,
+    "frames": [
+     25517824,
+     25517824
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 541,
+    "frames": [
+     25999104,
+     25999104
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 551,
+    "frames": [
+     26480128,
+     26480128
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 562,
+    "frames": [
+     26961920,
+     26961920
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 572,
+    "frames": [
+     27443456,
+     27443456
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 582,
+    "frames": [
+     27925248,
+     27925248
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 592,
+    "frames": [
+     28406272,
+     28406272
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   },
+   {
+    "t": 602,
+    "frames": [
+     28888064,
+     28888064
+    ],
+    "lost": [
+     0,
+     0
+    ],
+    "dropped": 0,
+    "xruns": 0,
+    "rendererHeapMB": 22
+   }
+  ],
+  "hardware": {
+   "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+   "cores": 20,
+   "ramGB": 32,
+   "sampleRate": 48000,
+   "bufferFrames": "null clock (default chunk)",
+   "tracks": 2,
+   "plugins": 0,
+   "voices": 0
+  },
+  "xruns": 0,
+  "clips": [
+   28889600,
+   28889600
+  ],
+  "frames": [
+   28889088,
+   28889088
+  ],
+  "elapsed": 601.657
+ }
+}

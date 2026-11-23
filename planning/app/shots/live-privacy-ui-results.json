@@ -1,0 +1,108 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "add scene",
+      "pass": true
+    },
+    {
+      "name": "curtain control present",
+      "pass": true
+    },
+    {
+      "name": "curtain shortcut in title",
+      "pass": true
+    },
+    {
+      "name": "shot off mirage",
+      "pass": true
+    },
+    {
+      "name": "record start",
+      "pass": true
+    },
+    {
+      "name": "Stop visible while recording",
+      "pass": true
+    },
+    {
+      "name": "notification-warn notice",
+      "pass": true
+    },
+    {
+      "name": "notification-warn is calm Notice (not ErrorNotice)",
+      "pass": true
+    },
+    {
+      "name": "shot notify-warn mirage",
+      "pass": true
+    },
+    {
+      "name": "curtain activated",
+      "pass": true
+    },
+    {
+      "name": "curtain badge visible",
+      "pass": true
+    },
+    {
+      "name": "activation note visible",
+      "pass": true
+    },
+    {
+      "name": "slate label visible",
+      "pass": true
+    },
+    {
+      "name": "Stop still visible with curtain",
+      "pass": true
+    },
+    {
+      "name": "delete blocked on system scene",
+      "pass": true
+    },
+    {
+      "name": "compose reports curtain",
+      "pass": true
+    },
+    {
+      "name": "compose safe slate",
+      "pass": true
+    },
+    {
+      "name": "shot recording+curtain mirage",
+      "pass": true
+    },
+    {
+      "name": "shot mirage",
+      "pass": true
+    },
+    {
+      "name": "shot light",
+      "pass": true
+    },
+    {
+      "name": "shot hc",
+      "pass": true
+    },
+    {
+      "name": "shot studio",
+      "pass": true
+    },
+    {
+      "name": "shot gray",
+      "pass": true
+    },
+    {
+      "name": "shot pink",
+      "pass": true
+    },
+    {
+      "name": "shot hardware",
+      "pass": true
+    }
+  ]
+}

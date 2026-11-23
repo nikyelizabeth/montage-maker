@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 528,
-    "menuEntries": 258,
+    "commands": 538,
+    "menuEntries": 259,
     "withShortcut": 138,
-    "localShortcuts": 154,
-    "commandSearchOnly": 278,
+    "localShortcuts": 158,
+    "commandSearchOnly": 287,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -10269,6 +10269,126 @@
       "permission": null
     },
     {
+      "id": "expr.edit",
+      "label": "Edit expression…",
+      "shortLabel": "Edit expression",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprEdit",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Expressions"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions (Music Video, Labs)",
+          "label": "Expressions",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "expr.enable",
+      "label": "Turn expressions on",
+      "shortLabel": "Expressions on",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprEnable",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions › On (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "On"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions › On (Music Video, Labs)",
+          "label": "On",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "expr.disable",
+      "label": "Turn expressions off",
+      "shortLabel": "Expressions off",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.exprDisable",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › Expressions › On (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "On"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › Expressions › On (Music Video, Labs)",
+          "label": "On",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
       "id": "music.punchIn",
       "label": "Set punch-in at playhead",
       "shortLabel": null,
@@ -10732,6 +10852,50 @@
           "where": "Mixer › Tools › Mastering › Reference A/B",
           "label": "Match loudness",
           "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.mixAssistant",
+      "label": "Mix assistant",
+      "shortLabel": null,
+      "category": "AI",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MixAssistant.focus",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mix assistant",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mix assistant"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mix assistant",
+          "label": "Mix assistant",
+          "via": "registry"
         }
       ],
       "permission": null
@@ -12211,6 +12375,51 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.audioQuantize",
+      "label": "Audio quantize…",
+      "shortLabel": "Quantize…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.openAudioQuantize",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Studio audio clip menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Audio quantize…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Music Studio audio clip menu",
+          "label": "Audio quantize…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {
@@ -15210,6 +15419,187 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Media > Insert credits roll",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.addThreeDModel",
+      "label": "Add 3D model…",
+      "shortLabel": "3D model",
+      "category": "Media",
+      "menus": [
+        "Media > Add 3D model…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "store/layers.addModelFromPicker",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Add 3D model…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.addSolid",
+      "label": "Node view: Add solid node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.addMerge",
+      "label": "Node view: Add merge node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.toggleSelected",
+      "label": "Node view: Enable/disable selected node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.backToLayers",
+      "label": "Node view: Back to layers",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
       "secondaryAccess": [
         "Ctrl K"
       ],

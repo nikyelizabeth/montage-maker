@@ -1,0 +1,100 @@
+{
+ "at": "2026-11-18T23:07:19.400Z",
+ "size": "1366x768",
+ "theme": "mirage",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\cm6-reframe-preview-9-16-mirage-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "preview aspect chips 16:9 / 9:16 / 1:1",
+   "pass": true,
+   "detail": {
+    "shown": true,
+    "ids": [
+     {
+      "label": "16:9",
+      "pressed": "true"
+     },
+     {
+      "label": "9:16",
+      "pressed": "false"
+     },
+     {
+      "label": "1:1",
+      "pressed": "false"
+     }
+    ]
+   }
+  },
+  {
+   "name": "9:16 chip pressed",
+   "pass": true,
+   "detail": {
+    "pressed": "true",
+    "canvas": {
+     "w": 304,
+     "h": 540
+    },
+    "stage": {
+     "w": 0,
+     "h": 0
+    }
+   }
+  },
+  {
+   "name": "saved project resolution still 1920x1080 after 9:16 chip",
+   "pass": true,
+   "detail": "1920x1080"
+  },
+  {
+   "name": "opening resolution was 1920x1080",
+   "pass": true,
+   "detail": "1920x1080"
+  },
+  {
+   "name": "export window opens",
+   "pass": true
+  },
+  {
+   "name": "reframe export finished",
+   "pass": true,
+   "detail": [
+    {
+     "status": "done",
+     "outputs": [
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15.mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15 (vertical).mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15 (square).mp4"
+     ],
+     "error": null,
+     "createdAt": 1795043235617
+    }
+   ]
+  },
+  {
+   "name": "three files: main, (vertical), (square)",
+   "pass": true,
+   "detail": [
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15.mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15 (vertical).mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261118230643\\export\\Montage_2026-11-18_15-07-15 (square).mp4"
+   ]
+  },
+  {
+   "name": "Montage_2026-11-18_15-07-15.mp4: 1920x1080",
+   "pass": true,
+   "detail": "1920x1080x60"
+  },
+  {
+   "name": "Montage_2026-11-18_15-07-15 (vertical).mp4: 608x1080",
+   "pass": true,
+   "detail": "608x1080x60"
+  },
+  {
+   "name": "Montage_2026-11-18_15-07-15 (square).mp4: 1080x1080",
+   "pass": true,
+   "detail": "1080x1080x60"
+  }
+ ]
+}

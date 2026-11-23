@@ -1,0 +1,93 @@
+[
+  {
+    "stage": "harness",
+    "id": "launch 1366x768@100",
+    "status": "fail",
+    "severity": "high",
+    "detail": "A start-up dialog could not be cleared: {\"left\":true,\"log\":[\"Close\"],\"dialog\":\"Media Player\\n✕\\nOpen file(s)…\\nOpen from Library…\\nRECENT\\n\\nNothing played yet in this session.\"}"
+  },
+  {
+    "stage": "harness",
+    "id": "login (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "live (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "capture (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "image (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "harness",
+    "id": "documents (untested: not present in this build)",
+    "status": "untested",
+    "severity": "medium",
+    "detail": "no command, window or feature flag exists for it yet"
+  },
+  {
+    "stage": "driver",
+    "id": "popout-dock-restore",
+    "status": "pass",
+    "severity": "high",
+    "detail": "popOut=true window=true state=[\"properties\"]; project same; layout same"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo add title",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo add transition",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "driver",
+    "id": "undo-redo clip volume",
+    "status": "pass",
+    "severity": "high",
+    "detail": "after undo equals before; after redo equals after"
+  },
+  {
+    "stage": "taskbar",
+    "id": "taskbar work area: window inside the display work area",
+    "status": "pass",
+    "severity": "high",
+    "detail": "work area 5120x1392 at 0,0 (display 5120x1440); window {\"x\":-8,\"y\":0,\"w\":1382,\"h\":776,\"iw\":1382,\"ih\":776}"
+  },
+  {
+    "stage": "taskbar",
+    "id": "taskbar work area: menus, popovers and toasts inside the visible window",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "3 popups measured inside 1382x776; toast measured with a probe element"
+  },
+  {
+    "stage": "layout",
+    "id": "uiScale 150 at 1366x768: layout checks",
+    "status": "pass",
+    "severity": "medium",
+    "detail": "12 surfaces checked at zoom 1.5"
+  }
+]

@@ -33,7 +33,7 @@ export function getMixerTools(): MixerToolsState {
 }
 
 export function setMixerTools(next: MixerToolsState): void {
-  if (next.mode === state.mode) return
+  if (next === state || JSON.stringify(next) === JSON.stringify(state)) return
   persist(next)
 }
 

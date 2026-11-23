@@ -1,0 +1,104 @@
+[
+  {
+    "name": "track inspector open",
+    "pass": true,
+    "detail": {
+      "labs": "{\"labs.inactiveTracks\":true}",
+      "inspector": true,
+      "panel": true,
+      "switch": true,
+      "lowerOpen": "true",
+      "kind": "audioTrack"
+    }
+  },
+  {
+    "name": "inspector switch present",
+    "pass": true
+  },
+  {
+    "name": "both tracks start active",
+    "pass": true,
+    "detail": [
+      false,
+      false
+    ]
+  },
+  {
+    "name": "switch makes selected track inactive",
+    "pass": true,
+    "detail": [
+      true,
+      false
+    ]
+  },
+  {
+    "name": "mixer strip dimmed with header",
+    "pass": true,
+    "detail": [
+      true,
+      false
+    ]
+  },
+  {
+    "name": "undo restores active",
+    "pass": true,
+    "detail": [
+      false,
+      false
+    ]
+  },
+  {
+    "name": "redo restores inactive",
+    "pass": true,
+    "detail": [
+      true,
+      false
+    ]
+  },
+  {
+    "name": "mixer strips visible",
+    "pass": true,
+    "detail": 2
+  },
+  {
+    "name": "bulk buttons appear for 2 picked strips",
+    "pass": true,
+    "detail": {
+      "picked": {
+        "count": 2,
+        "selected": [
+          "ia-A",
+          "ia-B"
+        ]
+      },
+      "bulkOpen": {
+        "labs": "{\"labs.inactiveTracks\":true}",
+        "inspector": true,
+        "panel": true,
+        "switch": true,
+        "lowerOpen": "true",
+        "kind": "audioTrack"
+      }
+    }
+  },
+  {
+    "name": "bulk make active",
+    "pass": true,
+    "detail": [
+      false,
+      false
+    ]
+  },
+  {
+    "name": "bulk make inactive",
+    "pass": true,
+    "detail": [
+      true,
+      true
+    ]
+  },
+  {
+    "name": "help images copied",
+    "pass": true
+  }
+]

@@ -2,7 +2,24 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## FIX-instrument-discoverability: Instrument button on instrument/MIDI/drum track headers
+- Task: FIX-instrument-discoverability
+- Decision: Arrange track headers and the track inspector show an "Instrument" button (preset name, "Sampler" when zones exist, "Drum Rack" for drum tracks). It opens the existing InstrumentPicker + SamplerEditor in a dialog (same setInstrument command); drum tracks open the Drum Rack tab. Piano-roll menu entries stay. Hidden on compact lanes so names are not truncated further.
+- Tier: Secondary
+- Evidence: test/trackInstrumentButton.test.tsx; planning/reports/FIX-instrument-discoverability.md
+
 Format:
+## 2026-11-22 Documents + Video — owner pass repro2 (FIX-ui-owner-pass-studios-repro2)
+- Documents: "Created <kind> document." (and mind map, storyboard, math, PDF) now goes to the app notification toast (`pushToastNotification`) instead of the in-workspace status line; failures stay inline. Shot: owner-pass-documents-created-mirage-1366x768.png (bell badge 1, no `documents-status`).
+- 1-item preview with a 2-panel layout: not reproduced in the harness (fixture had two media items, both panels filled); the preview keeps the layout's panels as drawn. KEEP, no change; revisit only with an owner project that shows it.
+- Wide windows (2560x1440, 5120x1440): Video Quick/Advanced and Music Video keep their gutters; no padding change.
+
+## 2026-11-22 Music — Mixer owner pass (FIX-mixer-layout-owner-pass; broken-things pass only, Mixer V3 redesign follows)
+- Task: FIX-mixer-layout-owner-pass · Lane A · Agent: Claude. Tier: Flexible (placement, grouping, labels), brand/visual identity untouched.
+- What: (1) Mix page strips (92-176 px) are followed directly by Master and the LUFS card (MixerV2), no isolated Master at the far edge. (2) Tools area is a grid of whole panels (auto-fit 280 px columns, Monitoring/Mastering two columns wide), panel headings left-aligned, no sideways scroll; docked Tools capped at 32vh/300 px and, on windows under 820 px high, the strip board keeps 340 px and the Mix page scrolls to the Tools. (3) The unfinished Master assistant (Warm/Balanced/Open/Create master) is removed from the UI until the DSP exists. (4) GR/WIDTH/PHASE label column widened (WIDTH no longer cut to "WIDTI"); values stay "—" until the engine reports them. (5) Strip and tool numbers use the UI font with tabular figures (segment font read 0.0 as 8.8). (6) Filter tabs never wrap. (7) Empty insert slots show "+" (not "–"); the pan ring carries a "Pan" caption.
+- Why: owner photos 2026-11-22 (planning/reports/owner-shots-20261122/mixer-*.jpg) showed dead space, clipped tool panels and unfinished controls shown as clickable.
+- Deferred to Mixer V3: insert slot chips, send redesign, real width/phase meters.
+
 ## 2026-11-19 Home + Video — editor entry points Quick / Story / Timeline (CE-entry-points-design, PROPOSAL: owner sign-off pending)
 - Task: CE-entry-points-design · Lane A · Agent: claude-opus
 - What (boards EntryHomeV1, EntryQuickV1, EntryStoryV1, EntryStoryTextV1, EntryTimelineV1, EntryHandoffV1): Home asks "What are you making?" (the existing Video / Music / Music Video create cards) then "How do you want to start?" (Quick / Story / Timeline cards) with "Start this way next time". In the studio bar, right of the studio pill + project name, one segmented "Edit as" control Quick | Story | Timeline (also View > Edit as and Ctrl K). Quick = existing QuickView steps + montage recipe; Story = existing Storyboard cards promoted to a full view (+ Text view only when a transcript exists); Timeline = existing Advanced view. A view-only timeline strip stays under Quick and Story. Going back to Quick after timeline edits asks: Keep my edits (default) / Rebuild a new cut as a new version (old cut kept).
@@ -305,3 +322,15 @@ Format:
 - Why better: a gap is visible before the user cuts to it; nothing silently plays black.
 - Tier: Flexible
 - Evidence: test/multicamGap.test.ts; planning/app/checks/mc-switch-ui.mjs (third angle with no source); planning/app/shots/mc-switch-bar-1366x768.png.
+
+## UIREVIEW-mixer-owner-pass: docked tools must not starve strips
+- Task: UIREVIEW-mixer-owner-pass
+- Decision: strips (Primary) keep full height; docked tools (Secondary) get a capped, scrolling area; floating panel sizes to its content.
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-mixer-owner-pass.md
+
+## UIREVIEW-FIX-mixer-owner-pass-review: strip output row is Primary, tools must not clip it
+- Task: UIREVIEW-FIX-mixer-owner-pass-review
+- Decision: the docked tools cap fixed the fader and M/S/R rows but still clips the strip output row and, at 1366x768, hides the tools below the fold. Parked in queue-hold (review-loop cap).
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-FIX-mixer-owner-pass-review.md

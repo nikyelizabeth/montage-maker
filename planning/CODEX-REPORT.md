@@ -1,14 +1,13 @@
-# CODEX-REPORT: UIREVIEW-BRANCH-UI-fix
+# CODEX-REPORT: UIREVIEW-AU-mix-tools-fix
 
 Agent: claude-opus
 Result: done
 
-Journey status: Branches journey unchanged (builder harness 30/30: create, switch, compare, merge with conflict, history, delete confirm, File > Branches). No regression; review-only task.
+Journey status: no journey stage changed (the Mix assistant still waits for a production analysis feed, a separate task); no regression.
 
-Verdict: **PASS** (last review round, cap). Every high/medium finding of UIREVIEW-BRANCH-UI is resolved in the real app. Low leftovers are in `planning/queue-hold/2100a141c-POLISH-v5-BRANCH-UI-leftovers.md`.
+- Verdict **PASS** (0 high, 0 medium, 4 low). Round-1 findings M1, M2 and L1–L4 are verified fixed in code and the DOM tests.
+- Low items (stale status line, Apply above its list, "Master · Master" label, help page order) are in ONE polish file: planning/queue-hold/2200a12eb-POLISH-AU-mix-tools.md. Review-loop cap, so no new fix round.
+- Harness paused (NO-APP-HARNESS): the theme shots and the 1280x800/1366x768 pixel checks are untested and owed in the polish file.
+- No product code changed. No tests run (review-only task).
 
-Full report: `planning/reports/UIREVIEW-BRANCH-UI-fix.md` (32 images read, finding table D1-D9/U1-U5, new low observations L1-L5, usability table).
-
-Tests: none run (no code changed).
-
-Manager: write the BRANCH-UI SIGNOFF line; delete `planning/queue-hold/2100b21b-UIREVIEW-BRANCH-UI-fix-waiting.md` (superseded).
+Full report: `planning/reports/UIREVIEW-AU-mix-tools-fix.md`.

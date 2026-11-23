@@ -28,6 +28,7 @@ import { markdownPreviewSafe, safeViewerFor } from '../../../../shared/documents
 import { Button, TextArea, TextField } from '../../ui'
 import { EmptyState } from '../EmptyState'
 import { useProjectState } from '../../store/project'
+import { pushToastNotification } from '../../store/notifications'
 import {
   deleteDocument,
   discardDocumentDraft,
@@ -190,6 +191,8 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
       />
 
+      <details className="documents-tools" data-testid="documents-tools">
+        <summary>Tools: outline, lyrics, links, tasks, versions, chords</summary>
       <DocumentsTimingAside
         text={body.text}
         format={body.format}
@@ -229,6 +232,7 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         showChordTrack={show.showChordTrack}
         onShowChordTrack={setShow.setShowChordTrack}
       />
+      </details>
 
       {body.format === 'markdown' && (
         <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
@@ -267,12 +271,13 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const [ws, setWs] = useState<DocumentsWorkspaceState>(() => emptyWorkspaceState(readOnly))
   const [status, setStatus] = useState('')
   const [caret, setCaret] = useState(0)
-  const [showOutline, setShowOutline] = useState(true)
+  // Panels start closed; the toggles inside "Tools" open them (pressed look).
+  const [showOutline, setShowOutline] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
-  const [showBacklinks, setShowBacklinks] = useState(true)
-  const [showTasks, setShowTasks] = useState(true)
-  const [showVersions, setShowVersions] = useState(true)
-  const [showChordTrack, setShowChordTrack] = useState(true)
+  const [showBacklinks, setShowBacklinks] = useState(false)
+  const [showTasks, setShowTasks] = useState(false)
+  const [showVersions, setShowVersions] = useState(false)
+  const [showChordTrack, setShowChordTrack] = useState(false)
 
   useEffect(() => {
     setWs((s) => reconcileTabs({ ...s, readOnly }, block))
@@ -303,7 +308,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus(
+    pushToastNotification(
       format === 'script' ? 'Created script document.' : format === 'markdown' ? 'Created Markdown document.' : 'Created text document.'
     )
   }
@@ -315,7 +320,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created mind map.')
+    pushToastNotification('Created mind map.')
   }
 
   const createStoryboard = (): void => {
@@ -325,7 +330,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created storyboard.')
+    pushToastNotification('Created storyboard.')
   }
 
   const createMath = (): void => {
@@ -335,7 +340,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
       return
     }
     setWs((s) => openTab(s, id))
-    setStatus('Created math document.')
+    pushToastNotification('Created math document.')
   }
 
   const createPdf = (): void => {
@@ -346,7 +351,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
         return
       }
       setWs((s) => openTab(s, id))
-      setStatus('Created PDF document.')
+      pushToastNotification('Created PDF document.')
     })()
   }
 

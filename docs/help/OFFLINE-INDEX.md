@@ -75,5 +75,11 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | image-thumbnails | Thumbnail maker | [image/thumbnails.md](image/thumbnails.md) | thumbnail, template, A/B | New file only |
 | image-social | Social templates | [image/social-templates.md](image/social-templates.md) | cover, banner, story, post | Gallery starters |
 | image-culling | Ratings, flags and compare | [image/culling-ratings.md](image/culling-ratings.md) | stars, pick, reject, colour, compare | Library culling |
+| video-3d-compositing | 3D layers, cameras, lights and models | [video/3d-compositing.md](video/3d-compositing.md) | 3D, glTF, GLB, OBJ, camera, lights, material, Add 3D model, FBX refused | 1.8.4b; inspector working view; preview/export paint not yet |
+| video-node-compositing | Node view (layer stack) | [video/node-compositing.md](video/node-compositing.md) | node view, merge, solid, layer stack, node-only | 1.8.4b; second view, one evaluator |
+| video-expressions | Expressions (not yet in the UI) | [video/expressions.md](video/expressions.md) | expression, sandbox, wiggle, not After Effects | Core only; EXPRb for UI; AE dialect deferred |
+| tutorial-first-3d-layer | First 3D layer | [tutorials/first-3D-layer.md](tutorials/first-3D-layer.md) | 3D tutorial, orbit, dolly | 1.8.4b journey (working view) |
+| tutorial-import-gltf-light | Import glTF and light it | [tutorials/import-gltf-light.md](tutorials/import-gltf-light.md) | glTF, lights, intensity | 1.8.4b journey |
+| tutorial-node-view | Try Node view | [tutorials/node-view.md](tutorials/node-view.md) | node view tutorial, Add solid, Back to layers | 1.8.4b journey |
 
 Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, `live/`, `capture/`, `documents/`, `image/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

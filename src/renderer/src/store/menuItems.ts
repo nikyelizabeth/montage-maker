@@ -82,7 +82,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor',
   // REVIEW-1.6.17 M1: Media › Generators / Ctrl K (handlers live in App.tsx).
-  'media.insertColourBars', 'media.insertSolidMatte', 'media.insertGradientMatte', 'media.insertCountdown', 'media.insertCredits', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open', 'search.everything',
+  'media.insertColourBars', 'media.insertSolidMatte', 'media.insertGradientMatte', 'media.insertCountdown', 'media.insertCredits', 'media.addThreeDModel', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open', 'search.everything',
   'edit.undo', 'edit.redo', 'edit.history', 'prefs.open', 'prefs.aiProviders', 'prefs.localModels',
   'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.exchangeSave', 'music.exchangeOpen', 'music.audioCd', 'music.cancelBounce',
   // REACH-16: play/record must be App-bound so Edit › Playback resolves while Music Studio is selected (Lazy MusicWorkspace binds too late for the first menu paint).

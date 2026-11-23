@@ -1,0 +1,66 @@
+{
+  "size": "1366x768",
+  "checks": {
+    "open": {
+      "ok": true,
+      "aria": "Value graph: Volume",
+      "mode": "value",
+      "keys": 3,
+      "zoomIn": true,
+      "zoomOut": true,
+      "valueBtn": true
+    },
+    "select": {
+      "ok": true,
+      "selected": 1,
+      "pressed": "true",
+      "aria": "Volume keyframe at 0.50 s, value -6"
+    },
+    "zoom": {
+      "ok": true,
+      "changed": true,
+      "before": "M36.0 83.1 L41.5 83.1 L47.0 83.1 L52.5 8",
+      "after": "M36.0 84.5 L41.5 88.1 L47.0 91.8 L52.5 9"
+    },
+    "speed": {
+      "ok": true,
+      "mode": "speed"
+    },
+    "valueBack": {
+      "ok": true
+    },
+    "keysStable": {
+      "ok": true,
+      "n": 3
+    },
+    "quickValue": {
+      "ok": true,
+      "labels": [
+        "Volume keyframe at 0.50 s, value -6",
+        "Volume keyframe at 2.00 s, value -18",
+        "Volume keyframe at 4.00 s, value 0"
+      ],
+      "missing": []
+    }
+  },
+  "shots": [
+    "fx-sf2-graph-mirage-1366x768.png",
+    "fx-sf2-graph-light-1366x768.png",
+    "fx-sf2-graph-hc-1366x768.png",
+    "fx-sf2-graph-studio-1366x768.png",
+    "fx-sf2-graph-hardware-1366x768.png",
+    "fx-sf2-graph-gray-1366x768.png",
+    "fx-sf2-graph-pink-1366x768.png"
+  ],
+  "ok": true,
+  "pass": {
+    "open": true,
+    "a11y": true,
+    "select": true,
+    "zoom": true,
+    "speed": true,
+    "keys": true,
+    "quickValue": true,
+    "shots": true
+  }
+}

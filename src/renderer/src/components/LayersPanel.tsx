@@ -20,7 +20,9 @@ import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { adjustmentGradeOf, isAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
-import { addAdjustmentLayer, addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { NodeCompPanel } from './nodecomp/NodeCompPanel'
+import { Scene3DPanel } from './scene3d/Scene3DInspector'
+import { addAdjustmentLayer, addLayerFiles, addModelFromPicker, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import * as store from '../store/project'
 import { useSelection } from '../store/selection'
 import { BLEND_LABELS, OverlayRuleFields } from './OverlayRuleFields'
@@ -131,7 +133,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
       </div>
       {failed.length > 0 && (
         <p className="warn-text small">
-          Couldn't read {failed.length === 1 ? failed[0].split(/[\\/]/).pop() : `${failed.length} files`} as a picture or video.
+          Couldn't add {failed.length === 1 ? failed[0].split(/[\\/]/).pop() : `${failed.length} files`} as a layer.
         </p>
       )}
       {layers.length === 0 ? (
@@ -193,6 +195,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
           })}
         </ul>
       )}
+      <NodeCompPanel layers={layers} locked={!!layer?.locked} />
       {layer && <LayerInspector key={layer.id} project={p} layer={layer} presets={presets} onPresets={onPresets} />}
       <h4>Repeated inside panels</h4>
       <p className="hint">
@@ -316,6 +319,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   return (
     <div className="layer-inspector">
       {problem && <p className="warn-text small">{problem}</p>}
+      {l.threeD && <Scene3DPanel scene={l.threeD} locked={locked} time={Math.max(0, (activePreview()?.now() ?? 0) - l.start)} onScene={(threeD, label, key) => set({ threeD }, label, key)} onAddModel={() => void addModelFromPicker()} />}
       <label className="field">
         <span>Name</span>
         <input type="text" value={l.name} disabled={locked} title={tip('Name shown in the layer list (not drawn on the video)')} onChange={(e) => set({ name: e.target.value }, 'Rename layer', 'name')} />

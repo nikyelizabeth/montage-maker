@@ -76,6 +76,8 @@ export interface HubRecentCardProps {
   onToggleFavourite: () => void
   /** Real health from a Today/next-step snapshot; omitted when the project was never inspected. */
   health?: { label: string; tone: 'ok' | 'warn' | 'info' }
+  /** Folder name shown under a title that several recent projects share. */
+  folderHint?: string
 }
 
 export function HubRecentCard({
@@ -100,7 +102,8 @@ export function HubRecentCard({
   onLockNow,
   favourite,
   onToggleFavourite,
-  health
+  health,
+  folderHint
 }: HubRecentCardProps): React.JSX.Element {
   const kind = recentKind(recentMeta, file) as HomePreviewKind
   const protect: HomeCardProtectState = homeCardProtectState({ locked, file, openFile, openProtected, openLocked })
@@ -249,8 +252,9 @@ export function HubRecentCard({
   const badges: HomeCardBadge[] = []
   if (kindLabel) badges.push({ id: 'kind', label: kindLabel, tone: 'kind' })
   if (health) {
-    const healthLabel = health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`
-    badges.push({ id: 'health', label: healthLabel, title: health.label, tone: health.tone })
+    const healthLabel = health.tone === 'ok' ? `✓ ${health.label}` : health.tone === 'warn' ? `⚠ ${health.label}` : health.label
+    const title = /coverage/.test(health.label) ? `${health.label}: part of the song has no video clip under it. Open the project to fill it.` : health.label
+    badges.push({ id: 'health', label: healthLabel, title, tone: health.tone })
   }
   if (protect === 'locked' || protect === 'unlocked') {
     badges.push({
@@ -322,7 +326,10 @@ export function HubRecentCard({
           </span>
         </span>
         {!renaming && <span className="hub-recent-name">{stem(file)}</span>}
-        <span className="hub-recent-meta">{recentMetaLine(recentMeta, file, Date.now())}</span>
+        <span className="hub-recent-meta">
+          {folderHint ? `${folderHint} · ` : ''}
+          {recentMetaLine(recentMeta, file, Date.now())}
+        </span>
       </button>
       {renaming && (
         <span className="name-edit hub-recent-rename" data-hub="recent-rename">

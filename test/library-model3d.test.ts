@@ -49,6 +49,11 @@ test('placing a model: overlay probe stages the scene; the layer carries threeD 
     await writeFile(path.join(dir, 'bad.glb'), Buffer.from('not a model'))
     const picked = [path.join(dir, 'tri.obj'), path.join(dir, 'bad.glb')]
     assert.equal(await stageOverlayModel(picked[1], picked), null, 'a corrupt model fails cleanly')
+    // The reason is handed back, never swallowed (the FBX message itself is asserted in the 3d-ui harness check).
+    const why: string[] = []
+    await stageOverlayModel(picked[1], picked, (msg) => why.push(msg))
+    assert.equal(why.length, 1)
+    assert.ok(why[0].length > 0)
     const m = (await stageOverlayModel(picked[0], picked))!
     assert.equal(m.name, 'tri.obj')
     const layer = modelLayer(m, 'L1', { start: 1, duration: 5 })

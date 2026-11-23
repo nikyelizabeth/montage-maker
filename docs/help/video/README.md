@@ -22,6 +22,9 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Freeze, reverse and boomerang](freeze-reverse-boomerang.md) — reverse, forward/back boomerang, freeze frame at playhead
 - [Film look](film-look.md) — Grain, Soft glow, and Vignette (first-slice film-style looks; no brand names)
 - [Blend modes](blend-modes.md) — overlay / background layer blend registry (preview = export; no brand names)
+- [3D layers](3d-compositing.md) — glTF/GLB/OBJ as a layer; inspector viewport, camera / lights / material / model (preview/export paint not yet; FBX refused)
+- [Node view](node-compositing.md) — second view of the layer stack (one evaluator; node-only drafts session-only)
+- [Expressions](expressions.md) — sandboxed core only; no UI yet (not After Effects–compatible; no tracker producer)
 - [Luma key](luma-key.md) — threshold / softness / invert on clips, overlays and panels (preview = export; colour key later)
 - [Adjustment layers](adjustment-layers.md) — grade everything beneath within range + mask (shared GradeSpec; preview = export)
 - [Picture-in-picture](picture-in-picture.md) — corner insets S/M/L, side-by-side / top-bottom splits; overlay Place + add panel (no silent media)

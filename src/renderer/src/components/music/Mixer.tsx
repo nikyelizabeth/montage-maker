@@ -8,8 +8,11 @@ import {
   closeMixerTools,
   dockMixerTools,
   openMixerTools,
+  resetMixerToolsFloat,
+  setMixerToolsFloat,
   undockMixerTools
 } from '../../../../shared/music/mixerTools'
+import { FloatingPanel, type FloatHandleProps } from '../../ui/FloatingPanel'
 import { getMixerTools, setMixerTools, useMixerTools } from '../../store/mixerTools'
 import './mixer.css'
 import { DetailsMenu } from '../../ui/DetailsMenu'
@@ -29,6 +32,8 @@ import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../.
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { requestRemoveTrack } from '../../store/musicRemoveTrack'
+import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
@@ -49,6 +54,7 @@ import { SnapshotMenu, StripSnapshotAb } from './snapshotPanel'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
+import { readExprBindings, setExprBindings } from '../../../../shared/expressions/wiring'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
 import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -434,7 +440,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
   )
 }
 
-function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
+function StripTools({ section, track, folded, pinIndex, setWhy, children }: { section: MusicSection; track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
   const [presetMode, setPresetMode] = useState<'save' | 'apply' | null>(null)
   return (
     <DetailsMenu className="mx-menu" data-testid="mixer-menu" summaryLabel={`Strip menu of ${track.name}`} summaryTitle="Details, style, note, hide and pin of this strip">
@@ -485,6 +491,11 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
           <Button className="mx-preset" data-testid="mixer-preset-apply" aria-label={`Apply a preset to ${track.name}`} title="Apply a saved preset to this strip (one undo step)" disabled={track.locked === true} onClick={() => setPresetMode('apply')}>Apply preset…</Button>
         </>
       )}
+      {track.type === 'bus' || track.type === 'aux' ? (
+        <Button className="mx-delete" kind="danger" data-testid="mixer-delete-track" disabled={track.locked === true || isViewWindow()} aria-label={`Delete ${track.type === 'bus' ? 'group' : 'return'} track ${track.name}`} title={track.type === 'bus' ? 'Delete this group track; its tracks go back to the master output (Undo restores it)' : 'Delete this return track; sends to it are removed (Undo restores them)'} onClick={() => setWhy(requestRemoveTrack(section, track.id))}>
+          {track.type === 'bus' ? 'Delete group track…' : 'Delete return track…'}
+        </Button>
+      ) : null}
       {presetMode ? <TrackPresetDialog mode={presetMode} trackId={track.id} trackName={track.name} onClose={() => setPresetMode(null)} /> : null}
       {children}
     </div>
@@ -659,7 +670,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       </div>
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {track.frozen ? <FrozenControl section={section} track={track} setWhy={setWhy} /> : null}
-      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+      <StripTools section={section} track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
         {track.type !== 'folder' ? (
           <StripSnapshotAb section={section} trackId={track.id} trackName={track.name} locked={track.locked === true} />
         ) : null}
@@ -781,6 +792,12 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const [modulationOpen, setModulationOpen] = useState(false)
   // > 0: opened by "Modulate picture…" (lands on the picture picker); bumped per run so a second run re-focuses an open dialog
   const [pictureFocus, setPictureFocus] = useState(0)
+  const [exprFocus, setExprFocus] = useState(false)
+  const setAllExpressions = (on: boolean): void => {
+    const s = sectionRef.current
+    const list = readExprBindings(s)
+    if (list.some((b) => b.enabled !== on)) musicCommand(setExprBindings(list.map((b) => ({ ...b, enabled: on })), on ? 'Enable expressions' : 'Disable expressions'))
+  }
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -843,6 +860,10 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     'music.modulation': { run: () => setModulationOpen(true) },
     // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
     'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
+    // EXPRb: held commands. edit opens the dialog on the expression field; enable/disable switch every expression in one undo step.
+    'expr.edit': { run: () => { setExprFocus(true); setPictureFocus((n) => n + 1); setModulationOpen(true) } },
+    'expr.enable': { run: () => setAllExpressions(true) },
+    'expr.disable': { run: () => setAllExpressions(false) },
     'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
@@ -905,6 +926,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   }
   return (
     <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+      {docked ? null : <RemoveTrackDialog />}
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer</h3>
         {!docked ? (
@@ -1042,7 +1064,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
-      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? 'picture' : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0) }} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? (exprFocus ? 'expression' : 'picture') : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0); setExprFocus(false) }} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
@@ -1101,8 +1123,8 @@ function MixerToolsPanel({
       <TunerPanel />
     </div>
   )
-  const head = (undocked: boolean): React.JSX.Element => (
-    <div className="mixer-tools-head" data-testid="mixer-tools-head">
+  const head = (undocked: boolean, handle?: FloatHandleProps): React.JSX.Element => (
+    <div {...handle} className={`mixer-tools-head${handle ? ' ' + handle.className : ''}`} data-testid="mixer-tools-head">
       <span className="mixer-tools-title">{undocked ? 'More tools' : 'Tools'}</span>
       <span className="mixer-tools-actions">
         {undocked ? (
@@ -1140,10 +1162,21 @@ function MixerToolsPanel({
 
   if (tools.mode === 'undocked') {
     const float = (
-      <aside className="mixer-tools-float" data-testid="mixer-tools" data-mode="undocked" role="dialog" aria-label="More tools">
-        {head(true)}
-        {body}
-      </aside>
+      <FloatingPanel
+        className="mixer-tools-float"
+        testId="mixer-tools"
+        label="More tools"
+        rect={tools.float}
+        onChange={(r) => setMixerTools(setMixerToolsFloat(getMixerTools(), r))}
+        onReset={() => setMixerTools(resetMixerToolsFloat(getMixerTools()))}
+      >
+        {(handle) => (
+          <>
+            {head(true, handle)}
+            {body}
+          </>
+        )}
+      </FloatingPanel>
     )
     return (
       <>
@@ -1169,7 +1202,7 @@ function MixerToolsPanel({
       }}
     >
       <summary className="mixer-tools-sum">
-        <span className="mixer-tools-sum-text">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</span>
+        <span className="mixer-tools-sum-text">Tools <InfoTip topic="mixer tools">Recorder, monitoring, meters, mastering, metronome, tuner and memory locations.</InfoTip></span>
         <span
           className="mixer-tools-sum-actions"
           onClick={(e) => e.preventDefault()}

@@ -1,0 +1,128 @@
+{
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-media-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-media-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-media-hc-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-bookmarks-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-bookmarks-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-bookmarks-hc-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-history-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-history-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-history-hc-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-settings-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-settings-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-settings-hc-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-security-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-security-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-security-hc-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-locked-mirage-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-locked-light-1440x900.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\fix-browser-locked-hc-1440x900.png"
+ ],
+ "checks": {
+  "media": [
+   {
+    "title": "Waves on pebbles",
+    "thumb": true,
+    "reason": null
+   },
+   {
+    "title": "Gulls over harbour",
+    "thumb": true,
+    "reason": null
+   },
+   {
+    "title": "Wind on dunes",
+    "thumb": true,
+    "reason": null
+   },
+   {
+    "title": "Harbour bells",
+    "thumb": true,
+    "reason": null
+   },
+   {
+    "title": "Rain on sea",
+    "thumb": false,
+    "reason": "No preview: this picture format is not previewed (only PNG and JPEG)"
+   },
+   {
+    "title": "Coast timelapse",
+    "thumb": false,
+    "reason": "No preview: the video has no poster and has not played yet"
+   },
+   {
+    "title": "Waves on pebbles (WAV)",
+    "thumb": false,
+    "reason": "No preview: audio has no picture"
+   },
+   {
+    "title": "Live coast stream",
+    "thumb": false,
+    "reason": "No preview: streamed video"
+   }
+  ],
+  "bookmarks": {
+   "panel": "bookmarks",
+   "tabStrip": false
+  },
+  "history": {
+   "panel": "history",
+   "tabStrip": false
+  },
+  "settingsMenu": true,
+  "settings": {
+   "panel": "settings",
+   "protectGone": true,
+   "link": true
+  },
+  "security": {
+   "tab": [
+    "Browser"
+   ],
+   "section": true,
+   "text": "LOCK THE BROWSER\nBrowser starts locked and asks for your PIN or password\n\nYou can also lock it any time with the Lock button in the Browser. It is an access lock; it does not encrypt the Browser data."
+  },
+  "locked": {
+   "card": true,
+   "keys": 12,
+   "tabs": 0,
+   "address": false,
+   "bar": false,
+   "media": 0,
+   "history": false,
+   "text": " The Browser is locked\nBrowser\nEnter your PIN\n0 of 4 to 8 digits entered\n1\n2\n3\n4\n5\n6\n7\n8\n9\n⌫\n0\n✓\n\nPages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does ",
+   "snap": "{\"state\":{\"locked\":true,\"canProtect\":true,\"tabs\":[],\"active\":null,\"windowId\":1,\"windows\":[],\"private\":false},\"data\":null}"
+  },
+  "pageViews": 0,
+  "wrongPin": {
+   "error": "That PIN or password is not right.",
+   "locked": true
+  },
+  "rightPin": {
+   "error": null,
+   "locked": false
+  },
+  "reopened": {
+   "tabs": [
+    "Coastal Ambience"
+   ],
+   "address": "http://127.0.0.1:58293/packs/coastal-ambience"
+  }
+ },
+ "pin": true,
+ "nav": {
+  "found": true,
+  "tabs": 1
+ },
+ "bookmarks": {
+  "bar": true,
+  "all": true,
+  "chips": 2
+ },
+ "load": {
+  "value": "http://127.0.0.1:58293/packs/coastal-ambience",
+  "home": true,
+  "media": "Media"
+ }
+}

@@ -100,7 +100,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
   { family: 'spaces', ops: ['setSpaces'] },
   { family: 'vcas', ops: ['setVcas', 'setMacros'] },
-  { family: 'modulation', ops: ['setModulation', 'setVisualModulation'] },
+  { family: 'modulation', ops: ['setModulation', 'setVisualModulation', 'setExprBindings'] },
   { family: 'mixSnapshots', ops: ['setMixSnapshots'] },
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },

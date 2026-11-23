@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders",
+      "pass": true
+    },
+    {
+      "name": "import open button",
+      "pass": true
+    },
+    {
+      "name": "import dialog",
+      "pass": true
+    },
+    {
+      "name": "fixture parsed into report",
+      "pass": true
+    },
+    {
+      "name": "issues list present",
+      "pass": true
+    },
+    {
+      "name": "apply enabled",
+      "pass": true
+    },
+    {
+      "name": "shot mirage",
+      "pass": true
+    },
+    {
+      "name": "shot light",
+      "pass": true
+    },
+    {
+      "name": "shot hc",
+      "pass": true
+    },
+    {
+      "name": "apply import",
+      "pass": true
+    },
+    {
+      "name": "dialog closed after apply",
+      "pass": true
+    }
+  ]
+}

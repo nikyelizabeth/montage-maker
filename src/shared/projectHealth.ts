@@ -46,7 +46,7 @@ export function projectHealth(input: ProjectNextStepInput): ProjectHealth {
     }
   }
   if (step.kind === 'coverage') {
-    return { status: 'coverage', label: step.label, tone: 'warn' }
+    return { status: 'coverage', label: step.label, tone: 'info' }
   }
   if (step.kind === 'export') {
     return { status: 'export', label: step.label, tone: 'info' }
@@ -74,7 +74,7 @@ export function healthFromNextStep(kind: NextStepKind, label: string): ProjectHe
     const m = /^finish\s+(.+)\s+comp$/i.exec(label)
     return { status: 'comp', label: m ? `unsaved ${m[1]} stems` : 'unsaved stems', tone: 'warn' }
   }
-  if (kind === 'coverage') return { status: 'coverage', label, tone: 'warn' }
+  if (kind === 'coverage') return { status: 'coverage', label, tone: 'info' }
   if (kind === 'export') return { status: 'export', label, tone: 'info' }
   if (kind === 'suggestion') return { status: 'suggestion', label, tone: 'info' }
   return { status: 'healthy', label: 'healthy', tone: 'ok' }

@@ -624,9 +624,9 @@ h3:first-child {
 .music-main > * { flex-shrink: 0; min-width: 0; }
 /* POLISH-B4b E5a P2: Mix page pins Add / Tools; the board scrolls so buttons are never half-cut under the editors list. */
 .music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow-x: auto; overflow-y: hidden; display: flex; flex-direction: column; flex-wrap: nowrap; }
-/* UX audit F22: on the Mix page the strips share the free width (92px up to 160px each); the master keeps the right edge. */
-.music-body[data-mode='mix'] > .mixer .mx-strips { flex: 1 1 auto; min-width: 0; }
-.music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 92px; width: auto; max-width: 160px; }
+/* UX audit F22 + owner pass 2026-11-22: strips use 92px up to 176px each and the Master follows the last strip (MixerV2), never isolated at the far edge. */
+.music-body[data-mode='mix'] > .mixer .mx-strips { flex: 0 1 auto; min-width: 0; }
+.music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 120px; width: auto; max-width: 176px; }
 .music-body > .music-main:empty { display: none; } /* Mix view: strips start at the left edge (no empty column) */
 .split-handle-v { width: 6px; flex: none; cursor: col-resize; background: var(--border); touch-action: none; }
 .split-handle-v:hover, .split-handle-v:focus-visible { background: var(--accent); outline: none; }
@@ -1073,7 +1073,7 @@ summary.monitor-box-head { cursor: pointer; }
 /* Empty meter: a subtle dark groove (no signal); the level gradient below shows only when there is a level. */
 .mixer .mx-meters .mu-meter.v { background: linear-gradient(to top, var(--bg) 0%, var(--panel) 100%); border-color: transparent; border-radius: 3px; }
 .mixer .mx-meters .mu-meter-bar { background: linear-gradient(to top, var(--ok) 0%, var(--ok) 55%, var(--warn) 80%, var(--danger) 100%); background-size: 100% var(--mx-fader-h, 140px); background-position: bottom; }
-.mixer .mx-strip .mu-readout[data-testid="mixer-db"], .mixer .mx-strip .mx-value { font-family: var(--font-family-counter); color: var(--text); }
+.mixer .mx-strip .mu-readout[data-testid="mixer-db"], .mixer .mx-strip .mx-value { font-family: var(--font-family-ui); font-variant-numeric: tabular-nums; color: var(--text); } /* owner pass: segment font read 0.0 as 8.8 */
 .mixer .mx-strip .mu-toggles { justify-content: center; gap: 2px; }
 .mixer .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }
@@ -3419,6 +3419,22 @@ button.link:hover {
 .jobs-toolbar .bg-controls label {
   white-space: nowrap;
 }
+.jobs-toolbar .bg-controls-tip {
+  display: inline-flex;
+}
+/* Below ~1600 px the toolbar is two tidy rows: Render queue + Performance, then background work. */
+@media (max-width: 1600px) {
+  .jobs-toolbar {
+    row-gap: 10px;
+  }
+  .jobs-toolbar-advanced {
+    flex-basis: 100%;
+    padding-left: 0;
+    border-left: 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+}
 .empty-state {
   display: flex;
   align-items: center;
@@ -5033,15 +5049,54 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 .quick-pane[data-n='5'] {
   max-width: 720px;
 }
-@media (min-width: 1500px) {
-  /* Steps 1 and 2 side by side. */
-  .quick[data-step='1'] .quick-pane[data-n='2'],
-  .quick[data-step='2'] .quick-pane[data-n='1'] {
-    display: flex;
-  }
-  .quick-pane[data-n='2'] {
-    flex: 0 0 440px;
-  }
+/* FIX-ui-owner-pass-studios: only the current step is shown at every width (the side-by-side step 2 column is gone),
+   so the media grid of step 1 uses the whole page. Standard page gutter keeps content off the window edge. */
+.quick-pane[data-n='2'] {
+  max-width: 720px;
+}
+.steps,
+.quick-body,
+.quick-nav {
+  padding-inline: var(--space-7);
+}
+.quick-pane {
+  box-sizing: border-box;
+}
+/* Item length rows: value and unit on one row with a sensible width, not a full-width input with the unit below. */
+.quick-pane .settings .field input {
+  width: 88px;
+  flex: 0 0 auto;
+}
+.quick-pane .settings .field select {
+  width: auto;
+  flex: 0 1 180px;
+  min-width: 0;
+}
+.documents-tools > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  margin: var(--space-4) 0;
+}
+/* Toggles read as pressed (accent border + soft fill) with normal text, not dim orange on dark. */
+.documents-tools .ui-btn.is-selected {
+  color: var(--text);
+  background: var(--state-selected);
+  border-color: var(--accent);
+}
+/* Selected list item / tab: .ui-btn.is-selected swaps the fill to the soft tint but primary keeps its on-accent
+   text (white in Light), so it read as white on pale pink. Normal text on the tint, accent border, in every theme. */
+.documents-workspace .ui-btn-primary.is-selected {
+  color: var(--text);
+  background: var(--state-selected);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.documents-workspace {
+  box-sizing: border-box;
+  padding: var(--space-5) var(--space-7);
+  min-width: 0;
+  overflow: auto;
 }
 .pane-media > .section.open,
 .pane-preview > .section.open,
@@ -6404,6 +6459,105 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 .layer-inspector {
   border-top: 1px solid var(--border);
   padding-top: 6px;
+}
+/* 3D viewport + inspector (3D-UI): tokens only, so every theme reads. */
+.scene3d-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.scene3d-viewport {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scene3d-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: var(--border-thin) solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.scene3d-stage:active {
+  cursor: grabbing;
+}
+.scene3d-stage[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.scene3d-stage:focus-visible {
+  outline: var(--border-thick) solid var(--accent);
+  outline-offset: 1px;
+}
+.scene3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: auto;
+}
+/* NODE-comp: node view of the layer stack */
+.nodecomp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nodecomp-scroll {
+  overflow: auto;
+  max-height: 260px;
+  border: var(--border-thin) solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.nodecomp-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.nodecomp-node {
+  cursor: pointer;
+}
+.nodecomp-node rect {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.nodecomp-node.is-selected rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.nodecomp-node:focus-visible {
+  outline: var(--border-thick) solid var(--accent);
+}
+.nodecomp-node.is-disabled {
+  opacity: 0.5;
+}
+.nodecomp-kind {
+  fill: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.nodecomp-name {
+  fill: var(--text);
+  font-size: 11px;
+}
+.nodecomp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nodecomp-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scene3d-bar {
+  display: flex;
+  gap: 6px;
 }
 .layer-handles {
   position: absolute;
@@ -11463,7 +11617,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-health-badge { font-size: var(--font-xs); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--warn); color: var(--bg); box-shadow: var(--shadow-1); }
 .hub-health-badge.tone-ok { background: var(--ok); color: var(--bg); }
 .hub-health-badge.tone-warn { background: var(--warn); color: var(--bg); }
-.hub-health-badge.tone-info { background: var(--accent-2); color: var(--bg); }
+.hub-health-badge.tone-info { background: var(--bg-2, var(--panel)); color: var(--muted); font-weight: 500; border: 1px solid var(--border); }
 .hub-today-row .hub-health-badge { position: static; box-shadow: none; flex: none; }
 .hub-pinned-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .hub-tile-wrap { position: relative; }
@@ -11472,6 +11626,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-tile-pinned { border-color: var(--accent-2); }
 .hub-storage-bar { display: flex; width: 100%; height: 8px; border-radius: 4px; overflow: hidden; background: var(--border); gap: 1px; }
 .hub-storage-seg { flex-basis: 0; min-width: 2px; }
+.hub-storage-total { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.hub-storage-part { white-space: nowrap; }
 .hub-storage-seg.seg-proxies { background: var(--accent); }
 .hub-storage-seg.seg-cache { background: var(--accent-2); }
 .hub-storage-seg.seg-renders { background: var(--muted); }
@@ -11504,7 +11660,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-continue-card { padding: 16px 20px; border: 1px solid var(--border); border-radius: 10px; background: linear-gradient(120deg, var(--accent-soft), var(--panel-2)); }
 .hub-continue-card { display: flex; gap: 16px; align-items: stretch; }
 .hub-continue-cover { width: 160px; min-height: 90px; object-fit: cover; border-radius: 8px; flex: none; }
-.hub-continue-strip { background: linear-gradient(135deg, var(--accent), var(--accent-2)); opacity: 0.6; }
+.hub-continue-strip { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, var(--panel)), color-mix(in srgb, var(--accent-2) 25%, var(--panel))); }
 .hub-recent-open { display: none; position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: var(--font-sm); }
 /* The item is only the positioning frame; the card draws the border (HomeV2: one frame). Actions sit centred on the thumbnail. */
 .hub-recent-item { padding: 0; border: 0; background: none; container-type: inline-size; }

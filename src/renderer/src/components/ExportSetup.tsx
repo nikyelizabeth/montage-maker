@@ -590,7 +590,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
             {shown.map((f) => {
               const av = availability.get(f.id)!
               return (
-                <label key={f.id} className={`format-row${av.ok ? '' : ' unavailable'}`} title={f.note}>
+                <label key={f.id} className={`format-row${av.ok ? '' : ' unavailable'}`}>
                   <input type="radio" name="format" checked={f.id === fmt.id} disabled={!av.ok} onChange={() => onRender({ format: f.id })} />
                   <span>{f.label}</span>
                   {/* .format-row is a 3-column grid: the badge shares the note's cell. */}

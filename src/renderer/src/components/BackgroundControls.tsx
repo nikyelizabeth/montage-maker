@@ -40,16 +40,25 @@ export function BackgroundControls({ jobs, compact }: { jobs: JobSummary[]; comp
   }
   return (
     <span className="bg-controls">
-      <button
-        disabled={!active}
-        title="Hides the app to the system tray while the jobs keep running. Click the tray icon to bring it back; it also comes back by itself when the work ends. Hiding does not lock the app."
-        onClick={() => void hide(false)}>
-        Hide app
-      </button>
-      {canLock && !compact && (
-        <button disabled={!active} title="Hides the app and locks it. Jobs that use protected files pause when the app locks." onClick={() => void hide(true)}>
-          Hide and lock
+      <span
+        className="bg-controls-tip"
+        title={
+          active
+            ? 'Hides the app to the system tray while the jobs keep running. Click the tray icon to bring it back; it also comes back by itself when the work ends. Hiding does not lock the app.'
+            : 'Available while a job is running.'
+        }>
+        <button disabled={!active} onClick={() => void hide(false)}>
+          Hide app
         </button>
+      </span>
+      {canLock && !compact && (
+        <span
+          className="bg-controls-tip"
+          title={active ? 'Hides the app and locks it. Jobs that use protected files pause when the app locks.' : 'Available while a job is running.'}>
+          <button disabled={!active} onClick={() => void hide(true)}>
+            Hide and lock
+          </button>
+        </span>
       )}
       {!compact && (
         <label title="Once, after everything running or waiting has finished successfully. A countdown with a Cancel button always comes first. It is not kept for next time; the defaults per job type are in Preferences.">

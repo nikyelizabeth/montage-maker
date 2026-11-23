@@ -1,0 +1,1129 @@
+[
+  {
+    "stage": "harness",
+    "id": "demo-projects build",
+    "status": "pass",
+    "severity": "info",
+    "detail": "{\"videoMedia\":20,\"videoAudio\":3,\"videoTexts\":3,\"videoMixedItems\":26,\"musicTracks\":10,\"musicMarkers\":5,\"musicTakes\":4,\"musicAutomation\":1}"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-mirage-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-studio-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hardware-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-gray-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-pink-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hc-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hc-light-1366x768@100",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-home-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step1-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step2-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step3-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step4-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-video-step5-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-arrange-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-mix-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-edit-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-mirage-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-studio-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hardware-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-gray-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-pink-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hc-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  },
+  {
+    "stage": "visual",
+    "id": "populated-music-video-hc-light-1920x1080@125",
+    "status": "pass",
+    "severity": "info",
+    "detail": "baseline written"
+  }
+]

@@ -33,6 +33,7 @@ import {
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { MusicClipFitDialog } from './FitToLengthDialog'
+import { AudioQuantizeDialog, audioQuantizeRefusal } from './AudioQuantizeDialog'
 import { fitClipTarget } from '../../store/fitToLength'
 import { stripArm } from '../../../../shared/music/recording'
 import { armSafeReasonLabel, canArmRecordSafe, RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
@@ -70,12 +71,8 @@ import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
 import { CLIP_GAIN_LANE_LABS_ID, ClipGainLane } from './ClipGainLane'
 import { AddTrackButton, EmptyAddTrackPrimaries } from './AddTrackButton'
 import { Dialog } from '../../ui/Dialog'
-import {
-  cancelPendingRemoveTrack,
-  confirmPendingRemoveTrack,
-  requestRemoveTrack,
-  usePendingRemoveTrack
-} from '../../store/musicRemoveTrack'
+import { requestRemoveTrack } from '../../store/musicRemoveTrack'
+import { RemoveTrackDialog } from './RemoveTrackDialog'
 import {
   ArrangementOverviewRow,
   ArrangementRulerRows,
@@ -93,6 +90,7 @@ import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timeline
 import { OverviewStrip } from '../OverviewStrip'
 import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
+import { TrackInstrumentButton } from './TrackInstrumentButton'
 import { heightOf, isCompact, laneAtHeights, nextPreset, pruneHeights, setTrackHeight, setTrackPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 import {
   expandForTrack,
@@ -222,7 +220,6 @@ function ArmButton({ track, locked, arm, ordinal }: { track: MusicSection['track
   )
 }
 
-const clipsWord = (n: number): string => (n === 1 ? 'clip' : 'clips')
 
 /** Samples in one beat at the first tempo of the section (120 BPM when it has none). */
 const firstTempoSamplesPerBeat = (section: MusicSection, sr: number): number => Math.round((60 / (section.tempoMap?.[0]?.bpm ?? 120)) * sr)
@@ -342,6 +339,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const effectiveGrid = snapGridForEditMode(editMode, grid)
   const [spotClipId, setSpotClipId] = useState<string | null>(null)
   const [fitClipId, setFitClipId] = useState<string | null>(null)
+  const [quantizeClipId, setQuantizeClipId] = useState<string | null>(null)
   const { clips: selected, track: selectedTrack } = useMusicSelection()
   const setSelected = setSelectedClips
   // Selecting a track or clip in a collapsed group expands it (and the Music section).
@@ -514,7 +512,6 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
   const labsClipMenuOn = (): boolean =>
     labsFlagEnabled(STRIP_SILENCE_LABS_ID) || labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)
-  const pendingRemove = usePendingRemoveTrack()
   const addTrackMenuItems = useMemo((): MenuItem[] => {
     if (!addTrackMenu) return []
     const after = addTrackMenu.afterTrackId
@@ -562,6 +559,19 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         onSelect: () => {
           setSelected([menuClip.id])
           setFitClipId(menuClip.id)
+        }
+      })
+    }
+    if (menuClip?.media.kind === 'music') {
+      // AU-quantize (MX-14): distinct from MIDI "Transform notes".
+      const why = audioQuantizeRefusal(section, menuClip.id)
+      items.push({
+        label: 'Audio quantize…',
+        disabled: why !== null,
+        title: why ?? 'Align this clip’s hits to the beat grid (slices with crossfades; one undo step)',
+        onSelect: () => {
+          setSelected([menuClip.id])
+          setQuantizeClipId(menuClip.id)
         }
       })
     }
@@ -624,6 +634,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         return
       }
       setFitClipId(id)
+    },
+    'music.audioQuantize': () => {
+      const id = musicSelection().clips[0]
+      if (!id) {
+        setNote('Select one audio clip to quantize.')
+        return
+      }
+      setQuantizeClipId(id)
     }
   }
   useEffect(() => {
@@ -1167,6 +1185,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </Button>
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
+                  <TrackInstrumentButton track={t} section={section} testId="arr-track-instrument" />
                   {t.type === 'audio' && <><Button kind="ghost" className="mu-toggle t-mute" selected={!!t.mute} tone="warn" data-testid="arr-mute" aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
                   </Button>
@@ -1398,6 +1417,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         />
       )}
       {fitClipId ? <MusicClipFitDialog clipId={fitClipId} onClose={() => setFitClipId(null)} /> : null}
+      {quantizeClipId ? <AudioQuantizeDialog clipId={quantizeClipId} onClose={() => setQuantizeClipId(null)} /> : null}
       {spotClipId ? (
         <ArrangementSpotDialog
           clipId={spotClipId}
@@ -1456,34 +1476,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           onApply={applyTrackImport}
         />
       )}
-      {pendingRemove && (
-        <Dialog
-          title={`Delete “${pendingRemove.name}”?`}
-          size="S"
-          icon="warn"
-          danger={{ object: pendingRemove.name }}
-          onClose={cancelPendingRemoveTrack}
-          actions={
-            <>
-              <Button autoFocus data-testid="arr-delete-track-cancel" onClick={cancelPendingRemoveTrack}>Cancel</Button>
-              <Button
-                kind="danger"
-                data-testid="arr-delete-track-confirm"
-                onClick={() => {
-                  const why = confirmPendingRemoveTrack()
-                  if (why) setNote(why)
-                }}
-              >
-                Delete track
-              </Button>
-            </>
-          }
-        >
-          <p data-testid="arr-delete-track-msg">
-            This track has {pendingRemove.clips} {clipsWord(pendingRemove.clips)}. Delete removes the track and its clips from the arrangement (the audio files stay). Undo brings the track back.
-          </p>
-        </Dialog>
-      )}
+      <RemoveTrackDialog onRefused={setNote} />
     </div>
   )
 }

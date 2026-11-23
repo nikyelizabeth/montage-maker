@@ -115,11 +115,21 @@ export async function stageModelAsScene(modelPath: string, siblings: string[] = 
  * A picked model file as a ready overlay model (display name never reveals a protected file's name), or null when it
  * cannot be imported. Siblings (.bin, textures, .mtl) are only the other files the user picked alongside it.
  */
-export async function stageOverlayModel(file: string, picked: string[]): Promise<{ path: string; name: string; scene: Scene3D; notes: string[] } | null> {
+export async function stageOverlayModel(
+  file: string,
+  picked: string[],
+  onRefused?: (message: string) => void
+): Promise<{ path: string; name: string; scene: Scene3D; notes: string[] } | null> {
+  const protectedFile = isProtectedPath(file)
   try {
     const { scene, notes } = await stageModelAsScene(file, picked.filter((p) => p !== file))
-    return { path: file, name: isProtectedPath(file) ? protectedDisplayName(file) : path.basename(file), scene, notes }
-  } catch {
+    return { path: file, name: protectedFile ? protectedDisplayName(file) : path.basename(file), scene, notes }
+  } catch (e) {
+    if (onRefused) {
+      const raw = e instanceof ImportError ? e.message : 'The model could not be read.'
+      // A protected file's real name never reaches the screen.
+      onRefused(protectedFile ? raw.split(path.basename(file)).join(protectedDisplayName(file)) : raw)
+    }
     return null
   }
 }

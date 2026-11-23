@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { toggleFocus, type FocusSnapshot } from '../../shared/focusMode'
 import { getSelection, subscribeSelection } from './store/selection'
 import { fitPreviewRunning } from './store/fitToLength'
+import { addModelFromPicker } from './store/layers'
 import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
@@ -2329,6 +2330,7 @@ export default function App(): React.JSX.Element {
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'media.addThreeDModel': { run: async () => void (await addModelFromPicker()) },
     'media.openSourceMonitor': {
       run: () => {
         const id = getLibrarySelection()[0]

@@ -179,6 +179,7 @@ export const PanKnob = (p: { pan: number; label: string; onChange: (pan: number)
         {arc ? <path className="mx-knob-arc" d={arc} /> : null}
         <circle className="mx-knob-dot" cx={ex} cy={ey} r={2.2} />
       </svg>
+      <span className="mx-knob-cap" aria-hidden="true">Pan</span>
     </div>
   )
 }

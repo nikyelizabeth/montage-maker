@@ -1,0 +1,433 @@
+{
+  "results": [
+    {
+      "name": "seeded project",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111083209\\home-card-badges.montage.json"
+    },
+    {
+      "name": "on Home",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "via": "pill"
+      }
+    },
+    {
+      "name": "mirage 1 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 1,
+        "n": 1,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 627.75,
+            "w": 46.953125,
+            "h": 17.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 1 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 1,
+        "n": 1,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 627.75,
+            "w": 46.953125,
+            "h": 17.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 1 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-1-mirage-1366.png"
+    },
+    {
+      "name": "mirage 2 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 2,
+        "n": 2,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 625.75,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 623.75,
+            "w": 120.9375,
+            "h": 21.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 2 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 2,
+        "n": 2,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 625.75,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 623.75,
+            "w": 120.9375,
+            "h": 21.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 2 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-2-mirage-1366.png"
+    },
+    {
+      "name": "mirage 4 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 3,
+        "n": 4,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 602.359375,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 600.359375,
+            "w": 120.9375,
+            "h": 21.390625
+          },
+          {
+            "t": "+2",
+            "x": 39,
+            "y": 625.75,
+            "w": 32.171875,
+            "h": 19.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 4 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 3,
+        "n": 4,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 602.359375,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 600.359375,
+            "w": 120.9375,
+            "h": 21.390625
+          },
+          {
+            "t": "+2",
+            "x": 39,
+            "y": 625.75,
+            "w": 32.171875,
+            "h": 19.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "mirage 4 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-4-mirage-1366.png"
+    },
+    {
+      "name": "mirage unlocked preview not blank black",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "img": false,
+        "ph": true,
+        "bg": "rgb(15, 17, 21)"
+      }
+    },
+    {
+      "name": "mirage unlocked shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-unlocked-mirage-1366.png"
+    },
+    {
+      "name": "light 1 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 1,
+        "n": 1,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 627.75,
+            "w": 46.953125,
+            "h": 17.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 1 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 1,
+        "n": 1,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 627.75,
+            "w": 46.953125,
+            "h": 17.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 1 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-1-light-1366.png"
+    },
+    {
+      "name": "light 2 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 2,
+        "n": 2,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 625.75,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 623.75,
+            "w": 120.9375,
+            "h": 21.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 2 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 2,
+        "n": 2,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 625.75,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 623.75,
+            "w": 120.9375,
+            "h": 21.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 2 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-2-light-1366.png"
+    },
+    {
+      "name": "light 4 badges: rects do not intersect",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 3,
+        "n": 4,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 602.359375,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 600.359375,
+            "w": 120.9375,
+            "h": 21.390625
+          },
+          {
+            "t": "+2",
+            "x": 39,
+            "y": 625.75,
+            "w": 32.171875,
+            "h": 19.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 4 badges: chip count",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "count": 3,
+        "n": 4,
+        "hit": null,
+        "rects": [
+          {
+            "t": "Video",
+            "x": 39,
+            "y": 602.359375,
+            "w": 46.953125,
+            "h": 17.390625
+          },
+          {
+            "t": "⚠ 1 gap in coverage",
+            "x": 89.953125,
+            "y": 600.359375,
+            "w": 120.9375,
+            "h": 21.390625
+          },
+          {
+            "t": "+2",
+            "x": 39,
+            "y": 625.75,
+            "w": 32.171875,
+            "h": 19.390625
+          }
+        ],
+        "placeholder": true,
+        "lockedBlack": false
+      }
+    },
+    {
+      "name": "light 4 badges shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-badges-4-light-1366.png"
+    },
+    {
+      "name": "light unlocked preview not blank black",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "img": false,
+        "ph": true,
+        "bg": "rgb(244, 245, 248)"
+      }
+    },
+    {
+      "name": "light unlocked shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-unlocked-light-1366.png"
+    },
+    {
+      "name": "locked class applied for protected shot",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "bg": "rgb(0, 0, 0)",
+        "lockedClass": true
+      }
+    },
+    {
+      "name": "locked shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-locked-mirage-1366.png"
+    },
+    {
+      "name": "locked light shot",
+      "pass": true,
+      "detail": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\planning\\app\\shots\\home-card-badges\\home-card-locked-light-1366.png"
+    }
+  ],
+  "failed": 0
+}

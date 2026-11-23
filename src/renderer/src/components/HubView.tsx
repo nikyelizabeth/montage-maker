@@ -778,8 +778,10 @@ function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): Rea
                   <span key={p.kind} className={`hub-storage-seg seg-${p.seg}`} style={{ flexGrow: p.bytes }} title={`${p.label} ${formatBytes(p.bytes)}`} />
                 ))}
           </div>
-          <p className="muted small" data-hub="storage-total">
-            {parts.map((p) => `${p.label} ${formatBytes(p.bytes)}`).join(' · ')}
+          <p className="muted small hub-storage-total" data-hub="storage-total">
+            {parts.map((p) => (
+              <span key={p.kind} className="hub-storage-part">{`${p.label} ${formatBytes(p.bytes)}`}</span>
+            ))}
           </p>
           <Button
             kind="primary"
@@ -826,14 +828,13 @@ function HubTodayCard({
                   className="hub-today-row"
                   data-hub="today-row"
                   data-kind={row.kind}
-                  title={`${row.name}: ${row.label}. Open this project.`}
+                  title={`${row.name}: ${row.label}${row.kind === 'coverage' ? ' (part of the song has no video clip under it)' : ''}. Open this project.`}
                   onClick={() => onOpen(row)}
                 >
                   <span className="hub-today-name">{row.name}</span>
                   <span className={`hub-health-badge tone-${health.tone}`} data-hub="health-badge" data-tone={health.tone}>
-                    {health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`}
+                    {health.tone === 'ok' ? `✓ ${health.label}` : health.tone === 'warn' ? `⚠ ${health.label}` : health.label}
                   </span>
-                  <span className="hub-today-step muted">{row.label}</span>
                 </button>
               </li>
             )
@@ -904,6 +905,17 @@ export function HubView({
   const typed = filterRecentByTypes(sorted, recentMeta, typeFilter)
   const ordered = favouritesFirst(typed, favs)
   const shown = onlyFavs ? ordered.filter((f) => favs.includes(f)) : ordered
+  const recentTitle = (f: string): string => (f.split(/[\\/]/).pop() ?? f).replace(/(\.montage)?\.json$/i, '').toLowerCase()
+  const parentFolderName = (f: string): string => f.split(/[\\/]/).slice(-2, -1)[0] ?? ''
+  const sharedNames = new Set<string>()
+  {
+    const seen = new Set<string>()
+    for (const f of shown) {
+      const t = recentTitle(f)
+      if (seen.has(t)) sharedNames.add(t)
+      seen.add(t)
+    }
+  }
   const typeFilterActive = !isAllRecentTypes(typeFilter)
   const typeFilterEmpty = typeFilterActive && typed.length === 0
   const typeAnchor = useCallback(() => {
@@ -988,7 +1000,7 @@ export function HubView({
             <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
           </div>
           <div className="hub-head-right">
-            {!isBoxHidden(layout, 'week') && (
+            {!isBoxHidden(layout, 'week') && weekLine && (
               <div
                 className={`hub-week-chip${typeFilterActive ? ' hub-week-chip--all-types' : ''}`}
                 aria-label={typeFilterActive ? 'This week across all project types' : 'This week'}
@@ -997,7 +1009,7 @@ export function HubView({
               >
                 <span className="hub-week-kicker">{typeFilterActive ? 'Editing this week · all types' : 'Editing this week'}</span>
                 <span className="hub-week-line" data-hub="week-line">
-                  {weekLine || 'No activity yet'}
+                  {weekLine}
                 </span>
               </div>
             )}
@@ -1154,8 +1166,10 @@ export function HubView({
               {shown.map((f) => {
                 const step = todayByFile.get(f)
                 const health = step ? healthFromNextStep(step.kind, step.label) : undefined
+                const folderHint = sharedNames.has(recentTitle(f)) ? parentFolderName(f) : undefined
                 return (
                   <HubRecentCard
+                    folderHint={folderHint}
                     key={f}
                     file={f}
                     recentMeta={recentMeta}

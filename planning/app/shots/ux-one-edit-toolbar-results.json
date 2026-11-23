@@ -1,0 +1,334 @@
+[
+ {
+  "name": "Video Advanced mirage: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "mirage",
+    "theme": "dark",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced mirage: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced mirage: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced mirage: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced studio: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "studio",
+    "theme": "dark",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced studio: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced studio: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced studio: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced hardware: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "hardware",
+    "theme": "dark",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced hardware: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced hardware: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced hardware: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced light: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "light",
+    "theme": "light",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced light: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced light: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced light: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced gray: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "gray",
+    "theme": "dark",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced gray: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced gray: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced gray: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced pink: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "pink",
+    "theme": "dark",
+    "contrast": null
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced pink: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced pink: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced pink: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced hc: exactly one Split",
+  "pass": true,
+  "detail": {
+   "applied": {
+    "skin": "mirage",
+    "theme": "dark",
+    "contrast": "high"
+   },
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Video Advanced hc: Preview head has no Split/Blade/Remove/Ripple",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced hc: Focus in Preview view cluster",
+  "pass": true,
+  "detail": {
+   "viewTools": [
+    "Focus"
+   ]
+  }
+ },
+ {
+  "name": "Video Advanced hc: one Edit tools toolbar",
+  "pass": true,
+  "detail": {
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Music Video Advanced: exactly one Split",
+  "pass": true,
+  "detail": {
+   "sw": true,
+   "split": 1,
+   "previewHead": [
+    "Focus"
+   ],
+   "viewTools": [
+    "Focus"
+   ],
+   "editToolbars": 1
+  }
+ },
+ {
+  "name": "Music Video Advanced: Preview head has no Split",
+  "pass": true,
+  "detail": {
+   "previewHead": [
+    "Focus"
+   ]
+  }
+ }
+]
