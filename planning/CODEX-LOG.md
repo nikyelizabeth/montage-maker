@@ -1,5 +1,6 @@
 PLACEHOLDER
 2026-11-23 | IMM-objects-native-ui-b | claude | see git log | partial | Agent: claude; cp2 TS graph objects + OBJECT_PROTOCOL 45 (PROTOCOL_VERSION stays 44 until native) + immersive-objects stamp; objectGraph 6/6 + 47 related pass, typecheck ok; cp3-5 native/UI remain
+2026-11-23 | IMM-objects-native-ui-b | Claude | e7b0d841e | partial | Agent: Claude; cp3 native ObjectRenderer.h + graph objects parse/mix, protocol 45 both sides; typecheck ok, 41 related TS tests pass, build:native ok, hw.ps1 test-rt ALL PASSED incl. testObjects; native object automation lanes + cp4 UI + cp5 remain
 2026-11-23 | NOTES-timeline | claude-opus | see git log | done | Agent: claude-opus; Music NOTES lane (point/region, click jumps, edit popover, one undo step each, hidden until notes), video clip notes as range markers with a tag on the clip row; 4 held commands; notesTimeline 6/6, npm test 7624/7612 pass 0 fail 12 skipped, build ok, typecheck ok, MAP current; harness paused
 2026-11-23 | UIREVIEW-NOTES-lyrics-follow-b | claude | see git log | done | Agent: claude; PASS from code+tests+boards, medium+low fixed, no open high/medium; harness paused
 2026-11-23 | MX-expression-maps-live | claude | see git log | done | Agent: claude; buildInstrumentScore applies expressionMap (offline + live share it), keyswitch once, mid-song chase; expression-maps-live 4/4, typecheck ok; harness paused
@@ -197,3 +198,5 @@ PLACEHOLDER
 2026-11-23 | UIREVIEW-NOTES-suite-docs | claude-opus | report only | waiting | Agent: claude-opus; fourth waiting check: 2170a08 still ready, never ran, no report/shots; manager please park this review or run 2170a08 first
 2026-11-23 | IMM-objects | Claude | pending | partial | Agent: Claude; object/bed model + setObjectAudio + TS gain law + 8 tests green; native/automation/UI moved to queue/2350a10b
 2026-11-23 | IMM-objects-native-ui | Claude | pending | partial | Agent: Claude; checkpoint 1 (object lane props + 2 tests, 14/14 green); cp 2-5 moved to queue/2350a10c
+2026-11-23 | IMM-objects-native-ui-b | Claude | 7a4e31de6 | done | Agent: Claude; ObjectPanner UI behind labs.objectAudio, help page, MAP; full npm test 7647/0 fail; native object lanes deferred
+2026-11-23 | IMM-calibration | Claude | 42ec72c5c | partial | Agent: Claude; N-channel calibration model + spec + 14 tests green, typecheck clean; protocol/native/UI moved to queue/2350a13b
