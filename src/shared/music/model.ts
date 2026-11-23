@@ -43,6 +43,7 @@ import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
 import { AdrError, isEmptyAdr, parseAdr, type AdrSection } from './adrCues'
+import { parsePostCueSheet, PostCueError, type PostCueSheet } from './postCueSheet'
 import { applyDialogueConform, DialogueConformError, isEmptyPictureChangeMap, parsePictureChangeMap, type ConformMove, type PictureChangeMap } from './dialogueConform'
 import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
@@ -220,6 +221,8 @@ export interface MusicSection {
   objectAudio?: ObjectAudioSection
   /** POST-ADR, optional: the ADR cue list (see `adrCues.ts`). Absent when empty, so older projects resave unchanged. */
   adr?: AdrSection
+  /** POST-delivery, optional: the post-production cue sheet (see `postCueSheet.ts`). Absent when empty, so older projects resave unchanged. */
+  postCueSheet?: PostCueSheet
   /** POST-conform, optional: the picture-change map for dialogue conform (see `dialogueConform.ts`). Absent when empty, so older projects resave unchanged. */
   pictureChange?: PictureChangeMap
   [unknown: string]: unknown
@@ -478,6 +481,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
     ['objectAudio', () => parseObjectAudio(s.objectAudio)],
     ['adr', () => parseAdr(s.adr)],
+    ['postCueSheet', () => { if (s.postCueSheet !== undefined) parsePostCueSheet(s.postCueSheet) }],
     ['pictureChange', () => { if (s.pictureChange !== undefined) parsePictureChangeMap(s.pictureChange) }],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
@@ -708,6 +712,8 @@ export type MusicCommand =
   | { op: 'setObjectAudio'; objectAudio: unknown | null }
   /** POST-ADR: replaces the whole ADR cue list (one undo step). null or an empty list removes the key. */
   | { op: 'setAdr'; adr: unknown | null }
+  /** POST-delivery: replaces the whole post cue sheet (one undo step). null or a sheet with no cues and no title removes the key. */
+  | { op: 'setPostCueSheet'; postCueSheet: unknown | null }
   /** POST-conform: replaces the picture-change map (null or an empty list removes the key). */
   | { op: 'setPictureChange'; pictureChange: unknown | null }
   /** POST-conform: applies a previewed dialogue conform (moves/trims of existing clips) and consumes the map, as one undo step. Sources are never modified. */
@@ -867,6 +873,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setSurroundPan: 'Change surround pan',
   setObjectAudio: 'Change objects',
   setAdr: 'Change ADR cues',
+  setPostCueSheet: 'Change cue sheet',
   setPictureChange: 'Change picture changes',
   conformDialogue: 'Conform dialogue',
   addClip: 'Add clip',
@@ -1873,6 +1880,15 @@ function runSetAdr(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setAdr' }>
   return isEmptyAdr(next) ? (rest as MusicSection) : { ...s, adr: next }
 }
 
+/** POST-delivery: replaces the post cue sheet. */
+function runSetPostCueSheet(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPostCueSheet' }>): MusicSection | Refusal {
+  const { postCueSheet: _old, ...rest } = s
+  if (cmd.postCueSheet === null) return s.postCueSheet === undefined ? s : (rest as MusicSection)
+  let next: PostCueSheet
+  try { next = parsePostCueSheet(cmd.postCueSheet) } catch (e) { return no(e instanceof PostCueError ? e.message : 'The cue sheet is invalid') }
+  return next.cues.length === 0 && !next.title ? (rest as MusicSection) : { ...s, postCueSheet: next }
+}
+
 /** POST-conform: replaces the picture-change map. */
 function runSetPictureChange(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPictureChange' }>): MusicSection | Refusal {
   const { pictureChange: _old, ...rest } = s
@@ -1896,6 +1912,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
   if (cmd.op === 'setObjectAudio') return runSetObjectAudio(s, cmd)
   if (cmd.op === 'setAdr') return runSetAdr(s, cmd)
+  if (cmd.op === 'setPostCueSheet') return runSetPostCueSheet(s, cmd)
   if (cmd.op === 'setPictureChange') return runSetPictureChange(s, cmd)
   if (cmd.op === 'conformDialogue') return runConformDialogue(s, cmd)
   const family = musicOpFamily(cmd.op)
