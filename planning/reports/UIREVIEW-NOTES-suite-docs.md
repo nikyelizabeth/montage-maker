@@ -17,5 +17,8 @@ Still waiting: `planning/queue/2170a08-NOTES-suite-docs.md` is `Status: ready`, 
 ## Re-check 2026-11-23 (third session)
 Still waiting: `2170a08-NOTES-suite-docs.md` is `Status: ready` (its own Depends is NOTES-all-view), no `planning/reports/NOTES-suite-docs.md`, and `git log --grep=NOTES-suite-docs` shows only this review's two waiting commits (786bdaa83, 8d208ada8). Nothing reviewed, no fix task. Third waiting result: this task should sit in queue-hold until 2170a08 lands (manager rule 2026-11-10 12:18).
 
+## Re-check 2026-11-23 (fourth session)
+Still waiting: `planning/queue/2170a08-NOTES-suite-docs.md` is `Status: ready`, `planning/reports/NOTES-suite-docs.md` does not exist, and `git log -- planning/queue/2170a08-NOTES-suite-docs.md` is empty (the dependency never ran). Nothing reviewed, no fix task. Manager: the runner keeps promoting this review ahead of its dependency; please park it in queue-hold (or run 2170a08 first) so lane A stops spending sessions on it.
+
 ## Next
 Run this review after 2170a08-NOTES-suite-docs finishes and writes its report with shots (or the harness-paused note plus code references).
