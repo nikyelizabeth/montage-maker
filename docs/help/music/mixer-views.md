@@ -59,6 +59,28 @@ Open **Views**, then click **Show**, **Rename** or **Delete** next to the view. 
 
 Showing a view never changes a level, a mute or a track. Hidden strips keep playing and are still in the export.
 
+## Find a channel
+
+These tools are on the **Mix** page console. The mixer docked under the arrangement shows every strip and has none of them.
+
+### Filter channels
+
+Type in **Filter channels…** to show only the strips whose name contains every word you type (upper or lower case does not matter). A number such as `6` also finds track 6; `#6` finds track 6 only, never a name with 6 in it. **Esc** clears the field. The filter works together with **All**, **Tracks** and **Buses**: with **Tracks** picked and `vox` typed you see only the vox tracks. When nothing matches, the console says **No channel matches**. **Ctrl K › Find mixer channel…** puts the cursor in the field.
+
+Filtering only changes what you see: hidden strips keep playing and are still in the export.
+
+### Overview row
+
+The row of small colour chips under the strips has one chip per strip on screen, in console order. Click a chip to select that strip and scroll to it. A chip with an amber ring is a pinned strip; the selected strip's chip has an accent ring.
+
+### Channel list
+
+Turn it on with **Mixer view options › Channel list** or **Ctrl K › Show or hide mixer channel list**. It stays on or off for your profile. The list shows every channel: click one to select it and scroll there (if the filter hid it, the filter clears first). Click **☆** to bookmark a channel; **History** shows the strips you picked most recently. Bookmarks and History last for this session only.
+
+### Pin strips
+
+Select one or more strips and use **Ctrl K › Pin or unpin selected mixer strips**. Pinned strips stay at the left edge while the other strips scroll. Run it again to unpin them. Pins last for this session.
+
 ## Deleting a group or return track
 
 Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.

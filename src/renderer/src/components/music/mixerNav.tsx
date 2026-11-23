@@ -57,6 +57,18 @@ export function focusChannelSearch(): boolean {
   return true
 }
 
+/**
+ * FIX-MIX-v3-pin-search-nav-review L1: records each single-strip pick in the session History, whether or not the channel list
+ * is open. Called by the Mix page console (`active` false for the docked mixer, which has no channel list).
+ */
+export function useChannelHistory(active: boolean): void {
+  const selection = useMixerSelection()
+  const only = active && selection.size === 1 ? [...selection][0] : null
+  useEffect(() => {
+    if (only && state.history[0] !== only) set({ ...state, history: pushHistory(state.history, only) })
+  }, [only])
+}
+
 /** One channel as the navigator and sidebar draw it. `shown`: the strip is on screen now (not hidden by the view). */
 export interface NavChannel { id: string; name: string; number: number; color: string; pinned: boolean; shown: boolean }
 
@@ -101,10 +113,6 @@ export function MixerOverview({ channels }: { channels: readonly NavChannel[] })
 export function MixerNavSidebar({ channels, onJump }: { channels: readonly NavChannel[]; onJump: (id: string) => void }): React.JSX.Element {
   const { bookmarks, history } = useMixerNav()
   const selection = useMixerSelection()
-  const only = selection.size === 1 ? [...selection][0] : null
-  useEffect(() => {
-    if (only && state.history[0] !== only) set({ ...state, history: pushHistory(state.history, only) })
-  }, [only])
   const byId = new Map(channels.map((c) => [c.id, c]))
   const jumpRow = (c: NavChannel, testId: string): React.JSX.Element => (
     <Button

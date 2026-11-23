@@ -40,7 +40,7 @@ import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, revealStrip, useMixerSelection } from '../../store/mixerSelection'
-import { MixerChannelSearch, MixerNavSidebar, MixerOverview, focusChannelSearch, mixerNavState, pruneMixerNav, setChannelNavOpen, setChannelQuery, useMixerNav, type NavChannel } from './mixerNav'
+import { MixerChannelSearch, MixerNavSidebar, MixerOverview, focusChannelSearch, mixerNavState, pruneMixerNav, setChannelNavOpen, setChannelQuery, useChannelHistory, useMixerNav, type NavChannel } from './mixerNav'
 import { channelMatches } from './mixerNavModel'
 import { resetStripClip, useStripGr, useStripLevel } from '../../store/trackMeters'
 import { MasterExtraMeters, StripExtraMeters } from './stripExtraMetersView'
@@ -954,6 +954,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const filter: StripFilter = docked || filterGone ? 'all' : filterPick
   // MIX-v3-pin-search-nav: channel search (name words or track number) on the Mix page; the docked mixer shows every strip.
   const nav = useMixerNav()
+  useChannelHistory(!docked)
   const query = docked ? '' : nav.query
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => {

@@ -62,6 +62,12 @@ test('model: search words / number, history, bookmarks, prune, stored sidebar fl
   assert.equal(channelMatches('Kick', 1, '1'), true)
   assert.equal(channelMatches('Kick', 1, '#1'), true)
   assert.equal(channelMatches('Snare', 2, '#1'), false)
+  // FIX L2: a plain number also matches names; "#n" stays number only
+  assert.equal(channelMatches('808 Kick', 2, '808'), true, '"808" finds a track named 808 Kick')
+  assert.equal(channelMatches('Snare', 6, '6'), true, '"6" finds track 6')
+  assert.equal(channelMatches('Snare', 5, '6'), false)
+  assert.equal(channelMatches('Track 6 pad', 2, '#6'), false, '"#6" is number only')
+  assert.equal(channelMatches('Snare', 6, '#6'), true)
   assert.deepEqual(pushHistory(['a', 'b', 'c', 'd'], 'c'), ['c', 'a', 'b', 'd'])
   assert.deepEqual(pushHistory(['a', 'b', 'c', 'd'], 'e'), ['e', 'a', 'b', 'c'])
   assert.deepEqual(toggleBookmark(['a'], 'b'), ['a', 'b'])
@@ -140,6 +146,16 @@ test('channel list: off by default; toggle remembered; bookmarks, history, jump 
   await act(async () => { getBinding('music.mixerChannelNav')?.run() })
   assert.equal(doc.querySelector('[data-testid="mixer-nav"]'), null, 'Ctrl K command toggles it off')
   assert.equal(dom.window.localStorage.getItem('mm.mixerChannelNav'), 'false')
+  await act(async () => { setChannelNavOpen(false); clearStripSelection() })
+})
+
+test('history records picks while the channel list is closed', async () => {
+  assert.equal(doc.querySelector('[data-testid="mixer-nav"]'), null, 'list closed')
+  await act(async () => { (chips().find((c) => c.dataset.trackId === 'b') as HTMLElement).click() })
+  await flush()
+  assert.deepEqual([...pickedStrips()], ['b'])
+  await act(async () => { setChannelNavOpen(true) })
+  assert.equal([...doc.querySelectorAll<HTMLElement>('[data-testid="mixer-nav-recent"]')][0]?.dataset.trackId, 'b', 'pick made with the list closed is under History')
   await act(async () => { setChannelNavOpen(false); clearStripSelection() })
 })
 

@@ -349,7 +349,9 @@
 .mixer .mx-ov-chip.ui-btn { min-width: 0; min-height: 0; width: 16px; height: 14px; padding: 0; border-radius: 3px; border: 1px solid transparent; background: var(--strip-color, var(--border)); }
 .mixer .mx-ov-chip.ui-btn:hover { filter: brightness(1.2); }
 .mixer .mx-ov-chip[data-pinned] { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
-.mixer .mx-ov-chip[data-selected] { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* FIX-MIX-v3-pin-search-nav-review L3: selection is an outer box-shadow ring so the shared :focus-visible outline stays visible. */
+.mixer .mx-ov-chip[data-selected] { box-shadow: 0 0 0 2px var(--accent); }
+.mixer .mx-ov-chip[data-pinned][data-selected] { box-shadow: inset 0 0 0 1px var(--warn), 0 0 0 2px var(--accent); }
 .mixer .mx-ov-label { margin-left: var(--space-2, 8px); }
 .mixer .mx-nav { flex: none; width: 184px; align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2, 8px); min-height: 0; overflow-y: auto; padding: var(--space-1, 4px); border-right: 1px solid var(--border); background: var(--panel); }
 .mixer .mx-nav-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }

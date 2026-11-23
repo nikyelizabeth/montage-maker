@@ -1,15 +1,17 @@
-# CODEX-REPORT: MIX-v3-monitor-cues
+# CODEX-REPORT: FIX-MIX-v3-pin-search-nav-review
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music Mix view. The everyday monitoring controls are now on an always-visible bar on the Mix page; no passing
-stage changed (Tools › Monitoring, docked and pop-out mixers unchanged).
+Full report: planning/reports/FIX-MIX-v3-pin-search-nav-review.md
 
-What: MonitorBar (speakers A/B, Dim, Mono, Mute, open output device, Cue 1–4 + level, Talkback · ON, Set up…) driving the
-existing monitor section in main; held command `music.monitorSpeakers`; help section in docs/help/music/monitoring.md.
+Journey status: Mix page channel navigation unchanged except the fixes; no journey regressed.
 
-Tests: typecheck clean; mixerV3MonitorBar 7/7; UI gate set + studioNav/commands/mixer 169/169; full npm test 7510 tests,
-7498 pass, 0 fail; build ok; ui:inventory complete; MAP regenerated. Harness paused: no app shots.
+- Medium: help "Find a channel" section in docs/help/music/mixer-views.md (filter, overview, channel list, pin).
+- L1: History records single-strip picks with the channel list closed (`useChannelHistory` called by the Mix page console).
+- L2: "808" finds "808 Kick" by name; "6" finds track 6; "#6" is number only.
+- L3: selected overview chip uses an outer box-shadow ring (tokens), so the shared :focus-visible outline shows.
 
-Full report with fidelity table: planning/reports/MIX-v3-monitor-cues.md. Next: planning/queue/2160a04a-UIREVIEW-MIX-v3-monitor-cues.md.
+Tests: typecheck clean; mixerV3Nav 8/8; help tests 15/15; UI gate set 113/113; full npm test 7511 tests, 7499 pass, 0 fail; docs/MAP.md regenerated.
+In-app: harness paused; help screenshots pending (harness paused).
+Follow-up: planning/queue-hold/2160a03b-UIREVIEW-MIX-v3-pin-search-nav-fix.md (last review round).
