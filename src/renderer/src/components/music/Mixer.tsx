@@ -39,7 +39,9 @@ import { requestRemoveTrack } from '../../store/musicRemoveTrack'
 import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
-import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
+import { pickStrip, revealStrip, useMixerSelection } from '../../store/mixerSelection'
+import { MixerChannelSearch, MixerNavSidebar, MixerOverview, focusChannelSearch, mixerNavState, pruneMixerNav, setChannelNavOpen, setChannelQuery, useMixerNav, type NavChannel } from './mixerNav'
+import { channelMatches } from './mixerNavModel'
 import { resetStripClip, useStripGr, useStripLevel } from '../../store/trackMeters'
 import { MasterExtraMeters, StripExtraMeters } from './stripExtraMetersView'
 import { RecordInputs } from './RecordInputs'
@@ -932,6 +934,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const selection = useMixerSelection()
   const view = useMixerView()
   const pinned = usePinnedStrips()
+  const pinnedRef = useRef(pinned)
+  pinnedRef.current = pinned
   const faderTop = useFaderTop()
   // MixerV1 strip filters: Buses keeps groups+returns (existing harness); FX returns / VCAs are real-data-only extras.
   type StripFilter = 'all' | 'tracks' | 'buses' | 'returns' | 'vcas'
@@ -947,12 +951,44 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     (filterPick === 'returns' && !hasReturns) ||
     (filterPick === 'vcas' && !hasVcas)
   const filter: StripFilter = docked || filterGone ? 'all' : filterPick
+  // MIX-v3-pin-search-nav: channel search (name words or track number) on the Mix page; the docked mixer shows every strip.
+  const nav = useMixerNav()
+  const query = docked ? '' : nav.query
   const trackKey = section.tracks.map((t) => t.id).join(',')
-  useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
+  useEffect(() => {
+    const ids = trackKey ? trackKey.split(',') : []
+    pruneMixerView(ids)
+    pruneMixerNav(ids)
+  }, [trackKey])
   // G-4 Spill: the mixer shows only the tracks one VCA controls (view only; every track keeps playing). Esc shows all again.
   const [spillPick, setSpill] = useState<string | null>(null)
   const spill = spillPick && vcas.some((v) => v.id === spillPick) ? spillPick : null
   const spillIds = spill ? new Set(vcaTrackIds(vcas, spill)) : null
+  // Spill overrides the VCAs-only filter so member tracks stay visible while a VCA is spilled.
+  const hiddenByFilter = (t: MusicSection['tracks'][number], idx: number): boolean =>
+    (filter === 'vcas' && !spillIds) ||
+    (filter === 'tracks' && isBus(t)) ||
+    (filter === 'buses' && !isBus(t)) ||
+    (filter === 'returns' && !isReturn(t)) ||
+    !channelMatches(t.name, idx + 1, query)
+  const onScreen = (t: MusicSection['tracks'][number], idx: number): boolean =>
+    !stripHiddenReason(section.tracks, view, t.id) && !(spillIds && !spillIds.has(t.id)) && !hiddenByFilter(t, idx)
+  const navChannels: NavChannel[] = []
+  section.tracks.forEach((t, idx) => {
+    if (!FADER_STRIP_TYPES.includes(t.type)) return
+    navChannels.push({ id: t.id, name: t.name, number: idx + 1, color: t.color ?? `var(${trackSlotVar(idx)})`, pinned: pinned.includes(t.id), shown: !stripHiddenReason(section.tracks, view, t.id) })
+  })
+  const overviewChannels = navChannels.filter((c) => { const idx = c.number - 1; return onScreen(section.tracks[idx], idx) })
+  // Sidebar jump: a strip hidden by the search, the type filter or a spill comes back first, then it is selected and scrolled to.
+  const jumpTo = (id: string): void => {
+    const idx = section.tracks.findIndex((x) => x.id === id)
+    if (idx >= 0 && !onScreen(section.tracks[idx], idx)) {
+      setChannelQuery('')
+      setFilter('all')
+      setSpill(null)
+    }
+    window.setTimeout(() => revealStrip(id), 0)
+  }
   useEffect(() => {
     if (!spill) return
     const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) setSpill(null) }
@@ -999,6 +1035,17 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     'expr.disable': { run: () => setAllExpressions(false) },
     'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
+  // MIX-v3-pin-search-nav: held commands for the Mix page console (the docked mixer has no search, overview or channel list).
+  useEffect(() => docked || isViewWindow() ? undefined : registerCommands({
+    'music.mixerFindChannel': { run: () => { focusChannelSearch() } },
+    'music.mixerChannelNav': { run: () => setChannelNavOpen(!mixerNavState().open) },
+    'music.mixerPinSelected': { run: () => {
+      const ids = sectionRef.current.tracks.filter((t) => selectionRef.current.has(t.id) && FADER_STRIP_TYPES.includes(t.type)).map((t) => t.id)
+      const pins = pinnedRef.current
+      const pin = ids.some((id) => !pins.includes(id))
+      for (const id of ids) if (pins.includes(id) !== pin) toggleStripPinned(id)
+    } },
+  }), [docked])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
   // Board measurement (view only): the docked row shows whole strips only (H2), and cards outside the scrolling strip row (Master,
@@ -1071,6 +1118,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
             {hasVcas ? <Button selected={filter === 'vcas'} data-testid="mixer-filter-vcas" onClick={() => setFilter('vcas')}>VCAs</Button> : null}
           </div>
         ) : null}
+        {!docked ? <MixerChannelSearch /> : null}
+        {!docked && query && overviewChannels.length === 0 ? <span className="muted small" role="status" data-testid="mixer-search-empty">No channel matches</span> : null}
         {!docked ? (
           <Button className="mx-width" data-testid="mixer-width" selected={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
             Narrow / wide
@@ -1081,7 +1130,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           data-testid="mixer-view-menu"
           summaryClassName="btn"
           summaryLabel="Mixer view options"
-          summaryTitle={docked ? 'Fader height, fader top and strip width' : 'Fader height and fader top'}
+          summaryTitle={docked ? 'Fader height, fader top and strip width' : 'Fader height, fader top and the channel list'}
         >
         <div className="mx-tools mx-view-tools">
         <span className="mx-height" role="group" aria-label="Mixer height">
@@ -1096,7 +1145,11 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           <button type="button" className="btn" data-testid="mixer-width" aria-pressed={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
             {view.wide ? 'Narrow strips' : 'Wide strips'}
           </button>
-        ) : null}
+        ) : (
+          <Button data-testid="mixer-nav-toggle" selected={nav.open} title="Channel list with bookmarks and recent picks beside the strips (remembered for this profile)" onClick={() => setChannelNavOpen(!nav.open)}>
+            Channel list
+          </Button>
+        )}
         </div>
         </DetailsMenu>
         <MixerViewsMenu section={section} />
@@ -1125,17 +1178,13 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           </span>
         ) : null}
       </div>
+      {!docked ? <MixerOverview channels={overviewChannels} /> : null}
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
+      {!docked && nav.open ? <MixerNavSidebar channels={navChannels} onJump={jumpTo} /> : null}
       <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
         {section.tracks.map((t, idx) => {
-          // Spill overrides the VCAs-only filter so member tracks stay visible while a VCA is spilled.
-          const hideByFilter =
-            (filter === 'vcas' && !spillIds) ||
-            (filter === 'tracks' && isBus(t)) ||
-            (filter === 'buses' && !isBus(t)) ||
-            (filter === 'returns' && !isReturn(t))
-          if (stripHiddenReason(section.tracks, view, t.id) || (spillIds && !spillIds.has(t.id)) || hideByFilter) return null
+          if (!onScreen(t, idx)) return null
           return FADER_STRIP_TYPES.includes(t.type) ? (
           <TrackStrip
             key={t.id}

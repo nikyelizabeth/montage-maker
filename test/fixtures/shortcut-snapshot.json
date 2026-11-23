@@ -1657,6 +1657,27 @@
     "local": false,
     "menu": []
   },
+  "music.mixerFindChannel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerChannelNav": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerPinSelected": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.modulation": {
     "shortcut": null,
     "also": [],

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 541
+- commands: 547
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 290
+- commandSearchOnly: 296
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -205,6 +205,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Reset selected faders to 0 dB | music.mixerResetFaders | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Invert polarity of selected strips | music.mixerInvertPolarity | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Bypass EQ on selected strips | music.mixerEqBypass | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Modulate picture… | music.modulatePicture | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › modulator card (Music Video, Labs) |
 | Edit expression… | expr.edit | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions (Music Video, Labs) |
@@ -327,6 +328,11 @@ New features must be added to the registry (so they appear here, in menus and in
 | Mix view | music.viewMix | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Editor view | music.viewEdit | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Toggle Editor and Mix views | music.toggleEditMix | Ctrl K only | `Ctrl+=` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Expand mixer strip sections | music.mixerExpandSections | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Collapse mixer strip sections | music.mixerCollapseSections | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Find mixer channel… | music.mixerFindChannel | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Show or hide mixer channel list | music.mixerChannelNav | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Pin or unpin selected mixer strips | music.mixerPinSelected | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Memory locations… | music.memoryLocations | Ctrl K only | `Ctrl+Shift+M` | music | unlocked, studio:music+combined | music | S | Mixer › Tools |
 | Mastering panel | music.masteringPanel | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Mastering |
 | Meter options | music.meterOptions | Ctrl K only |  | music | unlocked, studio:music+combined | music | A | Mixer › Tools › Meters |
@@ -621,7 +627,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 290 of 541 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 296 of 547 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -749,6 +755,12 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addMacro (Add mixer macro)
   - music.mixerResetFaders (Reset selected faders to 0 dB)
   - music.mixerInvertPolarity (Invert polarity of selected strips)
+  - music.mixerExpandSections (Expand mixer strip sections)
+  - music.mixerCollapseSections (Collapse mixer strip sections)
+  - music.mixerEqBypass (Bypass EQ on selected strips)
+  - music.mixerFindChannel (Find mixer channel…)
+  - music.mixerChannelNav (Show or hide mixer channel list)
+  - music.mixerPinSelected (Pin or unpin selected mixer strips)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
   - expr.edit (Edit expression…)

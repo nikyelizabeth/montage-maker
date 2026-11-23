@@ -2,6 +2,15 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 channel search, overview navigator, channel list (MIX-v3-pin-search-nav)
+- Task: MIX-v3-pin-search-nav (MixerV3.png / -vocal / -inspector, Top-30 items 4, 5, 17)
+- Decision: "Filter channels…" search sits in the Mix page sub-bar right after the All/Tracks/Buses/FX pills (board position); it matches every word of the name (any order, case-insensitive) or a track number ("6" / "#6"), and combines with the type pills. Empty result says "No channel matches". The docked mixer has no search, overview or list (row-label column would misalign).
+- Decision: the overview navigator is one colour chip per strip ON SCREEN (follows search/filter/spill, so every chip can scroll somewhere); pinned chips get the amber (--warn) ring, the selected chip the accent outline; a click = existing `revealStrip` (select + scroll). Pin itself is unchanged (session only, existing strip-menu Pin); Ctrl K "Pin or unpin selected mixer strips" added.
+- Decision: console workspaces (Mixing/Vocal/Inspector) do not exist in the app yet (Top-30 item 9, separate slice), so the channel list is a profile preference (`mm.mixerChannelNav`), OFF by default (clean beginner Mixing), turned on from Mixer view options › "Channel list" or Ctrl K. When workspaces land, Vocal/Inspector can switch it on.
+- Decision (safest): bookmarks and history are session-only like pins (track ids are per project; no project-format change); bookmark toggle is a ☆/★ button on each list row. History = the last 4 single-strip picks. A list row whose strip is hidden by the search/type filter/spill brings it back first (clears them) then selects it; a strip hidden by the user (Hide / collapsed folder) is listed disabled with the reason.
+- Tier: Primary (search, overview) / Secondary (channel list, bookmarks, history) / Rare (Ctrl K: Find mixer channel…, Show or hide mixer channel list, Pin or unpin selected mixer strips — held from automation)
+- Evidence: test/mixerV3Nav.test.tsx; planning/reports/MIX-v3-pin-search-nav.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 trim chip label + compact input row (FIX-MIX-v3-names-fader-trim-review)
 - Task: FIX-MIX-v3-names-fader-trim-review (UIREVIEW-MIX-v3-names-fader-trim M1, M2; MixerV3.png / -light / -compact)
 - Decision (M1): the face trim chip reads "Trim -6.0" (board dock style, no "dB") so it cannot be taken for the fader volume. The type-in box holds the number only; "-6", "+3", "-6 dB" and "Trim -6" are accepted. aria-label/title unchanged.
