@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | FIX-AU-mix-tools-review (autocheck) | claude-opus | (see git log) | done | Agent: claude-opus; lint:boundaries layer violation fixed: MixAssistantData window.api -> store/testHooksFlag.ts; ratchet ok, typecheck clean, mixAssistantDom 5/5
 2026-11-23 | FIX-AU-mix-tools-review | claude-opus | (see git log) | done | Agent: claude-opus; M1 honest empty state, no buttons; M2 status+Undo above list; L1-L4 fixed; mixAssistantDom 5 tests, gate set 124/124; help page added; harness paused; review 2200a12e queued
 2026-11-23 | UIREVIEW-AU-mix-tools | claude-opus | (see git log) | done | Agent: claude-opus; verdict FAIL 0 high/2 medium/4 low (dead-end empty state with always-disabled buttons; Apply feedback + Undo off-screen at 1280x800); harness paused; fix 2200a12d queued
 2026-11-23 | AU-mix-tools-ui | Claude | df0622e1f | done | Agent: Claude; no new work: cp1-3 already shipped in AU-mix-tools (df0622e1f); task file closed as superseded; UIREVIEW 2200a12c already queued

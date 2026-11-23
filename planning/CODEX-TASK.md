@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: 200375c38 FIX-EXPRb-review (this task's commit follows; see Output)
-Done: 1, 2, 3, 4 (harness paused), 5
+Last commit: b8aff6377 FIX-AU-mix-tools-review (+ lint:boundaries fix commit, see Output)
+Done: 1, 2, 3, 4 (harness paused), 5, runner autocheck fix (window.api moved to store/testHooksFlag.ts; lint:boundaries ratchet ok)
 Next action: none; review 2200a12e-UIREVIEW-AU-mix-tools-fix queued.
 Failing: none
-Files in progress (uncommitted): none of this task's
+Files in progress (uncommitted): none of this task's (nodeEdit.ts, styles.css dirty from elsewhere, not committed)
 
 # Task
 
@@ -37,3 +37,8 @@ Fix the findings of planning/reports/UIREVIEW-AU-mix-tools.md (verdict FAIL, 2 m
 4. Shots: if planning/NO-APP-HARNESS is gone, re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mix-tools-ui.mjs` in Mirage, Light and High contrast at 1280x800 and MX_SIZE=1366x768, Read every shot and confirm M2 (status + Undo visible after Apply). If the harness is still paused write "harness paused" in the report; that is not a blocker.
 5. Write planning/reports/FIX-AU-mix-tools-review.md (finding | fix | evidence table), then queue ONE review `planning/queue/2200a12e-UIREVIEW-AU-mix-tools-fix.md` (copy the structure of the UIREVIEW-AU-mix-tools task: Model opus, Owns report + fidelity images + one queue file, Must-not-touch src/ native/ test/ scripts/ SIGNOFF.md baselines). Review-loop cap: that review may not queue another fix round; remaining differences go to queue-hold.
 Commit each validated checkpoint; subject ends with `(Claude)`.
+
+
+## Runner automatic check FAILED (2026-11-23T02:34:41)
+After commit(s) 200375c..b8aff63: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261123-023434.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

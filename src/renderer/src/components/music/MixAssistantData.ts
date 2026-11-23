@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { AnalysisData } from '../../../../shared/music/analysis'
 import type { MixAnalysisLookup } from '../../../../shared/music/mixToolsMeasure'
+import { whenTestHooks } from '../../store/testHooksFlag'
 
 type Decoded = Pick<AnalysisData, 'sampleRate' | 'hopSize' | 'rms' | 'bands'>
 
@@ -58,12 +59,4 @@ let mediaIdsNow: () => string[] = () => []
 export function setMixToolsMediaIds(fn: (() => string[]) | null): void {
   mediaIdsNow = fn ?? (() => [])
 }
-if (typeof window !== 'undefined') {
-  try {
-    void window.api?.flags?.()
-      .then((f) => { installMixToolsTestGlobal(f?.testHooks, window) })
-      .catch(() => { /* no flags bridge: keep the global absent */ })
-  } catch {
-    /* no preload bridge in this window */
-  }
-}
+whenTestHooks(() => { installMixToolsTestGlobal(true, window) })

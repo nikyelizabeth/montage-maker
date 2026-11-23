@@ -32,6 +32,10 @@ Harness paused (planning/NO-APP-HARNESS exists): mix-tools-ui.mjs not run, no ap
 - Hid the target hint line in the empty state too (decision says "only heading, Target segment and ONE line").
 - Undo is shown whenever the last music undo step is "Apply mix suggestions", even if analysis was cleared, so an Apply can always be taken back.
 
+## Runner autocheck fix (2026-11-23)
+The runner's check after b8aff63 failed `lint:boundaries`: "FAIL new layer violation src/renderer/src/components/music/MixAssistantData.ts: view calls IPC (window.api) directly". Fix: the flags lookup moved into the new store-layer helper `src/renderer/src/store/testHooksFlag.ts` (`whenTestHooks(cb)`); MixAssistantData only calls it. Behaviour is unchanged (the global still installs only when main reports testHooks). Deviation: the new store file is outside Owns, which the runner's FIX-FIRST instruction made necessary. MAP regenerated.
+Evidence: `npm run lint:boundaries` -> "UI layers: 402 allowlisted-or-new hits in 85 file/rule entries; ratchet ok."; `npm run typecheck` clean; `test/mixAssistantDom.test.tsx` tests 5, pass 5, fail 0.
+
 ## Follow-ups
 - planning/queue/2200a12e-UIREVIEW-AU-mix-tools-fix.md (review, last round per cap).
 - docs/help/COVERAGE.md row for the Mix assistant (outside this task's Owns): proposal for the owning task.
