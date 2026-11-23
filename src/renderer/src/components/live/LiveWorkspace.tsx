@@ -59,6 +59,7 @@ import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
 import { SwitchRulesPanel } from './SwitchRulesPanel'
+import { applyOperatorSceneTake } from './operatorSceneTake'
 import { GraphicsPanel } from './GraphicsPanel'
 import { SoundboardPanel } from './SoundboardPanel'
 import { createFacadePlayer, createMediaElementFacade, type PadAudioElement } from '../../../../shared/live/soundboardRuntime'
@@ -440,18 +441,20 @@ export function LiveWorkspace(): React.JSX.Element {
   }
 
   const recording = rec.recording || programRecording
+  // Operator program cuts share one take helper so auto-switch always disarms (manual wins).
+  const takeProgram = (id: string): void => applyOperatorSceneTake(setSwitchState, setSceneId, id)
 
   if (!set) return <div className="ui-hint" role="status">{error ?? 'Loading Live…'}</div>
 
   return (
     <div data-testid="live-workspace" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 200px) minmax(0, 1fr) minmax(0, 340px)', overflow: 'auto', boxSizing: 'border-box', gap: 'var(--space-3, 12px)', padding: 'var(--space-3, 12px)', height: '100%' }}>
-      <Section title="Scenes" actions={<Button data-testid="live-add-scene" onClick={() => { const r = addScene(set, ''); apply(r); if (!r.error) setSceneId(r.set.scenes[r.set.scenes.length - 1]!.id) }}>Add scene</Button>}>
+      <Section title="Scenes" actions={<Button data-testid="live-add-scene" onClick={() => { const r = addScene(set, ''); apply(r); if (!r.error) takeProgram(r.set.scenes[r.set.scenes.length - 1]!.id) }}>Add scene</Button>}>
         <div role="list" aria-label="Scenes">
           {set.scenes.length === 0 ? <div className="ui-hint">No scenes yet. Add one to start.</div> : null}
           {set.scenes.map((s) => {
             const system = isPrivacySystemScene(s, curtain.safeSceneId)
             return (
-              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => { setSwitchState((st) => manualOverride(st, s.id, Date.now())); setSceneId(s.id) }}>
+              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => takeProgram(s.id)}>
                 {s.name}
                 {system ? <Badge tone="neutral">System</Badge> : null}
               </ListRow>
@@ -466,7 +469,12 @@ export function LiveWorkspace(): React.JSX.Element {
               data-testid="live-delete-scene"
               disabled={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId)}
               title={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId) ? 'System privacy scene cannot be deleted while the curtain is on' : undefined}
-              onClick={() => { edit(removeScene(set, scene.id)); setSceneId(set.scenes.find((s) => s.id !== scene.id)?.id ?? null) }}
+              onClick={() => {
+                edit(removeScene(set, scene.id))
+                const next = set.scenes.find((s) => s.id !== scene.id)?.id ?? null
+                if (next) takeProgram(next)
+                else { setSwitchState((st) => manualOverride(st, null, Date.now())); setSceneId(null) }
+              }}
             >Delete scene</Button>
           </>
         ) : null}
@@ -484,7 +492,7 @@ export function LiveWorkspace(): React.JSX.Element {
               const r = applyLiveTemplate(set, templateId, defaultLiveBrandStyle(), templateId === 'countdown' ? { countdownSec } : {})
               setTemplateNote(r.warnings.length ? r.warnings.join(' ') : r.error)
               apply({ set: r.set, error: r.error }, set)
-              if (!r.error && r.sceneId) setSceneId(r.sceneId)
+              if (!r.error && r.sceneId) takeProgram(r.sceneId)
             }}
           >Apply template</Button>
           <Popover label="About scene templates" trigger="?" testId="live-template-help">
@@ -528,6 +536,7 @@ export function LiveWorkspace(): React.JSX.Element {
           scenes={set.scenes}
           sources={set.sources}
           armed={switchState.armed}
+          locked={curtain.active}
           onChange={(next) => { setSwitchCfgUndo((h) => [...h.slice(-49), switchCfg]); setSwitchCfg(next) }}
           onRearm={() => setSwitchState((st) => rearmSwitch(st, Date.now()))}
           onDisarm={() => setSwitchState((st) => disarmSwitch(st))}
@@ -537,7 +546,7 @@ export function LiveWorkspace(): React.JSX.Element {
           set={set}
           locked={curtain.active}
           musicStudio={false}
-          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) setSceneId(r.sceneId) }}
+          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) takeProgram(r.sceneId) }}
         />
         <SoundboardPanel
           locked={curtain.active}
@@ -545,7 +554,7 @@ export function LiveWorkspace(): React.JSX.Element {
           player={padPlayer}
           armed
           onEffect={(e) => {
-            if (e.type === 'scene') setSceneId(e.sceneId)
+            if (e.type === 'scene') takeProgram(e.sceneId)
             else if (e.type === 'mute' && set) {
               const src = set.sources.find((s) => s.id === e.sourceId)
               if (src) edit(setSourceAudio(set, src.id, { muted: !src.muted }), set)
@@ -572,7 +581,8 @@ export function LiveWorkspace(): React.JSX.Element {
             onClose={() => setObsImportOpen(false)}
             onApply={(next) => {
               apply({ set: next, error: null }, set)
-              setSceneId(next.scenes[next.scenes.length - 1]?.id ?? sceneId)
+              const id = next.scenes[next.scenes.length - 1]?.id
+              if (id) takeProgram(id)
             }}
           />
         ) : null}
