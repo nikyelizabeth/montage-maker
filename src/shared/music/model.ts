@@ -45,6 +45,7 @@ import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe
 import { AdrError, isEmptyAdr, parseAdr, type AdrSection } from './adrCues'
 import { parsePostCueSheet, PostCueError, type PostCueSheet } from './postCueSheet'
 import { applyDialogueConform, DialogueConformError, isEmptyPictureChangeMap, parsePictureChangeMap, type ConformMove, type PictureChangeMap } from './dialogueConform'
+import { isEmptySpectral, parseSpectral, SpectralRepairError, type SpectralSection } from './spectralRepair'
 import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
@@ -225,6 +226,8 @@ export interface MusicSection {
   postCueSheet?: PostCueSheet
   /** POST-conform, optional: the picture-change map for dialogue conform (see `dialogueConform.ts`). Absent when empty, so older projects resave unchanged. */
   pictureChange?: PictureChangeMap
+  /** POST-spectral, optional: spectral repair recipes per clip (see `spectralRepair.ts`). Absent when empty, so older projects resave unchanged. */
+  spectral?: SpectralSection
   [unknown: string]: unknown
 }
 
@@ -481,6 +484,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
     ['objectAudio', () => parseObjectAudio(s.objectAudio)],
     ['adr', () => parseAdr(s.adr)],
+    ['spectral', () => { if (s.spectral !== undefined) parseSpectral(s.spectral) }],
     ['postCueSheet', () => { if (s.postCueSheet !== undefined) parsePostCueSheet(s.postCueSheet) }],
     ['pictureChange', () => { if (s.pictureChange !== undefined) parsePictureChangeMap(s.pictureChange) }],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
@@ -716,6 +720,8 @@ export type MusicCommand =
   | { op: 'setPostCueSheet'; postCueSheet: unknown | null }
   /** POST-conform: replaces the picture-change map (null or an empty list removes the key). */
   | { op: 'setPictureChange'; pictureChange: unknown | null }
+  /** POST-spectral: replaces the spectral repair recipes (one undo step). null or an empty list removes the key. Sources are never modified. */
+  | { op: 'setSpectral'; spectral: unknown | null }
   /** POST-conform: applies a previewed dialogue conform (moves/trims of existing clips) and consumes the map, as one undo step. Sources are never modified. */
   | { op: 'conformDialogue'; moves: ConformMove[] }
   /**
@@ -875,6 +881,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setAdr: 'Change ADR cues',
   setPostCueSheet: 'Change cue sheet',
   setPictureChange: 'Change picture changes',
+  setSpectral: 'Change spectral repair',
   conformDialogue: 'Conform dialogue',
   addClip: 'Add clip',
   moveClip: 'Move clip',
@@ -1898,6 +1905,19 @@ function runSetPictureChange(s: MusicSection, cmd: Extract<MusicCommand, { op: '
   return isEmptyPictureChangeMap(next) ? (rest as MusicSection) : { ...s, pictureChange: next }
 }
 
+/** POST-spectral: replaces the spectral repair recipes; recipes must point at existing clips. */
+function runSetSpectral(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setSpectral' }>): MusicSection | Refusal {
+  const { spectral: _old, ...rest } = s
+  if (cmd.spectral === null) return s.spectral === undefined ? s : (rest as MusicSection)
+  let next: SpectralSection
+  try { next = parseSpectral(cmd.spectral) } catch (e) { return no(e instanceof SpectralRepairError ? e.message : 'The spectral repair is invalid') }
+  for (const r of next.recipes) {
+    const track = s.tracks.find((t) => t.id === r.trackId)
+    if (!track || !(track.clips ?? []).some((c) => c.id === r.clipId)) return no('A spectral repair points at a clip that is not in the project.')
+  }
+  return isEmptySpectral(next) ? (rest as MusicSection) : { ...s, spectral: next }
+}
+
 /** POST-conform: moves/trims clips per a previewed plan and removes the map (so it cannot be applied twice); one undo restores both. */
 function runConformDialogue(s: MusicSection, cmd: Extract<MusicCommand, { op: 'conformDialogue' }>): MusicSection | Refusal {
   if (!Array.isArray(cmd.moves) || cmd.moves.length === 0 || cmd.moves.length > MUSIC_CAPS.clips) return no('There is nothing to conform.')
@@ -1914,6 +1934,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (cmd.op === 'setAdr') return runSetAdr(s, cmd)
   if (cmd.op === 'setPostCueSheet') return runSetPostCueSheet(s, cmd)
   if (cmd.op === 'setPictureChange') return runSetPictureChange(s, cmd)
+  if (cmd.op === 'setSpectral') return runSetSpectral(s, cmd)
   if (cmd.op === 'conformDialogue') return runConformDialogue(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
