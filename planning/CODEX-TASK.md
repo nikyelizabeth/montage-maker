@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (CP1 commit below) 3D-scene-render-b CP1 project format
-Done: CP1 (Layer.threeD + KF 3D channels posZ/rotX/rotY/camFov + compositing3d stamp; test/scene3dProject.test.ts 5/5)
-Next action: CP2 VOR rows in src/shared/vor/, then CP3 CPU normal/occlusion/emissive textures; CP4 GPU only after manager records G-GPU approval.
+Last commit: 3bff8ce14 3D-scene-render-b CP1 project format (CP2 commit follows)
+Done: CP1 (Layer.threeD + KF 3D channels posZ/rotX/rotY/camFov + compositing3d stamp; test/scene3dProject.test.ts 5/5); CP2 (src/shared/vor/scene3dOps.ts, declared not merged into OPERATIONS like grade ops; vor.test.ts 18/18)
+Next action: CP3 CPU normal/occlusion/emissive textures in src/shared/scene3d (types.ts, cpu/rasterize.ts); CP4 GPU only after manager records G-GPU approval.
 Failing: none
 Files in progress (uncommitted): none
 

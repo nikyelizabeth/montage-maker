@@ -365,6 +365,9 @@ export const OPERATIONS: readonly OperationDef[] = [
 // Grade ops are declared in gradeOps.ts but not merged here until COLOUR-K5 adds parity fixtures.
 export { GRADE_ADJUST, GRADE_OPERATIONS, gradeOperation, gradeOpColourSpace } from './gradeOps'
 
+// 3D pass ops (flag compositing3d): declared like grade ops, not merged until the GPU path adds parity fixtures.
+export { SCENE3D_EVAL, SCENE3D_OPERATIONS, SCENE3D_RASTERISE } from './scene3dOps'
+
 const BY_ID: ReadonlyMap<string, OperationDef> = new Map(OPERATIONS.map((o) => [o.id, o]))
 
 export const operation = (id: string): OperationDef | undefined => BY_ID.get(id)
