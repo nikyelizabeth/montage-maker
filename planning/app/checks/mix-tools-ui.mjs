@@ -1,5 +1,5 @@
 // check: oneoff owner=AU-mix-tools retire-after=AU-mix-tools-ui
-// AU-mix-tools in-app check: Mix assistant under Mixer > Tools. With no analysis it says so and Apply is disabled. After
+// AU-mix-tools in-app check: Mix assistant under Mixer > Tools. With no analysis it says so honestly and shows no Apply/Undo. After
 // feeding in-memory level analysis for the clip, a Level suggestion appears (preview), Apply is ONE undo step, Undo takes it back.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mix-tools-ui.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
@@ -43,7 +43,9 @@ try {
 
   out.panel = await exists('[data-testid="mix-assistant"]')
   out.noneText = await text('[data-testid="mix-assistant-none"]')
-  out.applyDisabledBefore = await disabled('[data-testid="mix-assistant-apply"]')
+  out.applyBefore = await exists('[data-testid="mix-assistant-apply"]')
+  out.undoBefore = await exists('[data-testid="mix-assistant-undo"]')
+  out.hook = await app.ev(`return typeof window.__mmMixTools?.put === 'function'`)
 
   // Feed in-memory analysis: loudest hop -2 dBFS, so the Level suggestion lowers the fader to leave 6 dB (neutral).
   out.fed = await app.ev(`const h = window.__mmMixTools; const ids = h?.mediaIds?.() ?? [];
@@ -57,6 +59,12 @@ try {
   await click('[data-testid="mix-assistant-apply"]')
   out.status = await text('[data-testid="mix-assistant-status"]')
   out.undoEnabled = (await disabled('[data-testid="mix-assistant-undo"]')) === false
+  // M2: confirmation + Undo visible in the docked Tools pane without scrolling (inside the viewport and the scroll parent)
+  out.visibleAfterApply = await app.ev(`const vis = (sel) => { const e = document.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect();
+      let p = e.parentElement; while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+      const b = p ? p.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      return r.top >= Math.max(0, b.top) && r.bottom <= Math.min(innerHeight, b.bottom) };
+    return { status: vis('[data-testid="mix-assistant-status"]'), undo: vis('[data-testid="mix-assistant-undo"]') }`)
   await app.shot(path.join(shotsDir, `mix-tools-applied-${size}.png`))
   await click('[data-testid="mix-assistant-undo"]')
   out.statusAfterUndo = await text('[data-testid="mix-assistant-status"]')
@@ -64,9 +72,11 @@ try {
 
   out.pass = {
     panelShown: out.panel === true,
-    honestWhenNoAnalysis: /analyse the clips first/i.test(out.noneText ?? '') && out.applyDisabledBefore === true,
-    suggestsLevel: out.steps.some((s) => /^Level:/.test(s)),
-    appliedOneStep: /one step/.test(out.status ?? '') && out.undoEnabled,
+    honestWhenNoAnalysis: /cannot run yet/i.test(out.noneText ?? '') && !/analyse the clips first/i.test(out.noneText ?? '') && out.applyBefore === false && out.undoBefore === false,
+    hookUnderTestHooks: out.hook === true,
+    suggestsLevel: out.steps.some((s) => /^Level · .+: .+ → .+ dB/.test(s)),
+    appliedOneStep: /one step/.test(out.status ?? '') && /Ctrl\+Z/.test(out.status ?? '') && out.undoEnabled,
+    visibleAfterApply: out.visibleAfterApply?.status === true && out.visibleAfterApply?.undo === true,
     undone: out.statusAfterUndo === 'Mix suggestions undone.' && out.stepsAfterUndo >= 1
   }
 } catch (e) {

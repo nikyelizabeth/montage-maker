@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { MIX_TARGETS, mixPlanToCommand, planMixTools, type MixTarget } from '../../../../shared/music/mixTools'
 import { measureTracks, measuredCount } from '../../../../shared/music/mixToolsMeasure'
@@ -7,7 +7,7 @@ import { InfoTip } from '../InfoTip'
 import { musicCommand } from '../../store/musicEdits'
 import { registerCommands } from '../../store/commands'
 import { scopedUndoLabel, undoScope } from '../../store/project'
-import { decodedMixAnalysis, useDecodedMixAnalysisVersion } from './MixAssistantData'
+import { decodedMixAnalysis, setMixToolsMediaIds, useDecodedMixAnalysisVersion } from './MixAssistantData'
 
 const APPLY_LABEL = 'Apply mix suggestions'
 
@@ -20,7 +20,15 @@ const TARGETS = [
 
 const STEP_LABEL = { gain: 'Level', 'masking-eq': 'EQ cut', master: 'Master' } as const
 
-const dbText =(v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
+/** Signed level without unit, typographic minus: "0.0", "+1.5", "−4.0". */
+const dbNum = (v: number): string => {
+  const t = Math.abs(v).toFixed(1)
+  return v < 0 && t !== '0.0' ? `−${t}` : v > 0 && t !== '0.0' ? `+${t}` : t
+}
+
+/** L3: "Level · Audio 1: 0.0 → −4.0 dB" (kind · track: from → to dB). */
+export const mixStepLabel = (kind: keyof typeof STEP_LABEL, track: string, fromDb: number, toDb: number): string =>
+  `${STEP_LABEL[kind]} · ${track}: ${dbNum(fromDb)} → ${dbNum(toDb)} dB`
 
 /**
  * Mix assistant (AU-mix-tools: MX-11 gain staging, MX-12 masking, MX-13 assistant). Suggestions come from level analysis
@@ -39,18 +47,24 @@ export function MixAssistant({ section }: { section: MusicSection }): React.JSX.
         'music.mixAssistant': {
           run: () => {
             window.dispatchEvent(new CustomEvent('mm-open-mixer-tools'))
-            document.querySelector<HTMLElement>('[data-testid="mix-assistant"]')?.scrollIntoView({ block: 'nearest' })
+            document.querySelector<HTMLElement>('[data-testid="mix-assistant"] .monitor-box-head')?.scrollIntoView({ block: 'start' })
           }
         }
       }),
     []
   )
 
-  // Harness hook: lets an in-app check learn which media ids to feed with analysis (ids only; no audio, no paths).
+  // Harness hook (only reachable through the test-hooks-gated `__mmMixTools` global): which media ids to feed.
   useEffect(() => {
-    const hook = (window as unknown as { __mmMixTools?: Record<string, unknown> }).__mmMixTools
-    if (hook) hook.mediaIds = () => section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.media.id))
+    setMixToolsMediaIds(() => section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.media.id)))
+    return () => setMixToolsMediaIds(null)
   }, [section])
+
+  // M2: after Apply / Undo the confirmation sits right under the Target hint; bring it into view in the docked pane.
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (status) statusRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [status])
 
   const measures = useMemo(
     () => measureTracks(section, decodedMixAnalysis()),
@@ -73,7 +87,7 @@ export function MixAssistant({ section }: { section: MusicSection }): React.JSX.
     setStatus(
       refused
         ? `Not applied: ${refused}`
-        : `Applied ${chosen.length} suggestion${chosen.length === 1 ? '' : 's'} as one step. Play to listen; Undo (or Ctrl Z) takes it back.`
+        : `Applied ${chosen.length} suggestion${chosen.length === 1 ? '' : 's'} as one step. Play to listen; Undo (or Ctrl+Z) takes it back.`
     )
     setSkip(new Set())
   }
@@ -103,13 +117,33 @@ export function MixAssistant({ section }: { section: MusicSection }): React.JSX.
           setSkip(new Set())
         }}
       />
-      <p className="muted small" data-testid="mix-assistant-target">
-        Peaks near {MIX_TARGETS[target].peakDb} dBFS · average near {MIX_TARGETS[target].rmsDb} dBFS
-      </p>
+      {analysed > 0 && (
+        <p className="muted small" data-testid="mix-assistant-target">
+          Peaks near {MIX_TARGETS[target].peakDb} dBFS · average near {MIX_TARGETS[target].rmsDb} dBFS
+        </p>
+      )}
+
+      {/* M2: confirmation and Apply / Undo directly under the Target hint, above the step list */}
+      {status && (
+        <p ref={statusRef} className="muted small" role="status" data-testid="mix-assistant-status">
+          {status}
+        </p>
+      )}
+      {plan.steps.length > 0 && (
+        <Button data-testid="mix-assistant-apply" kind="primary" disabled={chosen.length === 0} onClick={apply} title="Apply the ticked suggestions as one undo step">
+          Apply suggestions
+        </Button>
+      )}
+      {canUndo && (
+        <Button data-testid="mix-assistant-undo" onClick={undo} title="Take back the last Apply mix suggestions step">
+          Undo suggestions
+        </Button>
+      )}
 
       {analysed === 0 ? (
+        // M1: honest empty state; no instruction to an action this build does not have, no always-disabled buttons
         <p className="muted small" role="status" data-testid="mix-assistant-none">
-          No track levels are available yet: analyse the clips first, then suggestions appear here.
+          Suggestions need track level analysis, which this build cannot run yet.
         </p>
       ) : plan.steps.length === 0 ? (
         <p className="muted small" role="status" data-testid="mix-assistant-ok">
@@ -120,7 +154,7 @@ export function MixAssistant({ section }: { section: MusicSection }): React.JSX.
           {plan.steps.map((s) => (
             <li key={s.id} className="refmatch-move" data-testid={`mix-assistant-step-${s.id}`}>
               <Checkbox
-                label={`${STEP_LABEL[s.kind]}: ${trackName.get(s.trackId) ?? 'Master'} ${dbText(s.fromDb)} → ${dbText(s.toDb)}`}
+                label={mixStepLabel(s.kind, trackName.get(s.trackId) ?? 'Master', s.fromDb, s.toDb)}
                 checked={!skip.has(s.id)}
                 title={s.explain}
                 onChange={(on) =>
@@ -141,18 +175,6 @@ export function MixAssistant({ section }: { section: MusicSection }): React.JSX.
       {plan.masking.length > 0 && (
         <p className="muted small" data-testid="mix-assistant-masking">
           {plan.masking.length} masking overlap{plan.masking.length === 1 ? '' : 's'} found (strongest near {Math.round(plan.masking[0]!.hz)} Hz).
-        </p>
-      )}
-
-      <Button data-testid="mix-assistant-apply" kind="primary" disabled={chosen.length === 0} onClick={apply} title="Apply the ticked suggestions as one undo step">
-        Apply suggestions
-      </Button>
-      <Button data-testid="mix-assistant-undo" disabled={!canUndo} onClick={undo} title="Take back the last Apply mix suggestions step">
-        Undo suggestions
-      </Button>
-      {status && (
-        <p className="muted small" role="status" data-testid="mix-assistant-status">
-          {status}
         </p>
       )}
     </div>

@@ -43,6 +43,27 @@ export function useDecodedMixAnalysisVersion(): number {
   )
 }
 
+/**
+ * Harness-only global `__mmMixTools` (put / clear; the Mix assistant adds `mediaIds`): installed only when main reports
+ * test hooks on (unpackaged + MM_TEST_HOOKS=1 + isolated data), absent in normal and packaged runs.
+ */
+export function installMixToolsTestGlobal(testHooks: boolean | undefined, target: object): boolean {
+  if (testHooks !== true) return false
+  ;(target as { __mmMixTools?: unknown }).__mmMixTools = { put: putDecodedMixAnalysis, clear: clearDecodedMixAnalysis, mediaIds: () => mediaIdsNow() }
+  return true
+}
+
+/** The mounted Mix assistant tells the harness global which media ids it reads (ids only; no audio, no paths). */
+let mediaIdsNow: () => string[] = () => []
+export function setMixToolsMediaIds(fn: (() => string[]) | null): void {
+  mediaIdsNow = fn ?? (() => [])
+}
 if (typeof window !== 'undefined') {
-  ;(window as unknown as { __mmMixTools?: unknown }).__mmMixTools = { put: putDecodedMixAnalysis, clear: clearDecodedMixAnalysis }
+  try {
+    void window.api?.flags?.()
+      .then((f) => { installMixToolsTestGlobal(f?.testHooks, window) })
+      .catch(() => { /* no flags bridge: keep the global absent */ })
+  } catch {
+    /* no preload bridge in this window */
+  }
 }
