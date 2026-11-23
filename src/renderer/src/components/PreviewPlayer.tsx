@@ -1,6 +1,7 @@
 import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
 import { registerCommands } from '../store/commands'
+import { previewProject } from '../store/variations'
 import { nextShuttle, setShuttleKHeld, type ShuttleAction } from '../store/shuttle'
 import { stepRate } from '../../../shared/transport'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -264,8 +265,10 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   }
 
   const viewProject = useMemo((): Project => {
-    if (previewAspect === '16:9') return project
-    return projectForReframe(project, previewAspect)
+    // Linked variations: the SAME resolver as export; the master itself when none is active.
+    const shown = previewProject(project)
+    if (previewAspect === '16:9') return shown
+    return projectForReframe(shown, previewAspect)
   }, [project, previewAspect])
   useEffect(() => engine.current?.setProject(viewProject), [viewProject])
   useEffect(() => engine.current?.setQuality(choice), [choice])

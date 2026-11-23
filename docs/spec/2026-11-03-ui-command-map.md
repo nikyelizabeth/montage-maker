@@ -106,6 +106,13 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | Rename… | `file.rename` | `setRenameAsk` (F2) |
 | File | Project cover… | `file.cover` | `openThumbnailDialog({ target: project })` |
 | File | Version history… | `file.versionHistory` | `SnapshotsDialog` (named versions + automatic history; restore replaces the file after a before-restore snapshot) |
+| File › Variations | Variations… | `variation.manage` | `VariationsHost` opens `VariationsDialog` (list of master + variations, rename, duplicate, delete, conflicts) |
+| File › Variations | New variation… | `variation.create` | `VariationsDialog` create form (`createNewVariation`; one undo step) |
+| File › Variations | Duplicate variation | `variation.duplicate` | `duplicateVariation` on the variation being viewed |
+| File › Variations | Next variation | `variation.switch` | `nextVariation` (master → variations → master); the studio-bar switcher uses the same `switchVariation` |
+| File › Variations | Delete variation… | `variation.delete` | `VariationsDialog` confirmation, then `removeVariation` (overlay only) |
+| File › Variations | Resolve variation conflicts… | `variation.resolveConflict` | `VariationsDialog` master-vs-mine list (`resolveVariationConflict`) |
+| Ctrl K | Reset clip to master | `variation.resetClip` | `resetClipToMaster` on the selected clip (also in the clip inspector Variation section) |
 | File | Restore from backup… | `file.restoreBackup` | `RestoreBackupDialog` (lists rolling backups, restores as a new copy) |
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |

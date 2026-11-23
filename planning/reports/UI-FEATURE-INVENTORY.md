@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 509
-- menuEntries: 247
+- commands: 519
+- menuEntries: 253
 - withShortcut: 138
-- localShortcuts: 152
-- commandSearchOnly: 270
+- localShortcuts: 154
+- commandSearchOnly: 274
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -37,6 +37,12 @@ New features must be added to the registry (so they appear here, in menus and in
 | Save as… | file.saveAs | File > Save as… | `Ctrl+Shift+S` | global | unlocked, project-writable | shared | A | Menu: File > Save as… |
 | Rename… | file.rename | File > Rename… | `F2` | global | unlocked, project-writable | shared | S | Studio bar project name |
 | Project cover… | file.cover | File > Project cover… |  | global | unlocked, project-writable | shared | A | Menu: File > Project cover… |
+| Variations… | variation.manage | File > Variations > Variations… |  | global | unlocked, project-writable | video | S | Menu: File > Variations > Variations… |
+| New variation… | variation.create | File > Variations > New variation… |  | global | unlocked, project-writable | video | A | Menu: File > Variations > New variation… |
+| Duplicate variation | variation.duplicate | File > Variations > Duplicate variation |  | global | unlocked, project-writable | video | A | Menu: File > Variations > Duplicate variation |
+| Next variation | variation.switch | File > Variations > Next variation |  | global | unlocked | video | S | Menu: File > Variations > Next variation |
+| Delete variation… | variation.delete | File > Variations > Delete variation… |  | global | unlocked, project-writable | video | A | Menu: File > Variations > Delete variation… |
+| Resolve variation conflicts… | variation.resolveConflict | File > Variations > Resolve variation conflicts… |  | global | unlocked, project-writable | video | A | Menu: File > Variations > Resolve variation conflicts… |
 | Restore from backup… | file.restoreBackup | File > Restore from backup… |  | global | unlocked | shared | R | Menu: File > Restore from backup… |
 | Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
@@ -158,6 +164,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Library: Colour label blue | library.colorBlue | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
 | Library: Colour label orange | library.colorOrange | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
 | Library: Colour label purple | library.colorPurple | Ctrl K only |  (local) | global | unlocked | shared | A | LibraryView registerCommands(color) (keyboard) |
+| Reset clip to master | variation.resetClip | Ctrl K only |  | global | unlocked, project-writable | video | A | Ctrl K only |
 | Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
 | Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
@@ -247,6 +254,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Lengthen MIDI notes | piano.lengthen | Ctrl K only | `Shift+Right` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
 | Select all MIDI notes | piano.selectAll | Ctrl K only | `Ctrl+A` (local) | piano | unlocked, studio:music+combined | music | S | Piano roll (keyboard) |
 | Add title | text.addTitle | Edit > Clip > Add title | `Ctrl+Alt+T` | global | unlocked, project-writable, workspace:montage | video | S | Menu: Edit > Clip > Add title |
+| Podcast interview... | podcast.open | Ctrl K only |  | global | unlocked, project-writable, workspace:montage | shared | A | Ctrl K only |
 | Cut selected words | text.cutTranscriptSelection | Ctrl K only | `Del` (local) | global | unlocked, project-writable, workspace:montage | video | S | TranscriptPanel registerCommands(cutSelection) (keyboard) |
 | Add transition to selected clips | clip.addTransition | Edit > Clip > Add transition to selected clips | `Ctrl+Alt+R` | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Menu: Edit > Clip > Add transition to selected clips |
 | Normalize clip loudness | clip.normalizeLoudness | Ctrl K only |  | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Ctrl K only |
@@ -523,6 +531,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Next music alternate | timeline.musicAltNext | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Previous music alternate | timeline.musicAltPrev | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Pick final alternate | timeline.altPickFinal | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Stack suggested takes on clip | takeStack.stackSuggested | Ctrl K only |  (local) | global | unlocked, workspace:montage | shared | A | ClipInspector TakeStackFields (keyboard) |
+| Confirm take stack | takeStack.confirm | Ctrl K only |  (local) | global | unlocked, workspace:montage | shared | A | ClipInspector TakeStackFields (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Fit music to video… | timeline.fitMusicToVideo | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Timeline soundtrack piece menu |
@@ -589,7 +599,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 270 of 509 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 274 of 519 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -621,6 +631,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
+  - variation.resetClip (Reset clip to master)
   - edit.matchFrame (Match frame)
   - edit.reverseMatchFrame (Reverse match frame)
   - video.addPipCorner (Picture-in-picture: add corner panel)
@@ -782,6 +793,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - home.pinTools (Pin tools to Home…)
   - media.openSourceMonitor (Open in source monitor)
   - search.everything (Search everything…)
+  - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)
   - clip.normalizeLoudness (Normalize clip loudness)
   - clip.toggleGate (Clip noise gate on/off)
@@ -827,6 +839,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - timeline.musicAltNext (Next music alternate)
   - timeline.musicAltPrev (Previous music alternate)
   - timeline.altPickFinal (Pick final alternate)
+  - takeStack.stackSuggested (Stack suggested takes on clip)
+  - takeStack.confirm (Confirm take stack)
   - timeline.handoffSend (Edit audio in Music Studio)
   - timeline.fitMusicToVideo (Fit music to video…)
   - timeline.handoffUse (Use edited audio from Music Studio)

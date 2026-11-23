@@ -95,6 +95,7 @@ import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
 import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
 import type { KbMode } from '../../../shared/montage/kenBurns'
 import { usePreviewState } from '../preview/active'
+import { VariationClipSection } from './VariationsHost'
 
 /** The effect picks a clip scope covers. */
 function reshuffleScope(scope: Scope, clips: ClipInstance[]): ReshuffleScope {
@@ -271,6 +272,7 @@ export function ClipInspector({
 
   return (
     <div className="clip-inspector">
+      <VariationClipSection />
       {creditsSpec && (
         <InspectorGroup title="Credits" hint="Rolling or crawling credit rows for this clip" openFor={FILTER_OPEN}>
           <CreditsEditor

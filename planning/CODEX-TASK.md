@@ -1,34 +1,63 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: CP3 commit (after ea892e087 CP2, 3bff8ce14 CP1); full npm test 7157/0 fail, build OK, MAP regenerated
-Done: CP1 (Layer.threeD + KF 3D channels posZ/rotX/rotY/camFov + compositing3d stamp; test/scene3dProject.test.ts 5/5); CP2 (src/shared/vor/scene3dOps.ts, declared not merged into OPERATIONS like grade ops; vor.test.ts 18/18)
-Next action: CP4 WebGL2 GPU path ONLY once the manager records the G-GPU additive brief approval (not recorded yet); CP3 done (normal/occlusion/emissive on CPU).
+Last commit: see git log (VAR-UI-manager commit)
+Done: CP1 commands + switcher, CP2 inheritance + conflict UI, CP3 themes/shots + inventory + full npm test (7163 tests, 0 fail)
+Next action: none for this task; UIREVIEW-VAR-UI-manager is queued (2100a111).
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (unrelated pre-existing planning edits are not mine)
 
 # Task
 
-Status: ready
-Id: 3D-scene-render-b
-Release: 1.8.4b
+Status: done
+Id: VAR-UI-manager
+Release: 1.8.4
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
 Size: large
 Overlap-ok: yes
-Depends: 3D-scene-render
-Owns: src/renderer/src/preview/scene3d/ (WebGL2 GPU path, own OffscreenCanvas); src/shared/montage/model.ts + migrate.ts + keyframes.ts (optional threeD/camera/light fields, KNOWN_FEATURES, deriveRequires, 3D channels in KF_ALLOWED); src/shared/vor/ (3D op rows only); src/shared/scene3d/ (normal/occlusion textures, README); test/scene3d*.test.ts; test/migrate*.test.ts if touched; docs/MAP.md if regenerated; planning/reports/3D-scene-render-b.md
-Must-not-touch: 3D viewport/inspector UI; importers; nodecomp/; expressions/; docs/help; docs/automation/exposed-commands.json; stable checkout/data; replacing the Canvas2D compositor; PROJECT_VERSION bump
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/scene3d*.test.ts test/vor.test.ts + migrate/keyframe tests; full npm test + build before the last commit
+Depends: VAR-core
+Owns: src/renderer/src/components/Variations*.tsx (new); src/shared/commands.ts (variation.* registrations only); src/shared/menuModel.ts (File â€º Variations entries); src/renderer inspector inherit/override section only; test/ui/ baselines for touched rows only; planning/app/checks/ one harness; planning/app/shots/var-*; planning/reports/VAR-UI-manager.md; npm run ui:inventory artifact if regenerated
+Must-not-touch: docs/help (lane B); BRANCH-* UI files; VAR-export-recipes export chip files except documented hooks; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; storage/crypto internals; second page/studio selector
+Tests: npm run typecheck; command/menu snapshot tests; npm run ui:inventory; targeted qa:ui pages; one harness via planning/hw.ps1 (create vertical variation, override clip, change master, conflict, resolve); full suite before final if CSS/tokens
+Patent: none
+
+## Platform fit
+- Reuses: shared dialogs/lists/badges/tokens, command registry, Library thumbnails, export chip pattern.
+- Registers: variation.create/duplicate/switch/delete/resolveConflict (+ exportAll only if VAR-export-recipes already landed â€” else stub command deferred to that task).
+- Specialised: inherit badge + â€œReset to masterâ€ in variation view; master shows variation count.
+- New shared pattern?: conflict view (gallery once; BRANCH-UI reuses).
+- Priority: Primary = variation switcher in studio bar secondary; Secondary = inspector inheritance; Advanced = conflict panel; Rare = kind settings.
+- No second page selector (owner rule).
 
 # Goal
-Finish what 3D-scene-render left: project integration, VOR rows, GPU path, texture maps.
+UI for creating, switching, previewing and managing variations, inheritance badges, reset-to-master, and the conflict view (master vs mine). Fold old 4974 (+ draft manager/conflicts UI). Preview uses the shared resolver â€” no second player path. Help text stays behind â€œ?â€.
+
+# Acceptance
+- Commands registered once; Ctrl K finds them; switch changes preview via resolver.
+- Inspector inherit/override + undoable reset; keyboard reachable; menu row present; all themes readable.
+- Conflict list applies resolutions through VAR-core; undo works; lock mid-resolve leaves project unchanged.
+- No mockup board: report states board-less + self-check table + screenshots (7 themes).
+- Never deletes media/sources; never overwrites project file outside sealed save path.
+
+# Done when
+Harness + targeted tests quote real output; report + shots committed; UIREVIEW may start.
 
 # Checkpoints
-1. Project format (additive): optional `threeD` / camera / light fields copied explicitly in `normalizeProject`; add 3D channels to `KF_ALLOWED` BEFORE any save; stamp `compositing3d` in `deriveRequires` (incl. sequences); unknown fields round-trip. Done when an open -> normalize -> save test shows old projects byte-unchanged and a 3D project round-trips with `requires`.
-2. VOR: register `scene3d.rasterise` etc. with tolerance notes. Done when `test/vor.test.ts` is green.
-3. CPU: normal-map (tangent from UV), occlusion and emissive textures. Done when fixture tests pass and the `normalTexture is not rendered` note disappears.
-4. GPU (only after the manager records the G-GPU additive brief approval; see docs/spec/compositing-3d.md): WebGL2 path with its own OffscreenCanvas, capability probe -> CPU fallback, explicit clear on lock/decoy/quit, GPU-vs-CPU mean-abs-diff tolerance documented. Done when the parity test passes under the harness (planning/hw.ps1) and flag off = no 3D pass.
+1. Commands + switcher. Done when Ctrl K + preview switch proven.
+2. Inheritance + conflict UI. Done when acceptance fixtures + harness pass.
+3. Themes/shots + inventory; typecheck; commit.
+
+# Manager rules (1.8.4 Linked variations + branching)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; never delete/overwrite existing project, version, or key; protected projects never write plaintext.
+- No network calls or paid services; no GPL/AGPL deps.
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.4.
+- Taskbar-safe UI; UI/UX excellence; help-text-out-of-the-way.
 
 # Manager decisions
-- CPU stays the export authority; GPU differences stay inside documented tolerance.
-- No hidden render worker; export frames follow the generator `workParent` pattern (3D-assets-export).
+- Keep â†’ 2100a11 from 4974; Size large â‡’ UIREVIEW-VAR-UI-manager required.
+- Switcher is a control, not a page selector.
+
+## Manager notes
+- Shared ui components only; run test/ui/qaUi.test.ts before finishing. Never delete or overwrite an existing project/version.

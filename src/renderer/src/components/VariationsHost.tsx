@@ -1,0 +1,106 @@
+/**
+ * VariationsHost (VAR-UI-manager): binds the `variation.*` registry commands (one implementation each), mounts the manager
+ * dialog, and exports the two small surfaces that reach the same commands: the studio-bar switcher and the inspector
+ * inherit/override section. Switching changes the preview through the shared resolver (`previewProject`), never a second player.
+ */
+import { useEffect, useState } from 'react'
+import { Badge, Button, InspectorRow, Menu, Notice, Section, TextField, type MenuEntry } from '../ui'
+import { registerCommands, runCommand } from '../store/commands'
+import * as projectStore from '../store/project'
+import { useSelection } from '../store/selection'
+import {
+  VARIATION_KIND_LABEL, activeOverlay, currentBlock, duplicateVariation, itemInfo, nextVariation, overrideClip, resetClipToMaster, selectedClipIds,
+  setClipExcluded, setOverrideDuration, setVariationsDialog, switchVariation, useVariations, variationsDialog
+} from '../store/variations'
+import { itemKey } from '../../../shared/variations/model'
+import { VariationsDialog } from './VariationsDialog'
+
+export function VariationsHost(): React.JSX.Element {
+  useEffect(
+    () =>
+      registerCommands({
+        'variation.manage': { run: () => setVariationsDialog('list') },
+        'variation.create': { run: () => setVariationsDialog('create') },
+        'variation.duplicate': {
+          run: () => {
+            const o = activeOverlay()
+            if (o) duplicateVariation(o.id)
+            else setVariationsDialog('list')
+          }
+        },
+        'variation.switch': { run: () => void nextVariation() },
+        'variation.delete': { run: () => setVariationsDialog(activeOverlay() ? 'delete' : 'list') },
+        'variation.resolveConflict': { run: () => setVariationsDialog('conflicts') },
+        'variation.resetClip': {
+          run: () => {
+            const id = selectedClipIds()[0]
+            if (id) resetClipToMaster(id)
+          }
+        }
+      }),
+    []
+  )
+  // Locking or closing the dialog never leaves a half edit: every change is one store.edit step; the dialog is only a view.
+  useEffect(() => () => { if (variationsDialog()) setVariationsDialog(null) }, [])
+  return <VariationsDialog />
+}
+
+/** Studio-bar switcher: shown only when the project has variations (nothing changes for projects without). */
+export function VariationSwitcher(): React.JSX.Element | null {
+  const { block, active } = useVariations()
+  if (!block?.overlays.length) return null
+  const entries: MenuEntry[] = [
+    { id: 'master', label: 'Master', checked: !active, run: () => void switchVariation(null) },
+    ...block.overlays.map((o): MenuEntry => ({ id: o.id, label: o.name, checked: active?.id === o.id, run: () => void switchVariation(o.id) })),
+    { separator: true, id: 'sep' },
+    { id: 'manage', label: 'Variations…', commandId: 'variation.manage', run: () => void runCommand('variation.manage') }
+  ]
+  const warn = block.overlays.reduce((n, o) => n + o.conflicts.length, 0)
+  return (
+    <span className="variation-switcher" data-testid="variation-switcher">
+      <Menu label="Variation" title="Show the master or a variation in the preview" entries={entries} trigger={<span>{active ? active.name : 'Master'} ▾</span>} />
+      {warn ? <Badge tone="warn">{warn}</Badge> : null}
+    </span>
+  )
+}
+
+/** Inspector section for the selected clip: inherited / overridden / left out, Reset to master, one own change (length). */
+export function VariationClipSection(): React.JSX.Element | null {
+  const { active } = useVariations()
+  const selection = useSelection()
+  const [text, setText] = useState('')
+  const [why, setWhy] = useState<string | null>(null)
+  const project = projectStore.getState().project
+  const id = active ? selectedClipIds()[0] : undefined
+  const info = id ? itemInfo(project, itemKey('clip', id)) : null
+  const own = id && active ? active.overrides[itemKey('clip', id)] : undefined
+  const duration = typeof (own?.value.duration) === 'number' ? (own.value.duration as number) : undefined
+  useEffect(() => { setText(duration !== undefined ? String(duration) : ''); setWhy(null) }, [id, duration, active?.id])
+  void selection
+  if (!active || !currentBlock()) return null
+  return (
+    <Section title={`Variation: ${active.name}`}>
+      <div data-testid="variation-inspector">
+        <p className="muted small">Other sections below change the master and reach every variation. {VARIATION_KIND_LABEL[active.kind]}.</p>
+        {!id || !info ? <p className="muted small">Select a clip to see whether it follows the master.</p> : (
+          <>
+            <InspectorRow label="This clip">
+              <Badge tone={info.state === 'inherited' ? 'neutral' : 'accent'} >{info.state === 'inherited' ? 'Inherited from master' : info.state === 'overridden' ? 'Overridden here' : 'Left out here'}</Badge>
+              {info.conflict ? <Badge tone="warn">Conflict</Badge> : null}
+            </InspectorRow>
+            <InspectorRow label="Length (s)">
+              <TextField label="Length in this variation" value={text} onChange={setText} data-testid="variation-clip-length" />
+              <Button onClick={() => { const v = Number(text); setWhy(setOverrideDuration(id, v)) }}>Set</Button>
+            </InspectorRow>
+            <div className="variation-actions">
+              {info.state === 'inherited' ? <Button data-testid="variation-override" onClick={() => setWhy(overrideClip(id))}>Override in this variation</Button> : null}
+              {info.state === 'excluded' ? <Button onClick={() => setWhy(setClipExcluded(id, false))}>Put back</Button> : <Button onClick={() => setWhy(setClipExcluded(id, true))}>Leave out</Button>}
+              <Button data-testid="variation-reset" disabled={info.state === 'inherited'} onClick={() => setWhy(resetClipToMaster(id))}>Reset to master</Button>
+            </div>
+            {why ? <Notice tone="warn">{why}</Notice> : null}
+          </>
+        )}
+      </div>
+    </Section>
+  )
+}

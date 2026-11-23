@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 512,
-    "menuEntries": 247,
+    "commands": 519,
+    "menuEntries": 253,
     "withShortcut": 138,
     "localShortcuts": 154,
-    "commandSearchOnly": 273,
+    "commandSearchOnly": 274,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -2849,6 +2849,374 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Project cover…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.manage",
+      "label": "Variations…",
+      "shortLabel": "Variations",
+      "category": "File",
+      "menus": [
+        "File > Variations > Variations…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.open",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > Variations…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.create",
+      "label": "New variation…",
+      "shortLabel": "New variation",
+      "category": "File",
+      "menus": [
+        "File > Variations > New variation…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.create",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > New variation…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.duplicate",
+      "label": "Duplicate variation",
+      "shortLabel": "Duplicate",
+      "category": "File",
+      "menus": [
+        "File > Variations > Duplicate variation"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.duplicate",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > Duplicate variation",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.switch",
+      "label": "Next variation",
+      "shortLabel": "Next",
+      "category": "File",
+      "menus": [
+        "File > Variations > Next variation"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.next",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > Next variation",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.delete",
+      "label": "Delete variation…",
+      "shortLabel": "Delete variation",
+      "category": "File",
+      "menus": [
+        "File > Variations > Delete variation…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.delete",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > Delete variation…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.resolveConflict",
+      "label": "Resolve variation conflicts…",
+      "shortLabel": "Conflicts",
+      "category": "File",
+      "menus": [
+        "File > Variations > Resolve variation conflicts…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "VariationsHost.conflicts",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Menu: File > Variations > Resolve variation conflicts…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "variation.resetClip",
+      "label": "Reset clip to master",
+      "shortLabel": "Reset to master",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "VariationsHost.resetClip",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "music",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],
