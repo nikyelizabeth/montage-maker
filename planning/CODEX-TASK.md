@@ -1,38 +1,38 @@
-﻿## STATE (updated 2026-11-22T20:45 by claude-opus)
-Last commit: 07436d8a8 (this task's commit follows: report + queue-hold leftovers)
-Done: 1, 2, 3 (low leftovers only, queue-hold 2100a141c), 4 (verdict PASS)
-Next action: none; manager writes the BRANCH-UI SIGNOFF line
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-BRANCH-UI-fix
+Id: PREP-1.8.4
 Release: 1.8.4
 Lane: A
+Model: sonnet
+Agents: claude
 Size: small
-Depends: FIX-BRANCH-UI-review
-Owns: planning/reports/UIREVIEW-BRANCH-UI-fix.md, planning/app/shots/branch-* (new review shots only), planning/queue-hold (leftover items only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, planning/queue (no further fix task: review-loop cap)
+Overlap-ok: yes
+Depends: R-release-1.8.3, QA-1.8.4
+Owns: package.json; package-lock.json (version bump to **1.8.4** required); planning/reports/PREP-1.8.4.md; static installer/check notes only (version strings, notices, DEPENDENCIES if any new deps â€” none expected)
+Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json
+Tests: static installer checks only; typecheck if docs/version touched; no live install
+Patent: distribution notices only
 
 # Goal
-UI re-review (owner 2026-11-08 17:30 PT; review-loop cap: this is the LAST round). You did NOT build this screen; review it strictly and independently. Board-less screen: judge against docs/spec/ux-guidelines.md, the Variations dialog and the owner UX philosophy addendum (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md).
-Check every finding of planning/reports/UIREVIEW-BRANCH-UI.md (D1-D9, U1-U5) against the fix report planning/reports/FIX-BRANCH-UI-review.md.
-Evidence: planning/app/shots/branch-{create,switcher,compare,merge,manager,history,delete,file-menu}-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png (56 shots) and planning/app/shots/branch-ui-1366x768.json; help page docs/help/video/branches.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/branch-ui.mjs 1366x768 <themes>` (needs `npm run build` first) rather than failing.
+Prep milestone 1.8.4: **MUST bump package.json and package-lock.json version to 1.8.4 itself.** Static installer checks only (NO live install/uninstall). Confirm no GPL/paid/network features advertised if deferred; PQ-8 notes if refresh ran at activation.
 
-## Checkpoints
-1. Read the shots yourself (at least every view in mirage + light + hc, and merge/manager in all 7 themes) and the help page. Done when: the report lists every image read.
-2. Write planning/reports/UIREVIEW-BRANCH-UI-fix.md: verdict PASS or FAIL, a table finding id | expected | app now | resolved yes/no | severity, plus a usability table (duplicate controls, look-alike buttons, priority tiers, labels, keyboard/focus, 1366x768). Done when: every D/U id has a row.
-3. Any remaining high/medium difference: NO new fix task (cap). Write it as one file in planning/queue-hold/ (visual polish v5) with the item list, and say so in the report. Then set Status: done.
-4. PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+# Acceptance
+- `package.json` / `package-lock.json` version field is **1.8.4** (not left at prior release).
+- Static checklist complete in report; no live install by agents.
+- QA-1.8.4 is Result: done with no critical/high open.
 
-## Manager decisions (already made)
-- No side-by-side A/B playback (no contract); Compare is a change list plus "Show this branch".
-- No production edit hook for harness use; the harness drives the typed ops registry (window.__mmOps) to make branches differ.
-- Conflict choice uses the shared RadioGroup; branch picker uses the shared RadioGroup (radio semantics instead of aria-pressed), laid out in a row.
-- The per-conflict sentence reuses the Variations CONFLICT_TEXT wording ("Changed in the master and in this variation"), accepted by the first review as shared wording; if you judge it misleading for branches, record it as low (queue-hold), not as a fix task.
-- `planning/queue-hold/2100b21b-UIREVIEW-BRANCH-UI-fix-waiting.md` is superseded by this file (manager deletes it).
+# Done when
+Version bump committed; PREP report committed; static checks listed; ready for runner R-release.
+
+# Manager rules (1.8.4 Linked variations + branching)
+- Project format changes additive only; never delete/overwrite existing project/version/key; protected plaintext forbidden.
+- No network/paid/GPL; nothing in exposed-commands.json.
+- PREP task MUST bump package.json/package-lock.json to 1.8.4.
+
+# Manager decisions
+- Prep = static only **plus mandatory version bump to 1.8.4**.
+- Fold PQ8/debt notes into PREP report; not separate feature tasks.
+
+## Manager notes
+- Depends on the previous release so develop's version is never bumped past a release that has not published yet (release-auto reads the version from develop).
