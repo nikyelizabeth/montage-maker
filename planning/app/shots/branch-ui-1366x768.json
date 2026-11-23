@@ -1,15 +1,63 @@
 {
- "at": "2026-11-23T04:01:49.859Z",
+ "at": "2026-11-23T04:25:01.334Z",
  "size": "1366x768",
  "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-create-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-compare-hc-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-hc-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-mirage-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-studio-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-hardware-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-light-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-gray-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-pink-1366x768.png",
-  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-hc-1366x768.png"
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-history-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-delete-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-switcher-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-file-menu-hc-1366x768.png"
  ],
  "results": [
   {
@@ -21,11 +69,15 @@
    "pass": true
   },
   {
+   "name": "create form: focus in the name field, tip closed",
+   "pass": true
+  },
+  {
    "name": "the manager lists main and Alt cut",
    "pass": true
   },
   {
-   "name": "the studio-bar switcher shows \"main\"",
+   "name": "the studio-bar switcher shows \"Branch main\" (U2)",
    "pass": true
   },
   {
@@ -33,8 +85,22 @@
    "pass": true
   },
   {
-   "name": "delete is disabled for the branch being viewed",
+   "name": "delete is disabled for the branch being viewed, with a visible reason (D9)",
    "pass": true
+  },
+  {
+   "name": "Alt cut edited through the ops registry (2 changes)",
+   "pass": true,
+   "detail": {
+    "e1": {
+     "ok": true,
+     "r": "{\"ok\":true,\"batchId\":\"b1\",\"plan\":{\"ok\":true,\"target\":\"project\",\"outcomes\":[{\"id\":\"o1\",\"op\":\"clip.set\",\"ok\":true,\"effect\":{\"added\":0,\"removed\":0,\"changed\":1,\"note\":\"Changes 1 clip\"}}],\"risk\":\"safe\",\"needsApproval\":false,\"hash\":\"9b4375897a19d\",\"durationBefore\":3,\"durationAfter\":3,\"errors\":[]}}"
+    },
+    "e2": {
+     "ok": true,
+     "r": "{\"ok\":true,\"batchId\":\"b2\",\"plan\":{\"ok\":true,\"target\":\"project\",\"outcomes\":[{\"id\":\"o1\",\"op\":\"clip.set\",\"ok\":true,\"effect\":{\"added\":0,\"removed\":0,\"changed\":1,\"note\":\"Changes 1 clip\"}}],\"risk\":\"safe\",\"needsApproval\":false,\"hash\":\"1f1eb8a8b46ed8\",\"durationBefore\":3,\"durationAfter\":3,\"errors\":[]}}"
+    }
+   }
   },
   {
    "name": "main shows its own length again after switching",
@@ -51,8 +117,101 @@
    }
   },
   {
-   "name": "merge dialog opens and says there is nothing to merge yet",
+   "name": "main edited on the same clip (conflict source)",
+   "pass": true,
+   "detail": {
+    "ok": true,
+    "r": "{\"ok\":true,\"batchId\":\"b3\",\"plan\":{\"ok\":true,\"target\":\"project\",\"outcomes\":[{\"id\":\"o1\",\"op\":\"clip.set\",\"ok\":true,\"effect\":{\"added\":0,\"removed\":0,\"changed\":1,\"note\":\"Changes 1 clip\"}}],\"risk\":\"safe\",\"needsApproval\":false,\"hash\":\"13120809d7a5c4\",\"durationBefore\":3,\"durationAfter\":3,\"errors\":[]}}"
+   }
+  },
+  {
+   "name": "compare dialog opens with changes listed",
    "pass": true
+  },
+  {
+   "name": "compare: InfoTip closed after opening, focus on the branch radio",
+   "pass": true,
+   "detail": {
+    "pop": false,
+    "focus": "ui-radio",
+    "type": "radio"
+   }
+  },
+  {
+   "name": "compare: tip is about Comparing; Show this branch present",
+   "pass": true
+  },
+  {
+   "name": "picker is a radio group, not buttons (D2)",
+   "pass": true
+  },
+  {
+   "name": "merge dialog lists the change and a conflict choice",
+   "pass": true
+  },
+  {
+   "name": "InfoTip closed after opening Merge; focus on the branch radio",
+   "pass": true,
+   "detail": {
+    "pop": false,
+    "focus": "ui-radio",
+    "type": "radio"
+   }
+  },
+  {
+   "name": "merge description line fully visible",
+   "pass": true
+  },
+  {
+   "name": "conflict choice starts unchosen (nothing picked for the user)",
+   "pass": true
+  },
+  {
+   "name": "Take theirs is checked (radio state)",
+   "pass": true
+  },
+  {
+   "name": "Merge button counts the ticked change and the Take theirs choice",
+   "pass": true
+  },
+  {
+   "name": "merge applied the change and the chosen side of the conflict",
+   "pass": true,
+   "detail": [
+    "h",
+    "h"
+   ]
+  },
+  {
+   "name": "merge note shown in the manager",
+   "pass": true
+  },
+  {
+   "name": "rename field is labelled for the picked branch (D6)",
+   "pass": true
+  },
+  {
+   "name": "history lists the create, switch and merge",
+   "pass": true
+  },
+  {
+   "name": "delete confirm opens for Alt cut, Cancel focused",
+   "pass": true
+  },
+  {
+   "name": "switcher menu lists both branches and Branches…",
+   "pass": true
+  },
+  {
+   "name": "File > Branches has exactly the five entries (U1)",
+   "pass": true,
+   "detail": [
+    "Branches…",
+    "New branch…",
+    "Next branch",
+    "Compare branches…",
+    "Merge branch…"
+   ]
   }
  ]
 }

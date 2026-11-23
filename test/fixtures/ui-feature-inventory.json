@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 528,
-    "menuEntries": 261,
+    "menuEntries": 258,
     "withShortcut": 138,
     "localShortcuts": 154,
-    "commandSearchOnly": 275,
+    "commandSearchOnly": 278,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -3319,9 +3319,7 @@
       "label": "Rename branch…",
       "shortLabel": "Rename branch",
       "category": "File",
-      "menus": [
-        "File > Branches > Rename branch…"
-      ],
+      "menus": [],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3331,7 +3329,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": true,
+      "nativeMenu": false,
       "handler": "BranchesHost.rename",
       "owner": "shared",
       "tiers": {
@@ -3353,7 +3351,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: File > Branches > Rename branch…",
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3366,9 +3364,7 @@
       "label": "Delete branch…",
       "shortLabel": "Delete branch",
       "category": "File",
-      "menus": [
-        "File > Branches > Delete branch…"
-      ],
+      "menus": [],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3378,7 +3374,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": true,
+      "nativeMenu": false,
       "handler": "BranchesHost.delete",
       "owner": "shared",
       "tiers": {
@@ -3400,7 +3396,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: File > Branches > Delete branch…",
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3507,9 +3503,7 @@
       "label": "Resolve merge conflicts…",
       "shortLabel": "Conflicts",
       "category": "File",
-      "menus": [
-        "File > Branches > Resolve merge conflicts…"
-      ],
+      "menus": [],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3519,7 +3513,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": true,
+      "nativeMenu": false,
       "handler": "BranchesHost.conflicts",
       "owner": "shared",
       "tiers": {
@@ -3541,7 +3535,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: File > Branches > Resolve merge conflicts…",
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],

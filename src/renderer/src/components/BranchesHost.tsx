@@ -39,7 +39,7 @@ export function BranchSwitcher(): React.JSX.Element | null {
   ]
   return (
     <span className="branch-switcher" data-testid="branch-switcher">
-      <Menu label="Branch" title="Show another branch of this project" entries={entries} trigger={<span>{active.name} ▾</span>} />
+      <Menu label="Branch" title="Show another branch of this project" entries={entries} trigger={<span><span className="branch-switcher-cue">Branch</span> {active.name} ▾</span>} />
     </span>
   )
 }

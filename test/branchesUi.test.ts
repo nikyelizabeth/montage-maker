@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as store from '../src/renderer/src/store/project'
 import { activeBranch, branchInfos, canDelete, createNewBranch, mergeFrom, nextBranch, planMergeFrom, removeBranch, renameBranchTo, switchToBranch } from '../src/renderer/src/store/branches'
+import { createElement } from 'react'
+import { renderToStaticMarkup as html } from 'react-dom/server'
+import { BranchPicker, ConflictChoice, branchDeleteReason } from '../src/renderer/src/components/BranchesDialog'
 import { COMMANDS } from '../src/shared/commands'
+import { MENU_MODEL } from '../src/shared/menuModel'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
@@ -64,4 +68,32 @@ test('merge: plan lists changes, selected change applies as one undo step, confl
 test('branch commands are registered once each', () => {
   const ids = COMMANDS.filter((c) => c.id.startsWith('branch.')).map((c) => c.id).sort()
   assert.deepEqual(ids, ['branch.compare', 'branch.create', 'branch.delete', 'branch.manage', 'branch.merge', 'branch.rename', 'branch.resolveConflict', 'branch.switch'])
+})
+
+test('File > Branches lists only the five distinct entries; rename/delete/conflicts stay in Ctrl K (U1)', () => {
+  const file = MENU_MODEL.find((m) => m.label === 'File')!
+  const sub = file.items.find((e) => 'submenu' in e && e.submenu === 'Branches') as { items: { command?: string }[] }
+  assert.deepEqual(sub.items.map((e) => e.command), ['branch.manage', 'branch.create', 'branch.switch', 'branch.compare', 'branch.merge'])
+})
+
+test('branch picker and conflict choice are radio selections with checked state, not action buttons (D2/D4)', () => {
+  const pick = html(createElement(BranchPicker, { label: 'Merge from branch', value: 'b2', branches: [{ id: 'b1', name: 'Alt cut' }, { id: 'b2', name: 'Short' }], onChange: () => {} }))
+  assert.match(pick, /role="radiogroup" aria-label="Merge from branch"/)
+  assert.doesNotMatch(pick, /<button/)
+  assert.equal((pick.match(/type="radio"/g) ?? []).length, 2)
+  assert.match(pick, /checked=""[^>]*\/>Short/)
+  assert.doesNotMatch(pick, /checked=""[^>]*\/>Alt cut/)
+  const none = html(createElement(ConflictChoice, { item: 'Clip 1', value: undefined, onChange: () => {} }))
+  assert.match(none, /aria-label="Which version of Clip 1"/)
+  assert.doesNotMatch(none, /checked/)
+  const theirs = html(createElement(ConflictChoice, { item: 'Clip 1', value: 'take-theirs', onChange: () => {} }))
+  assert.match(theirs, /checked=""[^>]*\/>Take theirs/)
+  assert.doesNotMatch(theirs, /checked=""[^>]*\/>Keep mine/)
+})
+
+test('disabled Delete has a visible reason for main and for the viewed branch (D9); compare text is truthful (D5)', () => {
+  assert.match(branchDeleteReason(true, true), /main branch cannot be deleted/)
+  assert.match(branchDeleteReason(false, true), /Show another branch first/)
+  const compare = COMMANDS.find((c) => c.id === 'branch.compare')!
+  assert.match(compare.description, /show either one in the preview/)
 })
