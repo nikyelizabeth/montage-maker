@@ -1,4 +1,11 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by Claude)
+Last commit: 05d57aa21 LP-soundboard-padsd (+ boundary fix commit following)
+Done: checkpoints 1-3; lint:boundaries ratchet fixed (MIDI IPC hook moved to store/useSoundboardMidi.ts)
+Next action: none; task done
+Failing: none
+Files in progress (uncommitted): none of mine (nodeEdit.ts, styles.css are not mine)
+
+# Task
 
 Status: done
 Id: LP-soundboard-padsd
@@ -20,3 +27,8 @@ Tests: npm run typecheck; targeted live-soundboard tests; UI gate from AGENT-PRO
 
 # Manager decisions
 - Lights stay a stub. Stream Deck SDK stays out. Video-only projects never start the audio service.
+
+
+## Runner automatic check FAILED (2026-11-23T03:55:24)
+After commit(s) 8cfbfc1..05d57aa: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261123-035517.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Notice, Section, TextField } from '../../ui'
 import { validSoundPath, type PadEffect } from '../../../../shared/live/soundboard'
 import {
-  createMidiPadInput, createSoundboardController, createStoragePadStore, type KeyValueStorage, type SoundPlayer
+  createSoundboardController, createStoragePadStore, type KeyValueStorage, type SoundPlayer
 } from '../../../../shared/live/soundboardRuntime'
+import { useSoundboardMidi } from '../../store/useSoundboardMidi'
 
 /**
  * Live soundboard panel (LP-soundboard-pads). Dark behind `liveStudio`. Pads are user audio files; pressing a
@@ -55,21 +56,7 @@ export function SoundboardPanel({ locked, armed, onEffect, profileId = 'default'
   useEffect(() => { if (locked) { controller.stopAll(); refresh() } }, [locked, controller])
   useEffect(() => () => controller.stopAll(), [controller])
 
-  // Global MIDI pads: main forwards raw note/CC bytes while subscribed (flag + unlocked gated there); pad rules run here.
-  const lockedRef = useRef(locked)
-  lockedRef.current = locked
-  const armedRef = useRef(armed)
-  armedRef.current = armed
-  useEffect(() => {
-    const bridge = window.api.audio?.liveSoundboardMidi
-    if (!bridge) return
-    const input = createMidiPadInput(controller, () => ({ focused: true, locked: lockedRef.current, armed: armedRef.current }))
-    const off = bridge.onMidi((bytes) => {
-      if (Array.isArray(bytes)) { input(bytes as number[]); refresh() }
-    })
-    void bridge.subscribe(true)
-    return () => { off(); void bridge.subscribe(false) }
-  }, [controller])
+  useSoundboardMidi(controller, locked, armed, refresh)
 
   const add = (): void => {
     if (!validSoundPath(path)) { setNote('Choose a local audio file (wav, mp3, flac, ogg, m4a, aac).'); return }
