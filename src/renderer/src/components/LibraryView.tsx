@@ -30,6 +30,7 @@ import {
   type LibraryQuery,
   type LibrarySnapshot,
   defaultLibraryDesc,
+  isFinishedExportAsset,
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
@@ -1905,7 +1906,7 @@ function Sidebar({
     c.recent = new Set(lib.recent.filter((r) => ids.has(r.assetId)).map((r) => r.assetId)).size
     for (const a of lib.assets) {
       if (a.favorite) c.fav++
-      if (a.origin !== 'import') c.exports++
+      if (isFinishedExportAsset(a)) c.exports++
       if (!a.folderId) c.unfiled++
       if (isBrowserCapture(a)) c.captures++
       c[a.kind]++

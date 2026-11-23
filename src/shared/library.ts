@@ -245,6 +245,11 @@ export function duplicateGroups(assets: Asset[], scope?: Set<string>): Duplicate
 
 export type AssetOrigin = 'import' | 'export' | 'convert' | 'split' | 'download'
 
+/** "Finished exports" = real job outputs only; imports and Browser downloads/captures are not exports. */
+export function isFinishedExportAsset(a: { origin: AssetOrigin }): boolean {
+  return a.origin === 'export' || a.origin === 'convert' || a.origin === 'split'
+}
+
 /**
  * Where a downloaded item came from: the page it was on, as an address without credentials, query or
  * fragment and with token-like path segments replaced by "…" (`redactUrl`), plus the page's title. Kept in the item's own index, so a
@@ -1541,7 +1546,7 @@ export function queryAssets<A extends Asset>(view: { assets: A[]; folders: Folde
   let list = view.assets
   const p = q.place
   if (p.type === 'favorites') list = list.filter((a) => a.favorite)
-  else if (p.type === 'exports') list = list.filter((a) => a.origin !== 'import')
+  else if (p.type === 'exports') list = list.filter(isFinishedExportAsset)
   else if (p.type === 'unfiled') list = list.filter((a) => !a.folderId)
   else if (p.type === 'folder') {
     const inside = p.deep ? descendants(view.folders, p.id) : new Set([p.id])

@@ -1,33 +1,30 @@
 ﻿## STATE (updated 2026-11-22 by claude)
-Last commit: see git log (FIX-ui-owner-pass-studios-repro)
-Done: checkpoint 2 (staleBanner test, no repro, no code change), checkpoint 5
-Next action: follow-up queue/1600t9e (harness shots, 1-item preview, Documents status toast)
+Last commit: see git log (FIX-ui-owner-pass-shell)
+Done: items 1-4 implemented; typecheck, UI gate 113/113, npm test 7262 (0 fail)
+Next action: take harness shots (queue/1600t9f-FIX-ui-owner-pass-shell-shots.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: FIX-ui-owner-pass-studios-repro
+Id: FIX-ui-owner-pass-shell
 Release: 1.8.4b
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
 Size: small
 Overlap-ok: yes
 Depends: FIX-ui-owner-pass-studios
-Owns: src/renderer/src/components/TimelineView.tsx (banner only); preview background / 1-item layout files; Documents status line; harness checks + shots under planning/app/shots/owner-pass-*
-Must-not-touch: native/; docs/automation/exposed-commands.json; mixer files; stable data; project format
+Owns: Home page renderer files; Library smart-collection counts (Finished exports); Jobs page header layout; Export dialog Advanced format list tooltips; harness checks + shots under planning/app/shots/owner-pass-shell-*
+Must-not-touch: native/; docs/automation/exposed-commands.json; project format; stable data; other studios
 
-## Goal
-Finish the parts of FIX-ui-owner-pass-studios that were not verified (see planning/reports/FIX-ui-owner-pass-studios.md).
+## Why (owner screenshots 2026-11-22 22:14 at 2560x1387, planning/reports/owner-shots-20261122/{home,library,jobs,help-panel,ai-panel,browser,export-normal,export-advanced}.png â€” Read them first)
+Browser, Help panel, AI panel and Export (Normal) look good: leave them. Fix only these:
 
-## Checkpoints
-1. Harness shots, Mirage + Light, 1366x768 and 2560x1440 (5120x1440 for padding): Documents, Video Quick, Video Advanced, Music Video. Done when shots exist as planning/app/shots/owner-pass-*.png and gutters are visible.
-2. Stale banner (item 4): open a project with hand edits and a media probe that fills naturalDuration after load (recipeHash includes naturalDuration, src/shared/montage/generate.ts:41; banner at components/TimelineView.tsx:901). Done when a test shows the banner is absent after load and appears only after a real recipe change, and clears after rebuild/undo. Fix by restamping generatedFrom on load/probe if reproduced.
-3. 1-item preview (item 5): preview background already follows render.background (preview/engine.ts:1013). Reproduce the 2-panel layout with one item; make a 1-item grid use a single full panel, or keep the layout and document why. Record the choice in planning/design/DESIGN-DECISIONS.md.
-4. Documents status "Created text document.": show it in the status strip/toast instead of under the workspace (needs a small shared hook).
-5. Run qaUi/shortcut/automation/uiSecurity tests and typecheck.
-
-## Manager decisions
-- No code speculation without a repro; items 4/5 stay unchanged until reproduced.
+## Fix
+1. Home: every recent-project card and every row in "Today" shows a loud yellow "âš  1 gap in coverage" badge, and the Today list repeats the same text again at the far right. Make coverage gaps a quiet secondary note (one place per item, neutral tone unless it blocks export), and explain what a "gap in coverage" means via the existing "i" pattern. Also: "Editing this week: No activity yet" while the user is editing right now â€” count real activity or hide the tile until it has data; the "Continue where you left off" card shows a plain orange block instead of a project thumbnail â€” use the project's poster frame when available; Storage tile wraps "0 B" alone on a line â€” fix the text layout. Several recent projects share the name "My Montage": show the folder or date to tell them apart.
+2. Library: left list says "Finished exports 3" while no export has ever run (Jobs archive 0) and the three items are browser-captured GIFs. Verify the Finished exports smart collection only counts real export outputs; fix the count/filter if wrong (test).
+3. Jobs page header: everything is on one long row with tiny text, and "Hide app" / "Hide and lock" are disabled with no reason. Give disabled buttons a tooltip saying why (e.g. "Available while a job is running") and let the header wrap into two tidy rows below ~1600 px.
+4. Export dialog > Advanced > Format list: hovering a row shows a tooltip that repeats the visible description and covers the next row (e.g. "HEVC in a Matroska file." over WebM). Remove the redundant tooltip or show it only when the description is truncated.
+Shots Mirage + Light at 2560x1440 and 1366x768. Shared ui components only; run test/ui/qaUi.test.ts and the relevant tests; typecheck; full npm test once at the end. On-screen checks in the background or on desktop 2-4 only.
