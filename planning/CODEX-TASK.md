@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (see git log: MX-racksd cp1+cp2)
+﻿## STATE (updated 2026-11-23 by Claude; autocheck typecheck re-run exit 0, task closed)
+Last commit: see git log (typecheck fix for music-racks-protected.test.ts; autocheck failure resolved, typecheck exit 0)
 Done: cp1-cp4 (service wiring, rackSet, RackPanel UI, protected/older-save proof); full npm test 7427 cases 0 failures
 Next action: app-side wiring in follow-up 2300a11e (MX-racksd2)
 Failing: none
@@ -37,3 +37,8 @@ Finish MX-racksc. DONE (MX-racksc cp1 core): `RackInstrumentSource` in SourceHos
 - Track types: INSTRUMENT_HOST_TRACK_TYPES and `audio`.
 - Native routing semantics live in RackRoute.h, pinned to rack.ts by identical case tables; change both together.
 - (MX-racksc design, decided without senior-engineer: one fan-out source, not linked bus sources, because the track keeps a single mailbox/instrument slot and the existing dispatch.) Zone fade scales note-on velocity; layer gain is the slot's output gain (first non-pass-through layer naming the slot); note-offs/CC/bend broadcast to every kid; steals send note-off for the stolen key to every kid.
+
+
+## Runner automatic check FAILED (2026-11-23T05:34:41)
+After commit(s) 0f1da46..f0fca68: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-053439.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
