@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 588,
+    "commands": 589,
     "menuEntries": 260,
     "withShortcut": 140,
     "localShortcuts": 159,
-    "commandSearchOnly": 336,
+    "commandSearchOnly": 337,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -9212,6 +9212,51 @@
           "kind": "panel",
           "where": "Ctrl K › Post cue sheet… (Labs: Post cue sheet)",
           "label": "Post cue sheet…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.spectralRepair",
+      "label": "Spectral repair…",
+      "shortLabel": "Spectral",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SpectralRepairHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K › Spectral repair… (Labs: Spectral repair)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Spectral repair…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Ctrl K › Spectral repair… (Labs: Spectral repair)",
+          "label": "Spectral repair…",
           "via": "registry"
         }
       ],

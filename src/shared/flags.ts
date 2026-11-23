@@ -216,6 +216,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.spectralRepair',
+    name: 'Spectral repair',
+    description:
+      '1.8.9 work-ahead: look at a clip as a spectrogram, mark hum bands or clicks, and save the repair as a recipe on the clip (one undo step, source file never changed). Ctrl K › Spectral repair. Rendering a repaired file is not in this version. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.objectAudio',
     name: 'Object audio',
     description:

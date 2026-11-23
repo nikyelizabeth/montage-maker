@@ -26,6 +26,7 @@ import { LoopBrowserHost } from './LoopBrowserHost'
 import { AdrCueHost } from './AdrCuePanel'
 import { SfxSpottingHost } from './SfxSpottingPanel'
 import { DialogueConformHost } from './DialogueConformPanel'
+import { SpectralRepairHost } from './SpectralRepairPanel'
 import { PostCueSheetHost } from './PostCueSheetPanel'
 import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
@@ -406,6 +407,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       <AdrCueHost />
       <SfxSpottingHost />
       <DialogueConformHost />
+      <SpectralRepairHost />
       <PostCueSheetHost />
     </div>
   )

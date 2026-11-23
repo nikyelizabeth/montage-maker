@@ -2653,6 +2653,13 @@
     "local": false,
     "menu": []
   },
+  "music.spectralRepair": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.postCueSheet": {
     "shortcut": null,
     "also": [],

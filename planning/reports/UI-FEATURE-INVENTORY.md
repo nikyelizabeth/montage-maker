@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 588
+- commands: 589
 - menuEntries: 260
 - withShortcut: 140
 - localShortcuts: 159
-- commandSearchOnly: 336
+- commandSearchOnly: 337
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -149,6 +149,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Spot sound effects… | music.sfxSpotting | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Spot sound effects… (Labs: SFX spotting) |
 | Conform dialogue to picture change… | music.dialogueConform | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform) |
 | Post cue sheet… | music.postCueSheet | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Post cue sheet… (Labs: Post cue sheet) |
+| Spectral repair… | music.spectralRepair | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Spectral repair… (Labs: Spectral repair) |
 | Console: Mixing | music.consoleMixing | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Recording | music.consoleRecording | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -668,7 +669,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 336 of 588 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 337 of 589 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -780,6 +781,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.sfxSpotting (Spot sound effects…)
   - music.dialogueConform (Conform dialogue to picture change…)
   - music.postCueSheet (Post cue sheet…)
+  - music.spectralRepair (Spectral repair…)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
