@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (this commit) MX-midi-fx cp1+2a: pure midiFx devices + setMidiFx command
-Done: cp1 audit (patch plan = reports/MX-midi-fx.md); cp2a pure devices/planner/snapshot/validator (src/shared/music/midiFx.ts), `track.midiFx` + `setMidiFx` command, test/midi-fx.test.ts 9/9
-Next action: build the MIDI FX strip/panel (renderer, shared ui components, modelled on RackPanel.tsx + musicEdits.ts setRack helper), then run the qaUi test set from AGENT-PROMPT item 8; native live path only if needed (queue file 2300a12b-MX-midi-fx-ui.md)
+Last commit: MX-midi-fx-ui: MidiFxPanel + setTrackMidiFx (see git log)
+Done: cp1-3 all: pure devices (aa023ed11), MidiFxPanel mounted in MusicInspector, test/midi-fx-ui.test.tsx, qaUi set 113/113, full npm test 7449 cases 0 fail, MAP regenerated; native live path not needed (planner/snapshot only)
+Next action: none (task done); optional native live MIDI FX reader = separate hw.ps1 task
 Failing: none
 Files in progress (uncommitted): none of mine (tree has unrelated baseline/styles.css/nodeEdit.ts changes from others; not committed)
 
 # Task
 
-Status: ready
+Status: done
 Id: MX-midi-fx
 Release: 1.8.7
 Lane: A
