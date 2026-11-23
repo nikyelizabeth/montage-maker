@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-folders-groups
-Done: 1, 2, 3, 4
+Last commit: (this commit) FIX typecheck in test/mixerV3FoldersGroups.test.tsx (runner autocheck 09:17)
+Done: 1, 2, 3, 4, autocheck typecheck fix
 Next action: none — task done; UIREVIEW 2160a11a runs next.
 Failing: none
 Files in progress (uncommitted): none
@@ -55,3 +55,8 @@ All checkpoints green; Status done; UIREVIEW can run.
 - MIDI clips keep their note previews;
 - drum clips keep their step/hit previews.
 A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
+
+
+## Runner automatic check FAILED (2026-11-23T09:17:00)
+After commit(s) 7e6748b..5772ad5: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-091658.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

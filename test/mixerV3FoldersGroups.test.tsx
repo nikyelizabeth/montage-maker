@@ -38,7 +38,8 @@ function build(): Section {
   return (r as { section: Section }).section
 }
 const apply = (s: Section, cmd: unknown): Section => {
-  assert.ok(!(cmd as { reason?: string }).reason, (cmd as { reason?: string }).reason)
+  const reason = (cmd as { reason?: string }).reason
+  assert.ok(!reason, reason ?? 'refused')
   const r = applyMusicCommand(s, cmd as never)
   assert.ok(r.ok, JSON.stringify(r))
   return (r as { section: Section }).section

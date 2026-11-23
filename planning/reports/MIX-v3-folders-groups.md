@@ -29,7 +29,7 @@ Honest-UI choices (details in planning/design/DESIGN-DECISIONS.md):
 4. This report; no new shots (harness paused, planning/NO-APP-HARNESS).
 
 ## Tests (real output)
-- `npm run typecheck`: clean (no output from tsc).
+- `npm run typecheck`: reported clean, but the runner autocheck (2026-11-23T09:17, planning/logs/autocheck-A-20261123-091658.log) found `test/mixerV3FoldersGroups.test.tsx(41,51): error TS2769` (`string | undefined` passed as the assert message). Fixed in a follow-up commit (message defaults to 'refused'); re-run: `tsc --noEmit` no output, mixerV3FoldersGroups tests 6, pass 6, fail 0.
 - `node --import ./test/ts-hooks.mjs --test test/mixerV3FoldersGroups.test.tsx`: tests 6, pass 6, fail 0.
 - Gate set `test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts` + mixerV3FoldersGroups / RoutingDock / Strip / Nav + studioNav: 131 tests, 0 failures (first run failed `studioNav` "no DAW command is registered before it works" and the shortcut snapshot until the three held ids were added to both lists).
 - Full `npm test`: tests 7550, pass 7538, fail 0, cancelled 0.
