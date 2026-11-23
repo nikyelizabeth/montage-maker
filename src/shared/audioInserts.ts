@@ -9,10 +9,10 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware', 'amp', 'cabinet'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware', 'amp', 'cabinet', 'phaser', 'autoFilter', 'transient', 'imager', 'crusher'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17, amp: 18, cabinet: 19 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17, amp: 18, cabinet: 19, phaser: 20, autoFilter: 21, transient: 22, imager: 23, crusher: 24 }
 /** Types offered in the "+ Insert" menu (a type whose editor is not finished is left out here while it ships dark). */
 export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES
 /** Hardware insert (native FxType 17): device channels it may address and the largest round trip it reports (kHwCh, kMaxHwLat). */
@@ -324,11 +324,60 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'model', label: 'Cabinet', unit: '', min: 0, max: 4, def: 2, steps: [0, 1, 2, 3, 4], stepLabels: ['Open 1x12', 'Combo 2x12', 'Closed 4x12', 'Bass 1x15', 'Bass 8x10'] },
     { key: 'brightness', label: 'Mic brightness', unit: 'dB', min: -6, max: 6, def: 0, automatable: true },
     { key: 'level', label: 'Level', unit: 'dB', min: -24, max: 12, def: 0, automatable: true }
+  ],
+  // ---- MX-effects-pack (native CreativeFx.h, types 20..24): none reports latency; LFO phase 0 at render start ----
+  // phaser: wet only (the insert's dry/wet makes the notches); even stage counts; synced = one LFO cycle per note
+  phaser: [
+    { key: 'rate', label: 'Rate', unit: 'Hz', min: 0.01, max: 10, def: 0.4, automatable: true },
+    // sweep = +- 2 x depth octaves around the centre
+    { key: 'depth', label: 'Depth', unit: '', min: 0, max: 1, def: 0.7, automatable: true },
+    { key: 'center', label: 'Centre', unit: 'Hz', min: 100, max: 8000, def: 800, automatable: true },
+    { key: 'stages', label: 'Stages', unit: '', min: 2, max: 12, def: 4, steps: [2, 4, 6, 8, 10, 12], stepLabels: ['2', '4', '6', '8', '10', '12'] },
+    { key: 'feedback', label: 'Feedback', unit: '', min: -0.95, max: 0.95, def: 0.3, automatable: true },
+    { key: 'spread', label: 'Stereo spread', unit: '', min: 0, max: 1, def: 0.5, automatable: true },
+    ...syncParams('Rate', 0)
+  ],
+  // auto-filter: state-variable filter swept by an LFO or by the input level; fully in the signal path
+  autoFilter: [
+    { key: 'mode', label: 'Mode', unit: '', min: 0, max: 2, def: 0, steps: [0, 1, 2], stepLabels: ['Low-pass', 'Band-pass', 'High-pass'] },
+    { key: 'freq', label: 'Frequency', unit: 'Hz', min: 40, max: 16000, def: 800, automatable: true },
+    // sweep = +- 3 x depth octaves (envelope source: 0 to +3 x depth octaves)
+    { key: 'depth', label: 'Depth', unit: '', min: 0, max: 1, def: 0.6, automatable: true },
+    { key: 'resonance', label: 'Resonance (Q)', unit: '', min: 0.5, max: 12, def: 2, automatable: true },
+    { key: 'rate', label: 'Rate', unit: 'Hz', min: 0.01, max: 10, def: 0.5, automatable: true },
+    { key: 'spread', label: 'Stereo spread', unit: '', min: 0, max: 1, def: 0, automatable: true },
+    ...syncParams('Rate', 0),
+    { key: 'source', label: 'Source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['LFO', 'Envelope'] },
+    { key: 'follow', label: 'Envelope release', unit: 'ms', min: 10, max: 500, def: 100, automatable: true }
+  ],
+  // transient shaper: level independent (the dB difference between a fast and a slow envelope); 0 / 0 / 0 dB = bit-exact passthrough
+  transient: [
+    { key: 'attack', label: 'Attack', unit: 'dB', min: -24, max: 24, def: 6, automatable: true },
+    { key: 'sustain', label: 'Sustain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'speed', label: 'Detector speed', unit: 'ms', min: 5, max: 100, def: 30, automatable: true },
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 12, def: 0, automatable: true }
+  ],
+  // stereo imager: three bands (subtractive crossovers, flat at 100 %), mid/side width per band
+  imager: [
+    { key: 'lowWidth', label: 'Low width', unit: '%', min: 0, max: 200, def: 100, automatable: true },
+    { key: 'midWidth', label: 'Mid width', unit: '%', min: 0, max: 200, def: 100, automatable: true },
+    { key: 'highWidth', label: 'High width', unit: '%', min: 0, max: 200, def: 100, automatable: true },
+    { key: 'x1', label: 'Crossover 1', unit: 'Hz', min: 40, max: 1000, def: 200, automatable: true },
+    { key: 'x2', label: 'Crossover 2', unit: 'Hz', min: 1000, max: 16000, def: 4000, automatable: true },
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 12, def: 0, automatable: true }
+  ],
+  // bitcrusher / lo-fi: drive -> bit depth -> sample-rate reduction (hold) -> smoothing low-pass -> output; 24 bits / 1x / 20 kHz = off
+  crusher: [
+    { key: 'bits', label: 'Bit depth', unit: 'bits', min: 1, max: 24, def: 8, automatable: true },
+    { key: 'reduction', label: 'Sample-rate reduction', unit: 'x', min: 1, max: 64, def: 1, automatable: true },
+    { key: 'drive', label: 'Drive', unit: 'dB', min: 0, max: 24, def: 0, automatable: true },
+    { key: 'smooth', label: 'Smoothing low-pass', unit: 'Hz', min: 1000, max: 20000, def: 20000, automatable: true },
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 12, def: 0, automatable: true }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1, amp: 1, cabinet: 1 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1, amp: 1, cabinet: 1, phaser: 0.5, autoFilter: 1, transient: 1, imager: 1, crusher: 1 }
 
 /** Saturation and compressor latency in frames per oversampling factor: the cascade's. */
 export const SATURATION_LATENCY_FRAMES = OVERSAMPLE_LATENCY_FRAMES

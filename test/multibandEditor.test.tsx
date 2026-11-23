@@ -94,7 +94,7 @@ test('protocol: only a request with a multiband needs 35; the validator accepts 
   assert.equal(proto.MULTIBAND_PROTOCOL, 35)
   assert.ok(proto.requiredVersion('setInsert', ai.insertRequest('t1', 0, ai.newInsert('c', 'compressor')) as unknown as Record<string, unknown>) < 35)
   assert.equal(proto.validateRequest(req as unknown as Record<string, unknown>).ok, true)
-  assert.equal(proto.validateRequest({ ...req, kind: 20 } as unknown as Record<string, unknown>).ok, false)
+  assert.equal(proto.validateRequest({ ...req, kind: 25 } as unknown as Record<string, unknown>).ok, false)
 })
 
 test('editor model: crossovers mirror the engine (ascending, 1.2x apart, below 0.45 x rate) and unused controls', () => {

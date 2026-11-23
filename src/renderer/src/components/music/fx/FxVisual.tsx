@@ -72,7 +72,7 @@ function Transfer({ ins, grDb }: { ins: MusicInsert & { type: DynamicsType }; gr
 
 /** "1/8 = 250 ms at 120 BPM" for a synced delay; one LFO cycle per note for chorus / flanger. */
 export function syncReadout(ins: MusicInsert, bpm: number | null | undefined): string | null {
-  if (ins.type !== 'delay' && ins.type !== 'chorus' && ins.type !== 'flanger') return null
+  if (ins.type !== 'delay' && ins.type !== 'chorus' && ins.type !== 'flanger' && ins.type !== 'phaser' && ins.type !== 'autoFilter') return null
   if (at(ins, 'sync') !== 1) return null
   const note = at(ins, 'note')
   const ms = noteMs(note, bpm)

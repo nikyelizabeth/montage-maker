@@ -63,7 +63,14 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 43
+export const PROTOCOL_VERSION = 44
+/**
+ * Version44 (MX-effects-pack) adds the phaser (kind 20), auto-filter (21), transient shaper (22), stereo imager (23) and bitcrusher
+ * (24) inserts. Field-level: only a chain holding a kind 20..24 needs 44 (an older service would refuse the unknown processor type).
+ * No new request type.
+ */
+export const CREATIVE_FX_PROTOCOL = 44
+const FIRST_CREATIVE_KIND = 20
 /**
  * Version43 (AU-creative-fx) adds the amp (kind 18) and cabinet (kind 19) inserts. Field-level: only a chain holding kind 18 or 19
  * needs 43 (an older service would refuse the unknown processor type). No new request type.
@@ -634,6 +641,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
 /** Field-level rules for a request that carries a body (first match wins; 0 = none). Order is part of the contract. */
 function fieldLevelVersion(type: string, msg: Record<string, unknown>): number {
   if (type === 'recConfigure' && Array.isArray(msg['tracks']) && (msg['tracks'] as unknown[]).some((t) => !Array.isArray(t))) return RECORD_SOURCE_PROTOCOL
+  if (anyInsert(type, msg, (x) => typeof x['kind'] === 'number' && x['kind'] >= FIRST_CREATIVE_KIND)) return CREATIVE_FX_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === AMP_KIND || x['kind'] === CABINET_KIND)) return AMP_CAB_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL
   if (type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL

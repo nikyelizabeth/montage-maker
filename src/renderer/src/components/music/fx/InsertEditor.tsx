@@ -110,7 +110,7 @@ const dbtp = (v: number): string => `${v.toFixed(1)} dBTP`
 /** Limiter Peak mode: short pill names (one line), the full name in the tooltip. */
 const PEAK_MODE_SHORT = { stepLabels: ['Sample', 'True peak'], stepTitles: ['Sample peak', 'True peak (4x oversampled detector)'] }
 /** Synced delay / chorus / flanger: the time knob the note value replaces while sync is on. */
-const SYNC_REPLACES: Partial<Record<string, string>> = { delay: 'time', chorus: 'rate', flanger: 'rate' }
+const SYNC_REPLACES: Partial<Record<string, string>> = { delay: 'time', chorus: 'rate', flanger: 'rate', phaser: 'rate', autoFilter: 'rate' }
 const NOTE_INACTIVE_TIP = 'Used only while Tempo/Rate sync is on'
 const syncInactiveTip =(key: string): string =>
   `Not used while ${key === 'time' ? 'Tempo' : 'Rate'} sync is on (only when the project has no tempo); set it for when sync is off`

@@ -1,44 +1,49 @@
-﻿## STATE (updated 2026-11-23 by claude)
-Last commit: see git log (LP-replay)
-Done: 1 reuse map, 2 adapter + panel + pad hook, 3 typecheck + tests
-Next action: none (task done)
+﻿## STATE (updated 2026-11-23 by Claude)
+Last commit: see git log (MX-effects-pack)
+Done: cp1 audit, cp2 five inserts (20..24) + sync/ping-pong verified, cp3 typecheck + targeted + native dsp tests, MAP n/a (no module added to docs/MAP.md contracts)
+Next action: none for this task; follow-ups listed in planning/reports/MX-effects-pack.md (factory presets, help page in lane B)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (baselines / styles.css / nodeEdit.ts were dirty before this task)
 
 # Task
 
 Status: done
-Id: LP-replay
-Release: 1.8.6
+Id: MX-effects-pack
+Release: 1.8.7
 Lane: A
-Model: sonnet
+Model: opus
 Agents: claude
-Size: medium
+Size: large
 Overlap-ok: yes
-Depends: LP-contract
-Owns: src/shared/live/ replay adapter (new thin); src/main/ Live hooks reading CaptureRing only (extend captureController/live IPC â€” **never** a second ring); src/renderer/src/components/live/ replay controls only; test/live-replay*.test.ts; docs/MAP.md if regenerated; planning/reports/LP-replay.md
-Must-not-touch: captions/switch/graphics/soundboard/guests UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; re-implementing CaptureRing; plaintext buffers
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-replay*.test.ts (+ existing capture-markers-replay / captureRing tests if touched); fixtures: wraparound within one segment, save-last keeps output+recipe, kill/lock no plaintext, Live Stop clears preview
-Patent: none
+Depends: MX-contract
+Owns: src/shared/audioInserts.ts (+ related insert param tables); native/audio-service DSP for new insert types only (phaser, auto-filter, transient shaper, stereo imager, bitcrusher/lo-fi) and verified delay/chorus/flanger tempo-sync/ping-pong params; src/renderer insert editors for those types only; test/audio-inserts*.test.ts / native insert fixtures; docs/MAP.md if regenerated; planning/reports/MX-effects-pack.md
+Must-not-touch: racks/launcher/expression/tempo UI files (other MX-*); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; replacing shipped EQ/dynamics/convReverb; RT allocations/locks; hardware device settings
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<insert-related>.test.ts; native insert parity via planning/hw.ps1 when DSP touched; full npm test + build:native before final if last A DSP commit of stage
+Patent: record DSP notes in report
 
 # Goal
-Ship **instant replay** as a **Live adapter** on the shared encrypted CaptureRing (SF-21 / CAP-markers-replay). Fold P-replay-ring/save Live-facing acceptance only â€” Capture-facing ring/save already shipped; **do not** add a second buffer.
+Ship the **effects pack** remainder (MS-1): add missing creative inserts (phaser, auto-filter, transient shaper, stereo imager, bitcrusher/lo-fi) with bypass/automation/PDC/render parity; **verify** existing delay/reverb/chorus/flanger tempo-sync and ping-pong are real parameters (not preset-only). Fold drafts 508003â€“508006 + FX half of 508010.
 
 # Acceptance
-- Live UI can preview/save last N via CaptureRing APIs; budgets match CAP limits.
-- Protected segments stay encrypted; decoy isolation; no shared-cache plaintext.
-- Behind `liveStudio`; pad/hotkey hooks may call the same commands; nothing in exposed-commands.json.
+- New types appear in INSERT_TYPES + native FxType with fixture coverage (impulse/modulation/quantize where applicable).
+- Existing delay/chorus/flanger sync/ping-pong proven or fixed; no second insert bus.
+- Automation, bypass, latency reporting, preview/export parity; additive project fields only.
+- Behind `musicStudio`; nothing in exposed-commands.json; no RT alloc/lock on audio thread.
 
 # Done when
-Targeted tests + typecheck green; CAP report Depends note satisfied.
+Targeted tests quote real output; typecheck green; ledger gaps for effects pack closed.
 
 # Checkpoints
-1. Diff CAP-markers-replay + CaptureRing vs Live IPC. Done when reuse map explicit.
-2. Implement thin adapter + Live controls. Done when fixtures pass.
-3. Typecheck + tests; commit.
+1. Audit MX-contract + INSERT_TYPES + Dsp.h. Done when patch plan written.
+2. Implement missing inserts + verify sync/ping-pong. Done when acceptance fixtures pass.
+3. Typecheck + targeted/native tests; MAP; commit.
 
-# Manager rules (1.8.6 Live Studio pro)
-- Never second ring; protected plaintext forbidden; PREP asks manager if version unclear.
+# Manager rules (1.8.7 Music expansion)
+- Additive only; no RT alloc/lock; no GPL; OWNER-PRESENT for real-device soak if claimed.
+- PREP version = next after 1.8.6 (ask manager if unclear); R Depends PREP + R-release-1.8.6.
 
 # Manager decisions
-- Ring/save Capture acceptance = shipped; this Id is Live adapter only.
+- Merge four draft effect tasks into one Id; do not re-queue shipped delay/reverb/chorus/flanger as greenfield.
+
+## Manager notes
+- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.

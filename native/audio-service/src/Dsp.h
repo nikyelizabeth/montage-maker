@@ -73,6 +73,8 @@
 //                cascade (oversampleLatency). No heavy buffer.
 //  19 Cabinet    Synthesised speaker cabinet (minimum-phase IIR, no impulse response, no latency): p0 model 0 open 1x12 / 1 combo 2x12 /
 //                2 closed 4x12 / 3 bass 1x15 / 4 bass 8x10, p1 mic brightness dB -6..6, p2 level dB -24..12.
+//  20..24 Phaser, AutoFilter, Transient shaper, Stereo imager, Bitcrusher / lo-fi (MX-effects-pack): parameter layout in
+//                CreativeFx.h. Tempo-synced LFOs use the same tempo map and note values as chorus / flanger. No latency, no heavy buffer.
 #pragma once
 
 #include <algorithm>
@@ -83,6 +85,7 @@
 
 #include "Loudness.h" // mmloud::TruePeak (true-peak limiter detector)
 #include "Convolver.h" // mmconv::Convolver (convolution reverb)
+#include "CreativeFx.h" // mmcreative::CreativeFx (phaser, auto-filter, transient shaper, stereo imager, bitcrusher)
 
 #if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
 #include <xmmintrin.h>
@@ -133,8 +136,9 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
                                Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15,
-                               Multiband = 16, Hardware = 17, Amp = 18, Cabinet = 19 };
-constexpr int kTypeCount = 20;
+                               Multiband = 16, Hardware = 17, Amp = 18, Cabinet = 19, Phaser = 20, AutoFilter = 21, Transient = 22,
+                               Imager = 23, Crusher = 24 };
+constexpr int kTypeCount = 25;
 constexpr int kHwCh = 32;                       // device channels a hardware insert may address (send output / return input)
 constexpr int kMaxHwLat = 131072;               // largest round trip a hardware insert reports, frames (2.7 s at 48 kHz)
 constexpr int kHwRing = 140000;                 // per-channel ring length inside the heavy buffer (> kMaxHwLat; 2 rings fit)
@@ -216,6 +220,11 @@ inline void defaultParams (FxType t, float* p)
             break;
         case FxType::Amp: p[0] = 1; p[1] = 18; p[2] = 0; p[3] = 0; p[4] = 0; p[5] = 80; p[6] = -6; p[7] = 2; break; // crunch, 18 dB gain, flat tone, 2x
         case FxType::Cabinet: p[0] = 2; p[1] = 0; p[2] = 0; break; // 4x12 closed back, neutral mic position, 0 dB
+        case FxType::Phaser: p[0] = 0.4f; p[1] = 0.7f; p[2] = 800; p[3] = 4; p[4] = 0.3f; p[5] = 0.5f; p[6] = 0; p[7] = 0; break;
+        case FxType::AutoFilter: p[0] = 0; p[1] = 800; p[2] = 0.6f; p[3] = 2; p[4] = 0.5f; p[5] = 0; p[6] = 0; p[7] = 0; p[8] = 0; p[9] = 100; break;
+        case FxType::Transient: p[0] = 6; p[1] = 0; p[2] = 30; p[3] = 0; break;
+        case FxType::Imager: p[0] = 100; p[1] = 100; p[2] = 100; p[3] = 200; p[4] = 4000; p[5] = 0; break;
+        case FxType::Crusher: p[0] = 8; p[1] = 1; p[2] = 0; p[3] = 20000; p[4] = 0; break;
         case FxType::Hardware: p[0] = 3; p[1] = 1; break; // outputs 3-4 (not the main pair), inputs 1-2, not measured, 0 dB, stereo
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
@@ -556,6 +565,20 @@ public:
             case FxType::Hardware: hardware (p, L, R, n, heavy); break;
             case FxType::Amp: amp (p, L, R, n, rate, os); break;
             case FxType::Cabinet: cabinet (p, L, R, n, rate); break;
+            case FxType::Phaser: case FxType::AutoFilter:
+            {
+                // p6 sync, p7 note value (the same tempo map and cursor as chorus / flanger; no map = the manual rate)
+                const bool sync = p[6] >= 0.5f && tv != nullptr;
+                TempoCursor tc (sync ? *tv : TempoView { &kNoTempo, 1, 0 });
+                const int64_t pos0 = sync ? tv->pos0 : 0;
+                auto bpmAt = [&] (int i) { return tc.bpmAt (pos0 + i); };
+                if (t == FxType::Phaser) cfx.phaser (p, L, R, n, rate, sync, bpmAt, noteBeats (p[7]));
+                else cfx.autoFilter (p, L, R, n, rate, sync, bpmAt, noteBeats (p[7]));
+                break;
+            }
+            case FxType::Transient: cfx.transient (p, L, R, n, rate); break;
+            case FxType::Imager: cfx.imager (p, L, R, n, rate); break;
+            case FxType::Crusher: cfx.crusher (p, L, R, n, rate); break;
             default: break;
         }
         if (ms != 0)
@@ -588,6 +611,7 @@ public:
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
         cabLp2.reset();
+        cfx.reset();
         peq.reset();
         mb.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
@@ -693,7 +717,8 @@ private:
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
     Bq cabLp2;                 // cabinet: second low-pass stage (24 dB/oct fizz cut)
     ParametricEq peq;
-    Multiband mb;              // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
+    mmcreative::CreativeFx cfx; // phaser / auto-filter / transient shaper / imager / crusher (one type at a time per Fx)
+    Multiband mb;             // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
 
     // dynamics
     double env = 0, grState = 0;

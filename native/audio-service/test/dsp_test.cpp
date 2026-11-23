@@ -1509,6 +1509,128 @@ static void testAmpCabinet()
     CHECK (same, "amp + cabinet: offline == RT for any block size (bit-identical)");
 }
 
+// MX-effects-pack: phaser (20), auto-filter (21), transient shaper (22), stereo imager (23), bitcrusher (24).
+static void testCreativeFx()
+{
+    std::printf ("creative fx (phaser, auto-filter, transient, imager, crusher)\n");
+    const FxType all[5] = { FxType::Phaser, FxType::AutoFilter, FxType::Transient, FxType::Imager, FxType::Crusher };
+    // ids are append-only, no latency, defaults finite, offline == RT for any block size (bit-identical), bounded output
+    CHECK ((int) FxType::Phaser == 20 && (int) FxType::Crusher == 24 && kTypeCount == 25, "type ids 20..24, kTypeCount 25");
+    for (FxType t : all)
+    {
+        float p[kParams]; defaultParams (t, p);
+        CHECK (latencyFor (t, p, kRate) == 0, "creative insert reports no latency");
+        CHECK (! needsHeavy (t), "creative insert needs no heavy buffer");
+        Buf ref = noiseBuf (20000);
+        runT (t, p, ref, 480);
+        bool same = true, fin = true;
+        for (int block : { 1, 64, 333, 4096 })
+        {
+            Buf b = noiseBuf (20000);
+            runT (t, p, b, block);
+            same = same && hashBuf (b) == hashBuf (ref);
+        }
+        for (size_t i = 0; i < ref.l.size(); ++i) fin = fin && std::isfinite (ref.l[i]) && std::isfinite (ref.r[i]) && std::fabs (ref.l[i]) < 4.0f;
+        CHECK (same, "creative insert: identical output for any block size");
+        CHECK (fin, "creative insert: finite and bounded");
+    }
+    // phaser: an all-pass cascade keeps the level (no feedback), differs from the input, and a synced LFO at 120 bpm / 1 bar = 0.5 Hz
+    {
+        float p[kParams]; defaultParams (FxType::Phaser, p); p[4] = 0; p[0] = 0.5f;
+        Buf b = noiseBuf (48000); const Buf in = b;
+        runT (FxType::Phaser, p, b, 512);
+        CHECK_NEAR (rmsDb (b.l, 4000, 48000) - rmsDb (in.l, 4000, 48000), 0.0, 0.5, "phaser (no feedback) keeps the level");
+        CHECK (hashBuf (b) != hashBuf (in), "phaser changes the signal");
+        float q[kParams]; for (int i = 0; i < kParams; ++i) q[i] = p[i];
+        q[0] = 7; q[6] = 1; q[7] = 0; // manual rate is ignored when synced and a tempo map exists
+        Buf s = noiseBuf (48000), m = noiseBuf (48000);
+        runT (FxType::Phaser, q, s, 512, { TempoSeg { 0, 120.0 } });
+        runT (FxType::Phaser, p, m, 512);
+        CHECK (hashBuf (s) == hashBuf (m), "phaser sync: 1/1 at 120 bpm = 0.5 Hz");
+        Buf u = noiseBuf (48000);
+        runT (FxType::Phaser, q, u, 512); // no tempo map: the manual rate 7 Hz
+        CHECK (hashBuf (u) != hashBuf (m), "phaser sync without a tempo map uses the manual rate");
+    }
+    // auto-filter: depth 0 is a plain 2nd-order filter (low-pass 1 kHz: flat below, steep above; band-pass: unity at the centre)
+    {
+        const std::vector<std::pair<int, float>> lp = { { 0, 0 }, { 1, 1000 }, { 2, 0 }, { 3, 0.7071f } };
+        CHECK_NEAR (gainDb (FxType::AutoFilter, lp, 100), 0.0, 0.3, "auto-filter low-pass passes 100 Hz");
+        CHECK_NEAR (gainDb (FxType::AutoFilter, lp, 1000), -3.0, 0.5, "auto-filter low-pass is -3 dB at the cutoff");
+        CHECK (gainDb (FxType::AutoFilter, lp, 10000) < -30.0, "auto-filter low-pass cuts 10 kHz");
+        const std::vector<std::pair<int, float>> bp = { { 0, 1 }, { 1, 1000 }, { 2, 0 }, { 3, 2 } };
+        CHECK_NEAR (gainDb (FxType::AutoFilter, bp, 1000), 0.0, 0.5, "auto-filter band-pass is unity at the centre");
+        CHECK (gainDb (FxType::AutoFilter, bp, 100) < -15.0, "auto-filter band-pass cuts 100 Hz");
+        const std::vector<std::pair<int, float>> hp = { { 0, 2 }, { 1, 1000 }, { 2, 0 }, { 3, 0.7071f } };
+        CHECK (gainDb (FxType::AutoFilter, hp, 100) < -30.0 && std::fabs (gainDb (FxType::AutoFilter, hp, 10000)) < 0.5, "auto-filter high-pass");
+        // envelope follower: a loud input opens a low-pass further than a quiet one (more 3 kHz passes at the same filter)
+        const std::vector<std::pair<int, float>> env = { { 0, 0 }, { 1, 500 }, { 2, 1 }, { 3, 0.7071f }, { 8, 1 } };
+        CHECK (gainDb (FxType::AutoFilter, env, 3000, 0.4) > gainDb (FxType::AutoFilter, env, 3000, 0.01) + 6.0, "auto-filter envelope: louder input opens the filter");
+    }
+    // transient shaper: defaults 0/0/0 are a bit-exact passthrough; attack +12 dB lifts the onset of a steady tone, sustain -12 dB
+    // lowers the held part; the level of the input does not matter
+    {
+        float p[kParams]; defaultParams (FxType::Transient, p); p[0] = 0;
+        Buf b = noiseBuf (8000); const Buf in = b;
+        runT (FxType::Transient, p, b, 100);
+        CHECK (hashBuf (b) == hashBuf (in), "transient shaper at 0 / 0 / 0 dB is a bit-exact passthrough");
+        auto burst = [] (double amp) { Buf x = sineBuf (1000.0, amp, 24000); for (int i = 0; i < 2400; ++i) { x.l[(size_t) i] = x.r[(size_t) i] = 0.0f; } return x; };
+        auto peak = [] (const Buf& x, int a, int e) { double m = 0; for (int i = a; i < e; ++i) m = std::max (m, (double) std::fabs (x.l[(size_t) i])); return m; };
+        float up[kParams]; defaultParams (FxType::Transient, up); up[0] = 12; up[1] = 0;
+        Buf o1 = burst (0.25); runT (FxType::Transient, up, o1, 256);
+        Buf o2 = burst (0.025); runT (FxType::Transient, up, o2, 256);
+        const double on1 = peak (o1, 2400, 2400 + 480) / 0.25, tail1 = peak (o1, 20000, 24000) / 0.25;
+        const double on2 = peak (o2, 2400, 2400 + 480) / 0.025;
+        CHECK (on1 > 1.8 && tail1 < 1.1, "transient shaper: attack +12 dB lifts the onset, the held tone returns to unity");
+        CHECK_NEAR (on1, on2, 0.1, "transient shaper is level independent");
+        float dn[kParams]; defaultParams (FxType::Transient, dn); dn[0] = 0; dn[1] = -12;
+        Buf o3 = burst (0.25); runT (FxType::Transient, dn, o3, 256);
+        CHECK (peak (o3, 2400, 2400 + 96) / 0.25 > 0.5, "transient shaper: sustain cut leaves the first milliseconds");
+    }
+    // stereo imager: unity settings keep the level (all-pass sum) and a mono input mono; width 0 makes mono; a side-only low band
+    // is removed by low width 0
+    {
+        float p[kParams]; defaultParams (FxType::Imager, p);
+        Buf b = noiseBuf (48000); const Buf in = b;
+        runT (FxType::Imager, p, b, 333);
+        CHECK_NEAR (rmsDb (b.l, 4000, 48000) - rmsDb (in.l, 4000, 48000), 0.0, 0.2, "stereo imager at 100 % / 0 dB keeps the level (left)");
+        CHECK_NEAR (rmsDb (b.r, 4000, 48000) - rmsDb (in.r, 4000, 48000), 0.0, 0.2, "stereo imager at 100 % / 0 dB keeps the level (right)");
+        Buf mo = sineBuf (1000.0, 0.25, 4800); runT (FxType::Imager, p, mo, 333);
+        double dm = 0; for (size_t i = 0; i < mo.l.size(); ++i) dm = std::max (dm, (double) std::fabs (mo.l[i] - mo.r[i]));
+        CHECK (dm < 1.0e-6, "stereo imager keeps a mono input mono");
+        float w0[kParams]; defaultParams (FxType::Imager, w0); w0[0] = w0[1] = w0[2] = 0;
+        Buf m = noiseBuf (20000); runT (FxType::Imager, w0, m, 333);
+        double d = 0; for (size_t i = 0; i < m.l.size(); ++i) d = std::max (d, (double) std::fabs (m.l[i] - m.r[i]));
+        CHECK (d < 1.0e-6, "stereo imager width 0 in every band = mono");
+        // 60 Hz out of phase between the channels: only the low band carries it
+        Buf s = sineBuf (60.0, 0.25, 24000); for (auto& v : s.r) v = -v;
+        float lo[kParams]; defaultParams (FxType::Imager, lo); lo[0] = 0;
+        Buf so = s; runT (FxType::Imager, lo, so, 512);
+        CHECK (rmsDb (so.l, 12000, 24000) < rmsDb (s.l, 12000, 24000) - 30.0, "stereo imager: low width 0 removes side content below the crossover");
+        float wide[kParams]; defaultParams (FxType::Imager, wide); wide[2] = 200;
+        Buf hs = sineBuf (8000.0, 0.1, 24000); for (auto& v : hs.r) v = -0.5f * v;
+        Buf ho = hs; runT (FxType::Imager, wide, ho, 512);
+        CHECK (rmsDb (ho.l, 12000, 24000) > rmsDb (hs.l, 12000, 24000) + 2.0, "stereo imager: high width 200 % widens the highs");
+    }
+    // bitcrusher: bits quantise to 2^(bits-1) levels, the factor holds samples, 24 bits + factor 1 = passthrough
+    {
+        float p[kParams]; defaultParams (FxType::Crusher, p); p[0] = 3; p[1] = 1;
+        Buf b = sineBuf (440.0, 0.9, 4800);
+        runT (FxType::Crusher, p, b, 128);
+        bool grid = true; for (float v : b.l) grid = grid && std::fabs (v * 4.0f - std::round (v * 4.0f)) < 1.0e-6f;
+        CHECK (grid, "bitcrusher 3 bits: every output is a multiple of 1/4");
+        float h[kParams]; defaultParams (FxType::Crusher, h); h[0] = 24; h[1] = 4;
+        Buf c = sineBuf (440.0, 0.5, 4800); const Buf cin = c;
+        runT (FxType::Crusher, h, c, 128);
+        bool held = true; for (size_t i = 0; i < c.l.size(); ++i) held = held && c.l[i] == cin.l[i - i % 4];
+        CHECK (held, "bitcrusher factor 4: each input sample is held for 4 frames");
+        float off[kParams]; defaultParams (FxType::Crusher, off); off[0] = 24; off[1] = 1;
+        Buf d = noiseBuf (5000); const Buf din = d;
+        runT (FxType::Crusher, off, d, 128);
+        CHECK (hashBuf (d) == hashBuf (din), "bitcrusher 24 bits, factor 1, no drive/smoothing/gain is a bit-exact passthrough");
+        CHECK (gainDb (FxType::Crusher, { { 0, 24 }, { 3, 2000 } }, 10000) < -10.0, "bitcrusher smoothing low-pass cuts 10 kHz");
+    }
+}
+
 static void testSaturation()
 {
     std::printf ("saturation\n");
@@ -2141,6 +2263,7 @@ int main()
     benchTimeFx();
     testSaturation();
     testAmpCabinet();
+    testCreativeFx();
     testOversample();
     testOversampleDynamics();
     testUtility();

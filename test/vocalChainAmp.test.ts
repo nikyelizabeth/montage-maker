@@ -14,7 +14,7 @@ import { chainProblem } from '../src/shared/audioInserts'
 test('amp 18 and cabinet 19: ids, defaults, valid, grow the saved format, bump protocol only for them', () => {
   assert.equal(INSERT_TYPE_ID.amp, 18)
   assert.equal(INSERT_TYPE_ID.cabinet, 19)
-  assert.equal(MAX_INSERT_KIND, 19)
+  assert.equal(MAX_INSERT_KIND, 24) // 20..24 = the MX-effects-pack inserts
   assert.equal(INSERT_PARAMS.amp.length, 8)
   assert.equal(INSERT_PARAMS.cabinet.length, 3)
   for (const t of ['amp', 'cabinet'] as const) {
@@ -23,7 +23,7 @@ test('amp 18 and cabinet 19: ids, defaults, valid, grow the saved format, bump p
     assert.equal(insertGrowsFormat(ins), true, 'a project saving amp/cabinet needs a build that knows them (requires-features)')
     assert.equal(requiredVersion('setInsert', { kind: INSERT_TYPE_ID[t], params: ins.params }), AMP_CAB_PROTOCOL)
   }
-  assert.equal(PROTOCOL_VERSION, AMP_CAB_PROTOCOL)
+  assert.ok(PROTOCOL_VERSION >= AMP_CAB_PROTOCOL)
   assert.ok(requiredVersion('setInsert', { kind: 11, params: [0, 0, 100, 0, 0, 0, 0, 0] }) < AMP_CAB_PROTOCOL, 'older kinds keep older versions')
 })
 
@@ -38,11 +38,11 @@ test('amp: choices off their steps and out of range are refused; oversampling na
   assert.ok(SATURATION_LATENCY_FRAMES[2]! > 0 && SATURATION_LATENCY_FRAMES[8]! > SATURATION_LATENCY_FRAMES[4]!)
 })
 
-test('amp/cabinet kinds are accepted by the wire validator, kind 20 is not', () => {
+test('amp/cabinet kinds are accepted by the wire validator, kind 25 is not', () => {
   const req = { type: 'setInsert', id: 1, track: 't1', pos: 0, kind: 18, bypass: false, mix: 1, params: defaultParams('amp') }
   assert.equal(validateRequest(req).ok, true)
   assert.equal(validateRequest({ ...req, kind: 19, params: defaultParams('cabinet') }).ok, true)
-  assert.equal(validateRequest({ ...req, kind: 20 }).ok, false)
+  assert.equal(validateRequest({ ...req, kind: 25 }).ok, false)
 })
 
 test('native amp/cabinet source: no impulse response, no convReverb reuse, no allocation or lock in the audio path', () => {
