@@ -71,6 +71,12 @@ export function VariationSwitcher(): React.JSX.Element | null {
   )
 }
 
+const STATE_TEXT = {
+  inherited: { short: 'Inherited', long: 'Inherited from master' },
+  overridden: { short: 'Overridden', long: 'Overridden here' },
+  excluded: { short: 'Left out', long: 'Left out here' }
+} as const
+
 /** M1: honest frame line. The preview keeps the master's frame until variation export applies the variation's own frame. */
 function FrameLine({ frame }: { frame: { label: string; inPreview: boolean } | null }): React.JSX.Element | null {
   if (!frame) return null
@@ -91,21 +97,27 @@ export function VariationClipSection(): React.JSX.Element | null {
   void selection
   if (!active || !currentBlock()) return null
   const frame = <FrameLine frame={variationFrame(project, active)} />
+  // M4: the clip's state sits in the section header and Length + Reset to master are the first body row, so all three
+  // show without scrolling in the short Properties panel at 1366x768.
+  const state = info ? STATE_TEXT[info.state] : null
+  const head = info && state ? (
+    <span className="variation-state" title={state.long} data-testid="variation-state">
+      <Badge tone={info.state === 'inherited' ? 'neutral' : 'accent'}>{state.short}</Badge>
+      {info.conflict ? <Badge tone="warn">Conflict</Badge> : null}
+    </span>
+  ) : null
   return (
-    <Section title={`Variation: ${active.name}`}>
+    <Section title={`Variation: ${active.name}`} actions={head}>
       <div data-testid="variation-inspector">
         {!id || !info ? <><p className="muted small">Select a clip to see whether it follows the master.</p>{frame}</> : (
           <>
-            <InspectorRow label="This clip">
-              <Badge tone={info.state === 'inherited' ? 'neutral' : 'accent'} >{info.state === 'inherited' ? 'Inherited from master' : info.state === 'overridden' ? 'Overridden here' : 'Left out here'}</Badge>
-              {info.conflict ? <Badge tone="warn">Conflict</Badge> : null}
-            </InspectorRow>
-            <InspectorRow label="Length (s)">
-              <TextField label="Length in this variation" value={text} onChange={setText} data-testid="variation-clip-length" />
+            <div className="variation-quick">
+              <span className="small" aria-hidden="true">Length</span>
+              <TextField label="Length in this variation (seconds)" className="variation-length" value={text} onChange={setText} placeholder="sec" title="Seconds" data-testid="variation-clip-length" />
               <Button onClick={() => { const v = Number(text); setWhy(setOverrideDuration(id, v)) }}>Set</Button>
-            </InspectorRow>
-            <div className="variation-actions">
               <Button data-testid="variation-reset" disabled={info.state === 'inherited'} onClick={() => setWhy(resetClipToMaster(id))}>Reset to master</Button>
+            </div>
+            <div className="variation-actions">
               {info.state === 'inherited' ? <Button data-testid="variation-override" onClick={() => setWhy(overrideClip(id))}>Override in this variation</Button> : null}
               {info.state === 'excluded' ? <Button onClick={() => setWhy(setClipExcluded(id, false))}>Put back</Button> : <Button onClick={() => setWhy(setClipExcluded(id, true))}>Leave out</Button>}
             </div>

@@ -1,9 +1,23 @@
 {
- "at": "2026-11-23T02:02:02.667Z",
+ "at": "2026-11-23T02:31:51.150Z",
  "size": "1366x768",
  "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-create-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-delete-mirage-1366x768.png",
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-mirage-1366x768.png",
-  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-mirage-1366x768.png"
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-hc-1366x768.png"
  ],
  "results": [
   {
@@ -111,6 +125,21 @@
     "barWidth": 1366,
     "clipped": false
    }
+  },
+  {
+   "name": "M4 inspector: state badge, Length and Reset to master visible without scrolling; one short line",
+   "pass": true,
+   "detail": {
+    "badge": true,
+    "length": true,
+    "reset": true,
+    "note": "Other sections edit the master.",
+    "text": "LengthLength in this variation (seconds)SetReset to masterOverride in this variationLeave outFrame1080×1920 (preview shows master)Other sections edit the master"
+   }
+  },
+  {
+   "name": "manager shows without the ⓘ popover",
+   "pass": true
   }
  ]
 }

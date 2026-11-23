@@ -1,10 +1,19 @@
-# CODEX-REPORT: UIREVIEW-VAR-UI-manager
+# CODEX-REPORT: FIX-VAR-UI-manager-review
 
 Agent: claude-opus
-Result: done (verdict FAIL → one fix round queued)
+Result: done (the one fix round; manager sign-off, no new UIREVIEW)
 
-Journey status: no journey stage changed (review only, no product code).
+Journey: the Variations journey works end to end in the real app (create, switch, override, master edit, check, Take master, Undo, Keep mine, delete). No regressions.
 
-Independent review of the Variations manager, studio-bar switcher and inspector section. Read all 14 builder shots (7 themes, bar + manager) and took the missing conflict-view shots with a copy of the harness (`planning/app/checks/var-ui-conflict.mjs`, 8/8 PASS, 7 shots `var-conflict-*-1366x768.png`).
-Findings: H1 the conflict row shows the internal clip id ("Clip h1p0.0"); M1 the preview stays 1920×1080 landscape while "Vertical 9:16" is shown (the resolver's canvas is dropped); M2 "Master vs mine" shows neither version; M3 the bare "1" conflict badge in the studio bar has no label or action; M4 the inspector's key controls are below the fold at 1366x768, and its paragraph has a stray kind label. Six low items. The builder harness's header claims a conflict/resolve step that it never runs.
-Details and the table: `planning/reports/UIREVIEW-VAR-UI-manager.md`. Fix task: `planning/queue/2100a111a-FIX-VAR-UI-manager-review.md` (only fix round, review-loop cap).
+Full report: planning/reports/FIX-VAR-UI-manager-review.md
+
+- H1 fixed: conflict rows say "photo01.png · Panel 1 · 0:00" (from the variation's own copy when the master clip is gone). No ids.
+- M2 fixed: each row shows Master / Mine values ("removed" / "length 1.5 s"; for changes on both sides, the differing fields with both values).
+- M3 fixed: the studio-bar "1 conflict" is a labelled button (accessible name + tooltip) that runs variation.resolveConflict.
+- M4 fixed: state badge in the section header, then Length + Set + Reset to master, visible at 1366x768 (harness-measured). One short line remains.
+- M1 (honest-label decision): the preview keeps the master frame (resolver contract). The manager row, switcher tooltip and inspector say "1080×1920 · preview shows master". VAR-export-recipes (2100a12) owns applying the canvas.
+- L1–L5 fixed. L6 (pre-existing preview fit offset) recorded only.
+
+Tests: typecheck clean; variationsUi 8/8; step-8 UI set 121/121; full npm test 7165 tests, 7153 pass, 0 fail, 12 skipped; build OK; harness var-ui-conflict 17/17 and var-ui-manager 17/17 PASS (7 themes, 1366x768); docs/MAP regenerated.
+
+Follow-up (held polish): planning/queue-hold/2100a111b-POLISH-VAR-UI-manager.md

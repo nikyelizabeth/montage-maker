@@ -10,7 +10,7 @@ import './VariationsDialog.css'
 import type { ConflictRecord } from '../../../shared/conflicts/model'
 import {
   VARIATION_KINDS, VARIATION_KIND_LABEL, checkConflicts, conflictSides, createNewVariation, duplicateVariation, itemLabelFor, removeVariation, renameVariation,
-  resolveVariationConflict, setVariationsDialog, switchVariation, useVariations, useVariationsDialog, type VariationKind
+  resolveVariationConflict, setVariationsDialog, switchVariation, useVariations, useVariationsDialog, variationFrame, type VariationKind
 } from '../store/variations'
 
 export const CONFLICT_TEXT: Record<ConflictRecord['kind'], string> = {
@@ -89,6 +89,7 @@ export function VariationsDialog(): React.JSX.Element | null {
           <ListRow key={o.id} current={active?.id === o.id} selected={active?.id === o.id} onClick={() => run(() => switchVariation(o.id))}>
             <span data-testid="variation-row">{o.name}</span> {o.name !== VARIATION_KIND_LABEL[o.kind] ? <Badge>{VARIATION_KIND_LABEL[o.kind]}</Badge> : null}
             {active?.id === o.id ? <Badge tone="accent">Showing</Badge> : null}
+            {(() => { const f = variationFrame(project, o); return f && !f.inPreview ? <span data-testid="variation-row-frame" title="The preview still shows the master frame"><Badge>{f.label} · preview shows master</Badge></span> : null })()}
             {o.conflicts.length ? <Badge tone="warn">{o.conflicts.length} conflict{o.conflicts.length === 1 ? '' : 's'}</Badge> : null}
             {Object.keys(o.overrides).length ? <Badge>{Object.keys(o.overrides).length} changed</Badge> : null}
           </ListRow>

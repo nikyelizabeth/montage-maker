@@ -54,6 +54,11 @@ try {
 
   check('Ctrl K finds "New variation…" and opens the create form', (await search('New variation')) && (await dlg('variation-create')))
   await app.ev(`const i = document.querySelector('[data-testid="variation-name"] input, input[data-testid="variation-name"]'); if (i) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Vertical'); i.dispatchEvent(new Event('input', { bubbles: true })) } return !!i`)
+  {
+    const f = path.join(shotsDir, `var-create-mirage-${size}.png`)
+    await app.shot(f)
+    shots.push(f)
+  }
   await click('[data-testid="variation-create-confirm"]')
   await wait(500)
   check('the manager lists Vertical as the only variation and shows it', await app.ev(`return [...document.querySelectorAll('[data-testid="variation-row"]')].map((x) => x.textContent).join() === 'Vertical'`))
@@ -70,13 +75,13 @@ try {
   check('inspector shows the Variation section for the selected clip', seen,
     seen ? '' : await app.ev(`return { clips: document.querySelectorAll('.tl-clip').length, selected: document.querySelectorAll('.tl-clip.selected, .tl-clip[aria-selected=true]').length, insp: !!document.querySelector('.clip-inspector'), tabs: [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim()).slice(0, 12) }`))
   if (seen) {
-    check('clip is "Inherited from master"', await app.ev(`return /Inherited from master/.test(document.querySelector('[data-testid="variation-inspector"]').textContent)`))
+    check('clip is "Inherited from master"', await app.ev(`return /Inherited from master/.test(document.querySelector('[data-testid="variation-state"]')?.title ?? '')`))
     await app.ev(`const i = document.querySelector('[data-testid="variation-clip-length"] input, input[data-testid="variation-clip-length"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '1.5'); i.dispatchEvent(new Event('input', { bubbles: true })); return true`)
     await click('[data-testid="variation-inspector"] button', 'Set')
     await wait(600)
     const v = await clipInfo()
     check('preview (resolver) shows the variation length 1.5 s; master length unchanged', v.duration === 1.5 && master.duration !== 1.5, { master, v })
-    check('clip is "Overridden here"', await app.ev(`return /Overridden here/.test(document.querySelector('[data-testid="variation-inspector"]').textContent)`))
+    check('clip is "Overridden here"', await app.ev(`return /Overridden here/.test(document.querySelector('[data-testid="variation-state"]')?.title ?? '')`))
   }
 
   // Master vs mine: show the master, edit it (clip length), come back and check.
@@ -103,6 +108,11 @@ try {
   // Delete leaves the master untouched.
   await search('Delete variation')
   check('delete asks to confirm and names the master as safe', (await dlg('variation-delete')) && /master project and all media stay/.test(await app.ev(`return document.querySelector('[data-testid="variation-delete"]').textContent`)))
+  {
+    const f = path.join(shotsDir, `var-delete-mirage-${size}.png`)
+    await app.shot(f)
+    shots.push(f)
+  }
   await click('[data-testid="variation-delete-confirm"]')
   await wait(500)
   const after = await clipInfo()
@@ -116,6 +126,16 @@ try {
   await app.ev(`document.activeElement?.blur?.(); document.dispatchEvent(new KeyboardEvent('mousemove', { bubbles: true })); await new Promise((r) => setTimeout(r, 600)); return true`)
   const barBox = await app.ev(`const s = document.querySelector('[data-testid="variation-switcher"]'); const r = s?.getBoundingClientRect(); const bar = document.querySelector('[data-testid="studio-bar"]'); const b = bar?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, width: r.width, inBar: r.left >= b.left && r.right <= b.right, barWidth: b.width, clipped: bar.scrollWidth > bar.clientWidth } : null`)
   check('switcher fits inside the studio bar (no overflow) at this size', !!barBox?.inBar && !barBox.clipped, barBox)
+  // FIX M4: with the clip selected, state badge, Length and Reset to master are visible without scrolling the Properties panel.
+  await app.ev(`${press} const sc = window.__mmPreview.project.arrangement.scenes[0]; const p = sc.panels[0]; window.__mmSel.set([sc.id + '/' + p.id + '/' + p.clips[0].id]); await new Promise((r) => setTimeout(r, 500));
+    const t = [...document.querySelectorAll('button,[role="tab"]')].find((b) => /^Selection$/.test((b.textContent || '').trim())); if (t) press(t); await new Promise((r) => setTimeout(r, 500)); document.activeElement?.blur?.(); return true`)
+  const fold = await app.ev(`const root = document.querySelector('[data-testid="variation-inspector"]'); if (!root) return null;
+    let sc = root.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const vis = (el) => { const r = el?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= box.top - 1 && r.bottom <= Math.min(box.bottom, innerHeight) + 1 };
+    const badge = document.querySelector('[data-testid="variation-state"] .ui-badge');
+    return { badge: vis(badge), length: vis(root.querySelector('[data-testid="variation-clip-length"]')), reset: vis(root.querySelector('[data-testid="variation-reset"]')), note: root.querySelector('[data-testid="variation-master-note"]')?.textContent ?? null, text: root.textContent.slice(0, 160) }`)
+  check('M4 inspector: state badge, Length and Reset to master visible without scrolling; one short line', !!fold && fold.badge && fold.length && fold.reset && fold.note === 'Other sections edit the master.', fold)
   for (const t of THEMES) {
     await look(t)
     const f = path.join(shotsDir, `var-bar-${t.id}-${size}.png`)
@@ -124,6 +144,9 @@ try {
   }
   await search('Variations')
   await dlg('variation-list')
+  // L5: shots without the ⓘ popover (focus moves into the dialog on open).
+  await app.ev(`document.activeElement?.blur?.(); document.body.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 2, clientY: 2 })); await new Promise((r) => setTimeout(r, 500)); return true`)
+  check('manager shows without the ⓘ popover', await app.ev(`return ![...document.querySelectorAll('[role=tooltip], .info-tip-pop, .ui-popover')].some((e) => e.getBoundingClientRect().height > 0)`))
   for (const t of THEMES) {
     await look(t)
     const f = path.join(shotsDir, `var-manager-${t.id}-${size}.png`)
