@@ -1,34 +1,30 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by claude-opus)
+Last commit: (this commit) UIREVIEW-AU-mix-tools: verdict FAIL
+Done: 1, 2, 3
+Next action: none; FIX-AU-mix-tools-review queued (2200a12d)
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
 Model: opus
-Id: UIREVIEW-EXPRb
-Release: 1.8.4b
+Agents: claude-opus
+Id: UIREVIEW-AU-mix-tools
+Release: 1.8.5
 Lane: A
 Size: small
-Depends: EXPRb
-Owns: planning/reports/UIREVIEW-EXPRb.md, planning/queue (one fix task file only)
+Depends: AU-mix-tools
+Owns: planning/reports/UIREVIEW-AU-mix-tools.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
 Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
-Platform fit: Reuses Modulation dialog, shared TextField/Switch/Select/Popover/Button; Registers held commands expr.edit / expr.enable / expr.disable; Specialised: Music Video + Labs picture modulation only; New shared pattern: no.
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: the "Expressions" section at the bottom of the Music Video Modulation dialog (ExpressionsSection): row = setting name, Expression field, On switch, Remove; "Expression for [setting] on [target]" add line; "?" help popover.
-No mockup board exists: judge against docs/spec/ux-guidelines.md, the shared components and the Modulate picture section above it.
-Evidence: planning/reports/EXPRb.md and shots planning/app/shots/expr-valid-1366x768.png, expr-error-1366x768.png. Harness: planning/app/checks/expr-field.mjs.
+UI reviewer (owner 2026-11-08 17:30 PT; template planning/templates/UIREVIEW-TEMPLATE.md). You did NOT build this screen; review it strictly and independently.
+Screen: Mixer â€º Tools â€º Mix assistant (src/renderer/src/components/music/MixAssistant.tsx, mounted in MasteringPanel.tsx after Reference match). No board exists for it: judge against the neighbouring Reference match box (same look), docs/spec/ux-guidelines.md and all themes.
+Evidence: planning/app/shots/mix-tools-preview-1280x800.png and mix-tools-applied-1280x800.png (check planning/app/checks/mix-tools-ui.mjs; re-run via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mix-tools-ui.mjs`, set MX_SIZE for 1366x768 and 1920x1080; shoot Mirage, Light and High contrast).
 
-UX check: duplicate controls (On switch vs Ctrl K expr.enable/disable), tier (Advanced), error text inline and readable, row alignment when an error line shows, "?" help content, empty-expression behaviour, keyboard/focus (Enter and blur commit, Escape reverts), 1366x768 usability, all themes (owner 2026-11-09 15:03: shoot every theme before verdict), never says "After Effects".
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls, wrong priority tier, unclear labels, registry/Ctrl K access (`music.mixAssistant`, category AI, held from automation), next step obvious, small-window use, keyboard/focus.
+Known facts the reviewer should judge honestly: the panel works from in-memory level analysis only; there is no production decoder feeding it yet, so a normal project shows "analyse the clips first". Masking cuts need band analysis.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (extend the harness for the other themes) and the standing rules in planning/CURRENT-RULES.md.
-2. Write planning/reports/UIREVIEW-EXPRb.md: verdict PASS or FAIL, then a table: element | expectation | app | difference | severity (high / medium / low).
-3. If any high or medium difference: write ONE fix task `planning/queue/EXPRb1a-FIX-EXPRb-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from EXPRb, Depends: UIREVIEW-EXPRb). Review-loop cap: minor polish goes to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
-
-## Manager decisions
-- Expressions are scalar, own dialect, errors fall back to the setting's own value; no new commands are exposed to automation.
-
-
-## Moved from lane B (2026-11-23T01:07:25)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+1. Read every shot yourself. 2. Write planning/reports/UIREVIEW-AU-mix-tools.md (verdict, difference table, UX table). 3. If high/medium findings: ONE fix task `2200a12d-FIX-AU-mix-tools-review.md` plus a following review; else Status: done. Never change product code. Commit the report with git add -f.
