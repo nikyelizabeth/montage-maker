@@ -1,23 +1,19 @@
 ﻿# Task
 
 Status: done
-Id: UIREVIEW-ui-owner-pass-studios
+Id: FIX-ui-owner-pass-studios-review
 Release: 1.8.4b
 Lane: A
 Model: opus
 Size: small
-Depends: FIX-ui-owner-pass-studios, FIX-ui-owner-pass-studios-repro2
-Owns: planning/reports/UIREVIEW-ui-owner-pass-studios.md, planning/design/DESIGN-DECISIONS.md (append only)
-Must-not-touch: src/, native/, stable data
+Depends: UIREVIEW-ui-owner-pass-studios
+Owns: src/renderer/src/styles.css, src/renderer/src/components/documents/DocumentsWorkspace.tsx, src/renderer/src/components/TimelineView.tsx, planning/app/checks/owner-pass-studios.mjs, planning/reports/FIX-ui-owner-pass-studios-review.md
+Must-not-touch: native/, stable data
 
-## Goal
-Independent review (template planning/templates/UIREVIEW-TEMPLATE.md) of FIX-ui-owner-pass-studios. Read the owner shots planning/reports/owner-shots-20261122/documents-editor.png, video-quick.png, video-advanced.png, musicvideo-advanced.png and the app shots planning/app/shots/owner-pass-*.png. Check: page gutter in Documents and Video Quick at 1366/2560/5120 wide; Documents tools collapsed with pressed-look toggles; Quick shows one step only, duration value + unit on one row; stale-rebuild banner only when needed; 1-item preview layout/background.
-NOTE: the builder could not run the harness, so shots may be missing; report that as the first finding.
-
-## Rules
-One review + at most one fix round (review-loop cap).
-
-
-## Moved from lane B (2026-11-22T22:45:20)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Goal (from planning/reports/UIREVIEW-ui-owner-pass-studios.md)
+1. F1: find why the "Library or settings changed Â· Rebuild..." banner shows on the fresh 2-photo owner-pass fixture; fix the condition or the fixture (TimelineView.tsx ~901, store/project.ts recipeHash). Done when a fresh project shows no banner and an edited one does.
+2. F2: Light theme: selected Documents list item and tab have white text on pale pink; raise contrast with tokens. Check every theme.
+3. F3: extend the harness check: shot Documents with Tools open (pressed toggles) and Video Quick step 2 (duration value + unit on one row), Mirage + Light, 1366 and 2560; Read them and fix any defect.
+4. F4: add a 1-item fixture shot of the Preview step; fix white/black halves if reproduced.
+Done when: re-shoot, Read both owner shots and app shots, typecheck, qaUi/shortcutSnapshot/automation/uiSecurity tests; full npm test if CSS changed.
+A new review `1600t9f-UIREVIEW-ui-owner-pass-studios-review` is NOT queued (review-loop cap).

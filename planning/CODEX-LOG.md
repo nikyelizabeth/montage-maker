@@ -75,3 +75,4 @@ PLACEHOLDER
 2026-11-22 | FIX-ui-owner-pass-studios-repro2 | claude | see git log | done | Agent: claude; Documents create messages to toast, owner-pass shots x3 sizes, 1-item layout not reproduced; gate 113/113
 2026-11-22 | FIX-ui-owner-pass-shell-shots | claude | see git log | done | Agent: claude; 16 shots (Home/Library/Jobs/Export Advanced, Mirage+Light, 2 sizes) read, no CSS defect, chip/Finished count not exercised on fresh data
 2026-11-22 | UIREVIEW-ui-owner-pass-studios | claude | see git log | done | Agent: claude; verdict FAIL (medium): rebuild banner on fresh fixture, Light contrast of selected doc, step-2/Tools-open unverified; fix queued 1600t9e
+2026-11-22 | FIX-ui-owner-pass-studios-review | claude | see git log | done | Agent: claude; banner is correct for the hand-edited fixture (gone after Rebuild), Light selected doc/tab contrast fixed with tokens, step 2 + Tools-open + 1-item preview shot; typecheck, gate 113/113, npm test 7262 (0 fail)

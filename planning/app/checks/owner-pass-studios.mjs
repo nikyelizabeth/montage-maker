@@ -53,6 +53,14 @@ for (const size of sizes) {
         { rect: { x: 0.4, y: 0.4, w: 0.6, h: 0.6 }, media: 'images/photo02.png' }
       ]
     })
+    // built now: makeProject needs the base project, which only opens from the start state
+    const one = await app.makeProject({
+      name: 'owner-pass-one',
+      resolution: '1280x720',
+      fps: 30,
+      sceneLength: 2,
+      panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }]
+    })
     if (music) {
       const proj = JSON.parse(readFileSync(file, 'utf8'))
       proj.music = music
@@ -66,6 +74,21 @@ for (const size of sizes) {
     await wait(1000)
     o.quick = await clickText('[role="radio"], button', 'Quick')
     await wait(600)
+    // F1: the fixture is a hand-edited timeline whose recipe changed, so the banner is correct here; after Rebuild (fresh) it must be gone.
+    const banner = () => app.ev(`return [...document.querySelectorAll('button.warn-text')].some((b) => /Library or settings changed/.test(b.textContent))`)
+    o.bannerEditedFixture = await banner()
+    await shootAll('video-quick-edited-banner')
+    if (await clickText('button.warn-text', '⚠ Library or settings changed · Rebuild…')) {
+      await clickText('.tl-confirm button.danger', 'Rebuild')
+      await wait(1500)
+    }
+    o.bannerFresh = await banner()
+    // F3: step 2 (duration value + unit on one row), then the Preview step
+    o.step2 = await click('.steps button:nth-child(2)')
+    await wait(500)
+    await shootAll('video-quick-step2')
+    o.step2Row = await app.ev(`const f = [...document.querySelectorAll('.quick-pane .field')].filter((e) => /duration|length/i.test(e.textContent)).map((e) => { const r = [...e.querySelectorAll('input,select')].map((i) => Math.round(i.getBoundingClientRect().top)); return { text: e.textContent.trim().slice(0, 40), tops: r } }); return f`)
+    await click('.steps button:nth-child(1)')
     await shootAll('video-quick')
     o.advanced = await clickText('[role="radio"], button', 'Advanced')
     await wait(600)
@@ -75,6 +98,16 @@ for (const size of sizes) {
     o.musicVideo = await studio('combined')
     await wait(1200)
     await shootAll('music-video')
+
+    // F4: a project with ONE media item: Quick Preview step (after the 2-item shots; the Documents screens do not depend on the project)
+    await studio('video')
+    await wait(1000)
+    await app.open(one)
+    await wait(2500)
+    await clickText('[role="radio"], button', 'Quick')
+    await wait(600)
+    o.onePreview = await app.ev(`const b = [...document.querySelectorAll('.steps button')].find((x) => /Preview/.test(x.textContent)); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 700)); return true`)
+    await shootAll('video-quick-one-item-preview')
 
     // Documents (View > Documents), then create a text document: the confirmation must show as a toast, not inside the workspace
     o.documents = await app.ev(`
@@ -93,6 +126,9 @@ for (const size of sizes) {
       b.click(); await new Promise((r) => setTimeout(r, 900))
       return { ok: true, inWorkspace: document.querySelector('[data-testid="documents-status"]')?.textContent ?? null }`, 15000)
     await app.shot(path.join(shotsDir, `owner-pass-documents-created-mirage-${size}.png`))
+    // F3: Documents with Tools open (pressed toggles); F2: selected list item + tab in every shot theme
+    o.toolsOpen = await app.ev(`const d = document.querySelector('[data-testid="documents-tools"]'); if (!d) return false; d.open = true; await new Promise((r) => setTimeout(r, 400)); return true`)
+    await shootAll('documents-tools-open')
   } catch (e) {
     o.error = String(e)
   } finally {

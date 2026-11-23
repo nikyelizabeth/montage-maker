@@ -5084,6 +5084,14 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
   background: var(--state-selected);
   border-color: var(--accent);
 }
+/* Selected list item / tab: .ui-btn.is-selected swaps the fill to the soft tint but primary keeps its on-accent
+   text (white in Light), so it read as white on pale pink. Normal text on the tint, accent border, in every theme. */
+.documents-workspace .ui-btn-primary.is-selected {
+  color: var(--text);
+  background: var(--state-selected);
+  border-color: var(--accent);
+  font-weight: 600;
+}
 .documents-workspace {
   box-sizing: border-box;
   padding: var(--space-5) var(--space-7);
