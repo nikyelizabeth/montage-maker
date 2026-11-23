@@ -1,51 +1,51 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (POST-conform)
-Done: 1, 2, 3 (model + plan/apply + panel + held command; typecheck, dialogueConform 9/9, UI gate 128/0, commands+studioNav 42/0)
-Next action: none; task done (help page is lane B POST-help-tutorials)
+Last commit: see git log (POST-delivery pure modules)
+Done: checkpoint 1; checkpoint 2 pure modules (postCueSheet.ts, dmeDelivery.ts + tests)
+Next action: run planning/queue/2400a14b-POST-delivery-wiring.md (model field, UI, manifest write)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: POST-conform
+Id: POST-delivery
 Release: 1.8.9
 Lane: A
 Model: sonnet
-Agents: claude
+Agents: claude,cursor
 Size: large
 Overlap-ok: yes
 Depends: POST-contract
-Owns: src/shared/music/dialogueConform.ts (new); src/shared/music/model.ts (+ additive picture-change map fields only); src/renderer/src/components/music/DialogueConform*.tsx (new â€” **not** ConformDialog.tsx); src/shared/commands.ts dialogue-conform entries; test/dialogueConform*.test.ts; docs/spec/audio-post-dialogue-conform.md (implement against); docs/MAP.md if regenerated; planning/reports/POST-conform.md
-Must-not-touch: src/renderer/src/components/ConformDialog.tsx; src/shared/ingest/conform.ts; CF-conform product behaviour (1.8.2 Library offlineâ†’online); ADR/Foley/SFX/delivery/spectral primary UI; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<dialogueConform>.test.ts; ensure existing ingest-conform / CF-conform tests still pass; test/ui/qaUi.test.ts before finishing if UI shipped
-Patent: record conform/time-stretch backend notes (must be proprietary-safe already reviewed)
+Owns: src/shared/music/postCueSheet.ts (new); src/shared/music/dmeDelivery.ts (new); src/shared/music/dmeRoles.ts (validate/extend only â€” never rebuild taxonomy); src/shared/audioRender.ts / src/main/audioRender.ts (delivery manifest hooks only); src/renderer/src/components/music/PostCueSheet*.tsx (new); src/renderer/src/components/music/DmeDelivery*.tsx and/or RenderMixDialog delivery extensions; src/shared/commands.ts delivery entries; test/postCueSheet*.test.ts test/dmeDelivery*.test.ts; docs/spec/audio-post-cue-sheets.md docs/spec/audio-post-dme-delivery.md (implement against); docs/MAP.md if regenerated; planning/reports/POST-delivery.md
+Must-not-touch: ADR/Foley/SFX/conform/spectral primary UI; docs/help (lane B) except noting dme-stems already ships; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; CD cueSheet in cdMaster.ts (unrelated)
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<cue-sheet|dmeDelivery|dmeRoles>.test.ts; existing dmeRoles/dmeStemsNative tests must stay green; test/ui/qaUi.test.ts before finishing if UI shipped
+Patent: none expected
 
 # Goal
-Ship **dialogue conforming after picture change**: preview plan + undoable apply using an additive source-version / picture-change map. Fold drafts 516012â€“516013 + queue-hold 5173/5174. **This is not CF-conform** (Library offlineâ†’online ingest from 1.8.2).
+Ship **post cue sheets** (data + export with formula-injection escaping) and **DME delivery** (manifest on top of shipped dmeRoles + stem render). Fold drafts 516014â€“516017 + queue-hold cue-sheet/DME files.
 
 # Acceptance
-- Preview shows planned moves/trims before apply; apply is undoable; sources never modified.
-- Time-stretch/conform backend must already be a reviewed proprietary-safe path (no new GPL).
-- Additive save/load; old projects without map byte-stable; unknown-field retention.
-- Clear reject for unsupported picture-map formats (hostile depth â†’ 90-DEFERRED).
-- UI distinct from ConformDialog; registry commands; shared components; all themes; qaUi if UI lands.
-- Nothing in exposed-commands.json; protected media sealed.
+- Cue sheet export: CSV/text with formula escaping (markers pattern); no invented legal certainty.
+- DME delivery: validates role mapping via existing dmeRoles; writes stem set + manifest; does not rebuild role taxonomy or stem renderer.
+- Additive project fields only; protected exports sealed; undoable where edits exist.
+- UI reuses Export/RenderMix patterns; registry commands; all themes; qaUi if UI lands.
+- Nothing in exposed-commands.json.
+- Do not confuse with CD `cueSheet` in cdMaster.ts.
 
 # Done when
-Targeted tests + CF-conform regression quote real output; typecheck green.
+Targeted + dmeRoles regression quote real output; typecheck green.
 
 # Checkpoints
-1. Audit POST-contract + CF-conform boundaries. Done when Owns prove disjoint from ConformDialog/ingest conform.
-2. Implement plan + apply + UI. Done when fixtures pass and CF tests still green.
-3. Typecheck + targeted + CF regression (+ qaUi if UI); commit.
+1. Audit dmeRoles + audioRender dme + POST-contract. Done when extend-not-rebuild plan named.
+2. Implement cue-sheet data/export + DME manifest + UI. Done when fixtures pass.
+3. Typecheck + targeted + dme regression (+ qaUi if UI); commit.
 
 # Manager rules (1.8.9 Audio post-production)
-- Additive only; no GPL; never weaken CF-conform; protected plaintext forbidden.
+- Additive only; reuse dmeRoles/stems; no GPL; protected plaintext forbidden.
 - PREP version = next after 1.8.8 (ask manager if unclear); R Depends PREP + R-release-1.8.8.
 
 # Manager decisions
-- Merge conform-plan + conform-apply into one Id; explicitly Must-not-touch ConformDialog / ingest conform.
+- Merge cue-sheet-data + cue-sheet-export + DME-map + DME-delivery into one Id; shipped dme stem UI is prerequisite not greenfield.
 
 ## Manager notes
 - Apply must-fix items for this feature from planning/reports/POST-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.
