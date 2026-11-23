@@ -5,7 +5,7 @@ import { registerCommands } from '../../store/commands'
 import { markersOf } from '../../store/markerEdits'
 import { applyChapters, applyPodcastLevels, chapterPreview, measureMix, nudgeSpeaker, playheadChapterLine, setPodcastOpen, setSpeakerTrack, usePodcastOpen } from '../../store/podcast'
 import { useProjectState } from '../../store/project'
-import { Badge, Button, Card, Dialog, Notice, Section, Select, TextArea } from '../../ui'
+import { Badge, Button, Card, Dialog, Notice, Popover, Section, Select, TextArea } from '../../ui'
 
 /** Always mounted (App): registers the Ctrl K command, shows the dialog while open. */
 export function PodcastHost(): React.JSX.Element | null {
@@ -43,9 +43,22 @@ function PodcastDialog({ onClose }: { onClose: () => void }): React.JSX.Element 
       size="L"
       onClose={onClose}
       actions={
-        <Button kind="primary" onClick={onClose}>
-          Done
-        </Button>
+        // Chapter actions live in the pinned footer so they stay reachable at 1280x800 with Speakers + Levels open.
+        <>
+          <Button onClick={() => setChapters((c) => (c ? c.replace(/\n?$/, '\n') : '') + playheadChapterLine())}>Add line at playhead</Button>
+          <Button
+            disabled={!prev.plan.calls.length || prev.parsed.bad.length > 0}
+            onClick={() => {
+              const err = applyChapters(chapters)
+              setMsg(err ? { tone: 'warn', text: err } : { tone: 'accent', text: 'Chapters written as markers. Ctrl+Z undoes it.' })
+            }}
+          >
+            Apply chapters
+          </Button>
+          <Button kind="primary" onClick={onClose}>
+            Done
+          </Button>
+        </>
       }
     >
       <div data-testid="podcast-dialog">
@@ -84,9 +97,14 @@ function PodcastDialog({ onClose }: { onClose: () => void }): React.JSX.Element 
         </Section>
 
         <Section title="Levels">
-          <p data-testid="podcast-levels">
-            Podcast target: {levels.presetLufs} LUFS, true peak at most {levels.truePeakMax} dBTP. {levels.note}
-          </p>
+          <div data-testid="podcast-levels">
+            Podcast target: {levels.presetLufs} LUFS, true peak at most {levels.truePeakMax} dBTP.{' '}
+            <Popover label="About the podcast target" testId="podcast-levels-help" trigger={<span aria-hidden="true">?</span>}>
+              <p className="muted small" data-testid="podcast-levels-help-body">
+                {levels.note}
+              </p>
+            </Popover>
+          </div>
           <p>{measured === undefined ? 'The mix has not been measured yet.' : measured === null ? 'The mix is silent.' : (levels.prediction?.text ?? '')}</p>
           <Button onClick={() => void measure()} loading={busy} title="Measures the mix the preview plays">
             Measure mix
@@ -109,17 +127,6 @@ function PodcastDialog({ onClose }: { onClose: () => void }): React.JSX.Element 
             error={prev.parsed.bad.length ? `Line ${prev.parsed.bad[0]} is not "m:ss Title".` : undefined}
             hint={`${prev.plan.add} to add, ${prev.plan.rename} to rename, ${prev.plan.same} unchanged.${prev.plan.check.warnings.length ? ' ' + prev.plan.check.warnings[0] : ''}`}
           />
-          <Button onClick={() => setChapters((c) => (c ? c.replace(/\n?$/, '\n') : '') + playheadChapterLine())}>Add line at playhead</Button>
-          <Button
-            kind="primary"
-            disabled={!prev.plan.calls.length || prev.parsed.bad.length > 0}
-            onClick={() => {
-              const err = applyChapters(chapters)
-              setMsg(err ? { tone: 'warn', text: err } : { tone: 'accent', text: 'Chapters written as markers. Ctrl+Z undoes it.' })
-            }}
-          >
-            Apply chapters
-          </Button>
         </Section>
       </div>
     </Dialog>

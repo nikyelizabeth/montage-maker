@@ -27,7 +27,7 @@ let app
 const undo = () => app.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return 1`)
 const setNative = (sel, v, proto = 'HTMLSelectElement') =>
   app.ev(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; Object.getOwnPropertyDescriptor(window.${proto}.prototype, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event(${JSON.stringify(proto === 'HTMLSelectElement' ? 'change' : 'input')}, { bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`)
-const btn = (re) => app.ev(`${clickJs} const b = [...document.querySelectorAll('[data-testid=podcast-dialog] button')].find((x) => ${re}.test(x.textContent.trim()) && !x.disabled); if (b) clk(b); await sleep(600); return !!b`)
+const btn = (re) => app.ev(`${clickJs} const dlg = document.querySelector('[data-testid=podcast-dialog]')?.closest('[role=dialog]'); const b = [...(dlg ? dlg.querySelectorAll('button') : [])].find((x) => ${re}.test(x.textContent.trim()) && !x.disabled); if (b) clk(b); await sleep(600); return !!b`)
 
 try {
   const env = { MM_TEST_WINDOW_SIZE: '1280x800' }
@@ -75,7 +75,9 @@ try {
   log('missing track B in slot 2 says the file is missing', b.sp === 2 && /missing/i.test(b.s2 ?? ''), b)
   await app.shot(path.join(shotsDir, 'ca-podcast-speakers.png'))
 
-  // Levels.
+  // Levels: the long platform note is behind "?", the footer keeps the chapter actions reachable (review M1/M2).
+  const m12 = await app.ev(`const d = document.querySelector('[data-testid=podcast-dialog]'); const dlg = d?.closest('[role=dialog]'); const foot = [...(dlg?.querySelectorAll('button') ?? [])].filter((x) => /^(Apply chapters|Add line at playhead)$/.test(x.textContent.trim())).map((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight }); return { hint: !!d?.querySelector('[data-testid=podcast-levels-help]'), longNote: /Podcast platforms ask/.test(d?.textContent ?? ''), footerVisible: foot }`)
+  log('levels note behind ? and chapter actions visible without scrolling', m12.hint && !m12.longNote && m12.footerVisible.length === 2 && m12.footerVisible.every(Boolean), m12)
   const lv0 = await app.ev(`return window.__mmPreview.project.render.audioMix?.normalize ?? null`)
   await btn(/^Set podcast target$/)
   const lv1 = await app.ev(`return window.__mmPreview.project.render.audioMix?.normalize ?? null`)

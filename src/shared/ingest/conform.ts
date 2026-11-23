@@ -162,6 +162,11 @@ export interface LibraryConformPreview {
 }
 
 /** Plain-text mismatch report: one line per clip that was not matched, with its reason. */
+/** Appended to the preview report when the scan could not read some folders. */
+export function skippedNote(n: number): string {
+  return n > 0 ? `\nNote: ${n} folder${n === 1 ? ' was' : 's were'} skipped because ${n === 1 ? 'it' : 'they'} could not be read, so matches inside ${n === 1 ? 'it' : 'them'} are missing.` : ''
+}
+
 export function conformReport(plan: ConformPlan, nameOf: (offlineId: string) => string): string {
   const lines = [`Conform: ${plan.counts.matched} matched, ${plan.counts.ambiguous} ambiguous, ${plan.counts.mismatch} mismatched, ${plan.counts.missing} missing.`]
   for (const r of plan.results) if (r.status !== 'matched') lines.push(`${r.status.toUpperCase()}: ${nameOf(r.offlineId)} — ${r.detail}`)
