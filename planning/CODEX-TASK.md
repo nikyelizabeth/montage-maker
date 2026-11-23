@@ -1,36 +1,59 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (3D-assets-export-c export feed)
-Done: checkpoint 1 (stdin pipe chain in overlays.ts, render.ts sites, sealed refusal, tests 4/4)
-Next action: none here; checkpoint 2 (import call site) is queued as 2150a12d-3D-assets-export-d.md
-Failing: none
-Files in progress (uncommitted): none of mine
+Last commit: see git log (BRANCH-UI)
+Done: 1 switcher + commands, 2 compare/merge/conflicts, 3 themes/shots/inventory
+Next action: none for this task; UIREVIEW-BRANCH-UI is queued as 2100a141
+Failing: none (scene3d-export-main temp-dir assertions flake only under test concurrency)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude
-Id: 3D-assets-export-c
-Release: 1.8.4b
+Id: BRANCH-UI
+Release: 1.8.4
 Lane: A
-Size: medium
+Model: sonnet
+Agents: claude
+Size: large
 Overlap-ok: yes
-Depends: 3D-assets-export-b
-Owns: src/main/render.ts (3D layer input hook only); src/main/overlays.ts (one rawvideo/pipe chain for threeD layers); src/main/scene3dImport.ts; test/scene3d-export*.test.ts; docs/MAP.md; planning/reports/3D-assets-export-c.md
-Must-not-touch: viewport/inspector UI (3D-UI); docs/automation/exposed-commands.json; FBX; network downloaders; OBS/libobs; stable checkout/data; runner scripts
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/scene3d-export*.test.ts; one export test with a threeD overlay (frame count, size, cancel leaves no files)
+Depends: BRANCH-core
+Owns: src/renderer/src/components/Branches*.tsx (new); src/shared/commands.ts (branch.* registrations only); src/shared/menuModel.ts (branch entries); reuse conflict view from VAR-UI / shared conflicts UI module; planning/app/checks/ one harness; planning/app/shots/branch-*; planning/reports/BRANCH-UI.md; test/ui/ baselines for touched rows only; npm run ui:inventory if regenerated
+Must-not-touch: docs/help (lane B); Variations*.tsx except shared conflict import; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; storage/crypto internals; second page/studio selector
+Tests: npm run typecheck; command/menu snapshot tests; npm run ui:inventory; targeted qa:ui; harness via planning/hw.ps1 (create branch, A/B compare, selective merge, conflict, undo); full suite before final if CSS/tokens
+Patent: none
+
+## Platform fit
+- Reuses: shared dialogs/lists/tokens, command registry, **same conflict view** as variations, snapshot labels.
+- Registers: branch.create/switch/rename/delete/compare/merge/resolveConflict; Ctrl K; menu entries.
+- Specialised: A/B compare transport (what plays from each side per contract); merge picker per track/clip/mix setting.
+- Priority: Secondary = branch switcher near variation switcher; Advanced = compare/merge panels; Rare = history browser.
+- No second page selector.
 
 # Goal
-Connect what 3D-assets-export-b delivered to the running export and to the project.
-1. Export feed: in `layersPlan` (overlays.ts) a `Layer`/overlay with `threeD` becomes a chain whose input is the RGBA rawvideo from `feedFrames` (src/shared/scene3d/frameFeed.ts) piped to the existing FFmpeg overlay path (no second encoder). Protected projects: frames are derived from protected media, so they go through the sealed scratch path (scratch.ts / `registerScratchInputs`) or a stdin pipe, never a plain file in `work`. Cancel stops the feed and removes nothing else.
-2. Import staging command: `stageModelImport` (src/main/scene3dImport.ts) is called from the existing media-import flow; result stored as project media + `overlay.threeD`; `notes` shown to the user. Register any new command held, not exposed.
-3. Parity: export frame 0..N bytes equal `renderFeedFrame` with the same options for a 3D overlay.
+UI for branch switch, history, A/B compare, and selective merge with the shared conflict view. Fold old 4984. Help text behind â€œ?â€.
+
+# Acceptance
+- Commands once; Ctrl K; switch uses BRANCH-core (snapshot path); never duplicates media.
+- A/B compare matches contract (preview sides); merge picker applies planMerge; conflicts resolve through shared model; whole merge one undo step.
+- Lock mid-merge leaves project unchanged; menu row present; 7 themes readable; board-less fidelity table in report.
+- Never deletes media on branch delete; main undeletable in UI.
+
+# Done when
+Harness + targeted tests quote real output; report + shots committed; UIREVIEW may start.
 
 # Checkpoints
-1. Pipe/sealed-scratch design note (senior-engineer, once) then the chain in overlays.ts. Done when an export test with a threeD overlay produces the expected frames and no plain file in `work` for a protected project.
-2. Import staging call site + test with a protected-project fixture.
-3. typecheck, docs:map, commit.
+1. Switcher + history + commands. Done when harness switch proven.
+2. A/B + merge + conflicts. Done when acceptance + harness pass.
+3. Themes/shots + inventory; typecheck; commit.
+
+# Manager rules (1.8.4 Linked variations + branching)
+- Project format changes additive only; never delete/overwrite existing project/version/key; protected plaintext forbidden.
+- No network/paid/GPL; RT audio never waits; desktops 2/3/4; nothing in exposed-commands.json; decoy unchanged.
+- PREP MUST bump package.json/package-lock.json to 1.8.4.
+- Taskbar-safe UI; UI/UX excellence; help-text-out-of-the-way.
 
 # Manager decisions
-- Pure feed, staging, texture decode and limits already landed (3D-assets-export-b); this task is wiring only.
-- Safest option for protected projects: stdin pipe or sealed scratch; if neither fits, refuse 3D layers in protected exports with a clear message rather than write plain frames.
+- Keep â†’ 2100a14 from 4984; Size large â‡’ UIREVIEW-BRANCH-UI required.
+- Reuse conflict view â€” do not fork a second conflict UI.
+
+## Manager notes
+- Apply the VAR-contract branch must-fix items (branch names stay inside the encrypted envelope; never delete or overwrite a project/branch). Shared ui components; run test/ui/qaUi.test.ts before finishing.

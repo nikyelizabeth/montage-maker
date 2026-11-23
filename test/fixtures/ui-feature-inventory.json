@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 520,
-    "menuEntries": 253,
+    "commands": 528,
+    "menuEntries": 261,
     "withShortcut": 138,
     "localShortcuts": 154,
     "commandSearchOnly": 275,
@@ -3166,6 +3166,382 @@
         "player"
       ],
       "primaryLocation": "Menu: File > Variations > Resolve variation conflicts…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.manage",
+      "label": "Branches…",
+      "shortLabel": "Branches",
+      "category": "File",
+      "menus": [
+        "File > Branches > Branches…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.open",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Branches…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.create",
+      "label": "New branch…",
+      "shortLabel": "New branch",
+      "category": "File",
+      "menus": [
+        "File > Branches > New branch…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.create",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > New branch…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.switch",
+      "label": "Next branch",
+      "shortLabel": null,
+      "category": "File",
+      "menus": [
+        "File > Branches > Next branch"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.next",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Next branch",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.rename",
+      "label": "Rename branch…",
+      "shortLabel": "Rename branch",
+      "category": "File",
+      "menus": [
+        "File > Branches > Rename branch…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.rename",
+      "owner": "shared",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Rename branch…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.delete",
+      "label": "Delete branch…",
+      "shortLabel": "Delete branch",
+      "category": "File",
+      "menus": [
+        "File > Branches > Delete branch…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.delete",
+      "owner": "shared",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Delete branch…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.compare",
+      "label": "Compare branches…",
+      "shortLabel": "Compare",
+      "category": "File",
+      "menus": [
+        "File > Branches > Compare branches…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.compare",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Compare branches…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.merge",
+      "label": "Merge branch…",
+      "shortLabel": "Merge",
+      "category": "File",
+      "menus": [
+        "File > Branches > Merge branch…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.merge",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Merge branch…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "branch.resolveConflict",
+      "label": "Resolve merge conflicts…",
+      "shortLabel": "Conflicts",
+      "category": "File",
+      "menus": [
+        "File > Branches > Resolve merge conflicts…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "BranchesHost.conflicts",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Branches > Resolve merge conflicts…",
       "secondaryAccess": [
         "Ctrl K"
       ],

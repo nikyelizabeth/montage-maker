@@ -219,6 +219,7 @@ import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { VariationsHost } from './components/VariationsHost'
+import { BranchesHost } from './components/BranchesHost'
 import { MixerPanel } from './components/MixerPanel'
 import { PodcastHost } from './components/podcast/PodcastDialog'
 import { HistoryPanel } from './components/HistoryPanel'
@@ -3581,6 +3582,7 @@ export default function App(): React.JSX.Element {
         )}
         {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
         {unlocked && <VariationsHost />}
+        {unlocked && <BranchesHost />}
         {showSearch && unlocked && (
           <CommandSearch
             ctx={cmdCtx}

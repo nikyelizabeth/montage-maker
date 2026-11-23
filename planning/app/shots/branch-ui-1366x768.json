@@ -1,0 +1,58 @@
+{
+ "at": "2026-11-23T04:01:49.859Z",
+ "size": "1366x768",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-merge-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\branch-manager-hc-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "no switcher before a branch exists",
+   "pass": true
+  },
+  {
+   "name": "Ctrl K finds \"New branch…\" and opens the create form",
+   "pass": true
+  },
+  {
+   "name": "the manager lists main and Alt cut",
+   "pass": true
+  },
+  {
+   "name": "the studio-bar switcher shows \"main\"",
+   "pass": true
+  },
+  {
+   "name": "Alt cut is showing",
+   "pass": true
+  },
+  {
+   "name": "delete is disabled for the branch being viewed",
+   "pass": true
+  },
+  {
+   "name": "main shows its own length again after switching",
+   "pass": true,
+   "detail": {
+    "main": {
+     "id": "h1p0.0",
+     "duration": 3
+    },
+    "back": {
+     "id": "h1p0.0",
+     "duration": 3
+    }
+   }
+  },
+  {
+   "name": "merge dialog opens and says there is nothing to merge yet",
+   "pass": true
+  }
+ ]
+}

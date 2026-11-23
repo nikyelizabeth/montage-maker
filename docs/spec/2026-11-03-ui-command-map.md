@@ -113,6 +113,14 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File › Variations | Delete variation… | `variation.delete` | `VariationsDialog` confirmation, then `removeVariation` (overlay only) |
 | File › Variations | Resolve variation conflicts… | `variation.resolveConflict` | `VariationsDialog` master-vs-mine list (`resolveVariationConflict`) |
 | Ctrl K | Reset clip to master | `variation.resetClip` | `resetClipToMaster` on the selected clip (also in the clip inspector Variation section) |
+| File › Branches | Branches… | `branch.manage` | `BranchesDialog` list: show, rename, delete, history (`store/branches.ts`, one undo step each) |
+| File › Branches | New branch… | `branch.create` | `BranchesDialog` form, `createNewBranch` (copy of the current cut; media never copied) |
+| File › Branches | Next branch | `branch.switch` | `nextBranch` (also the studio-bar branch switcher) |
+| File › Branches | Rename branch… | `branch.rename` | `BranchesDialog` list, `renameBranchTo` |
+| File › Branches | Delete branch… | `branch.delete` | `BranchesDialog` confirmation, `removeBranch` (main and the viewed branch refused; media untouched) |
+| File › Branches | Compare branches… | `branch.compare` | `BranchesDialog` change list (`planMergeFrom`, read only) |
+| File › Branches | Merge branch… | `branch.merge` | `BranchesDialog` picker, `mergeFrom` (one undo step) |
+| File › Branches | Resolve merge conflicts… | `branch.resolveConflict` | `BranchesDialog` merge list, Keep mine / Take theirs per conflict (same wording as variations) |
 | File | Restore from backup… | `file.restoreBackup` | `RestoreBackupDialog` (lists rolling backups, restores as a new copy) |
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
