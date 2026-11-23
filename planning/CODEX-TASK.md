@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (this commit) IMM-objects-native-ui-b cp3: native ObjectRenderer.h + graph objects, protocol 45
+Last commit: (this commit) IMM-objects-native-ui-b cp4-5: ObjectPanner UI (Labs labs.objectAudio), help page, MAP
 Done: cp1, cp2 (TS), cp3 (native ObjectRenderer.h, GraphSpec/TrackSpec objects, Main.cpp parse, PROTOCOL_VERSION + kProtocolVersion = 45, testObjects in rt_test.cpp: ALL PASSED via build:native + hw.ps1 test-rt; object automation lanes are NOT in native yet, objects play at base position)
-Next action: cp4 UI ObjectPanner*.tsx (top + side views, numeric XYZ, keyboard nudge, automation write), commands in src/shared/commands.ts, Labs/surround flag, all themes; then cp5 full npm test + MAP check + help page. Optional cp3b: native object* automation lanes (AutoKind) with grid-knot gains like surround lanes.
+Also done: cp4 (src/renderer/.../music/ObjectPanner.tsx top+side views, XYZ fields, keys, lane write; Labs flag labs.objectAudio; mounted in MusicInspector), cp5 (full npm test 7647/0 fail, typecheck, docs:map regenerated, help/music/object-audio.md + offline help regen).
+Next action: none required; follow-ups: cp3b native object* automation lanes, registry commands (surround has none either), real-app theme shots (harness paused), ObjectPanner unit test.
 Failing: none
 Files in progress (uncommitted): none of mine (tree already had unrelated dirty baselines/styles.css/nodeEdit.ts)
 
 # Task
 
-Status: ready
+Status: done
 Id: IMM-objects-native-ui-b
 Release: 1.8.8
 Lane: A

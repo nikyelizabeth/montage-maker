@@ -43,6 +43,7 @@ import { ExpressionMapPanel } from './ExpressionMapPanel'
 import { SidechainEntryField } from './mixerSidechain'
 import type { SurroundPanFormat } from '../../../../shared/music/surroundPan'
 import { MasterFormatField, SurroundPanner } from './SurroundPanner'
+import { ObjectPanner } from './ObjectPanner'
 import './musicInspector.css'
 
 /**
@@ -147,6 +148,7 @@ function TrackBody({ track, format }: { track: MusicTrack; format?: SurroundPanF
       <Switch label="Mute" checked={track.mute} testId="insp-track-mute" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} />
       <Switch label="Solo" checked={track.solo} testId="insp-track-solo" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} />
       <SurroundPanner track={track} format={format} />
+      {section && format !== undefined && <ObjectPanner track={track} section={section} />}
       {/* MIX-v3-ref-sidechain: sidechain entry (MixerV3-inspector.png ROUTING "Sidechain…"): the compressor/gate key source. */}
       {section && <SidechainEntryField section={section} trackId={track.id} />}
       {labsFlagEnabled(RECORD_SAFE_LABS_ID) && <RecordSafeControls key={`recsafe-${track.id}`} track={track} />}

@@ -184,6 +184,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.objectAudio',
+    name: 'Object audio',
+    description:
+      '1.8.8 work-ahead: make a music track a positioned object (azimuth, elevation, distance, size, gain) with top and side panners and automation lanes, rendered into a surround master. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.pictureModulation',
     name: 'Modulate picture',
     description:
