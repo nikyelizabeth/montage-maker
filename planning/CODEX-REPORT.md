@@ -1,15 +1,11 @@
-# CODEX-REPORT: UIREVIEW-NOTES-panel
+# CODEX-REPORT: FIX-NOTES-panel-review
 
 Agent: claude-opus
 Result: done
 
-Journey status: unchanged (review only, no code changed).
+Journey: Notes reachable at 1366×768 on Video, Music and Music Video bars and from Tools › Notes; docked panel no longer covers the timeline/preview/mixer.
 
-Verdict: **FAIL (medium)**. Full table: planning/reports/UIREVIEW-NOTES-panel.md.
-- Medium: Notes button hidden below 1440 px (absent at 1366×768); no menu-row entry (Ctrl K only); docked panel overlays the timeline/preview instead of narrowing it; panel `top: 48px` probably overlaps the studio bar.
-- Low: button emphasis/position, default tier, Esc only with focus inside, fixed width on ultrawide.
-- Planned MISSING (later slices): lyrics follow/timestamps, Insert current time, Sync to arrangement, NOTES lane, badges and toggles.
-
-Follow-up: planning/queue-hold/2170a02b-FIX-NOTES-panel-review.md (requires re-review 2170a02c-UIREVIEW-NOTES-panel-fix.md). Naming follows AGENT-PROMPT rule 9 instead of the task text's 2170a02a/2170a02b.
-
-Evidence: all four boards read; no app shots exist (harness paused), so the app side is judged from code. Tests: none run (review only).
+Full report: planning/reports/FIX-NOTES-panel-review.md (difference table, decisions D1–D3, test output, follow-ups).
+Commits: b516a7d53, 98aacc6d8, 7184644be (+ report commit).
+Tests: notesPanel 9/9, headerLayout+studioRegistry 21/21, UI gate 113/113 after snapshot update, npm test 7592 pass / 1 timing flake (rerun 7/7) / 12 skipped, build ok, typecheck ok. Harness paused.
+Next: re-review planning/queue/2170a02c-UIREVIEW-NOTES-panel-b.md (already queued).
