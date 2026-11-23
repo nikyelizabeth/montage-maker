@@ -11,7 +11,9 @@
 #include "SamplerSource.h"
 #include "PluginHandoff.h"
 #include "NoteRepeat.h"
+#include "RackRoute.h"
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <chrono>
 #include <optional>
@@ -418,6 +420,7 @@ constexpr int kPluginMaxOutputs = 8; // stereo output buses per hosted instrumen
 class PluginInstrumentSource final : public HostedSource
 {
     friend class SourceHost;
+    friend class RackInstrumentSource;
     friend class PluginInstrumentBusSource;
     MailboxCore mailbox;
     std::shared_ptr<PluginInstrumentLink> link;
@@ -623,6 +626,115 @@ public:
     bool renderStereo (float* l, float* r, int n, const mmrt::MonoSourceContext& context) noexcept override { return main->renderBus (bus, l, r, n, context); }
 };
 
+// MX-racksc cp1: an instrument rack on one track. ONE source (so the track keeps one mailbox, one instrument slot and the
+// existing dispatch) fans each note to the hosted instruments (one PluginInstrumentSource child per plugin slot, each with its
+// own link/handoff client) according to the published mmrack::Snapshot, and sums the children's stereo outputs at the layer's
+// gain. Per-note zone fades scale the forwarded velocity; the layer gain (macro-folded) is the output gain of the layer's slot
+// (the first non-pass-through layer that names the slot). The voice cap steals with note-offs to every child. The snapshot is
+// built on the control thread (compileRackSnapshot) and published through a lock-free triple buffer: the callback only reads.
+class RackInstrumentSource final : public HostedSource
+{
+    friend class SourceHost;
+    static constexpr int kKids = mmrack::kHostedLimit;
+    std::array<std::shared_ptr<PluginInstrumentSource>, kKids> kids {};
+    int nKids = 0;
+    // triple buffer: control owns `wIdx`, audio owns `rIdx`, `mid` = the free buffer index | 4 when it holds a new snapshot
+    std::array<mmrack::Snapshot, 3> bufs {};
+    std::atomic<uint32_t> mid { 2 };
+    uint32_t wIdx = 0;                     // control thread only
+    uint32_t rIdx = 1;                     // audio thread only
+    mmrack::Voices voices;                 // audio thread only
+    int cfgCap = -1;
+    mmrack::Policy cfgPolicy = mmrack::Policy::DropOldest;
+    std::array<float, kKids> prevGain {};
+    std::unique_ptr<float[]> tmp;
+    std::atomic<uint64_t> routedNotes { 0 }, unroutedNotes { 0 };
+
+    RackInstrumentSource (mmrt::Engine& engine, std::shared_ptr<HostShared> s, uint32_t t) : HostedSource (engine, std::move (s), t),
+        tmp (new float[2 * (size_t) mmrt::kMaxBlock]()) { prevGain.fill (-1.0f); }
+
+    const mmrack::Snapshot& snap() noexcept
+    {
+        if (mid.load (std::memory_order_relaxed) & 4u) rIdx = mid.exchange (rIdx, std::memory_order_acq_rel) & 3u;
+        const auto& s = bufs[rIdx];
+        if (s.voiceCap != cfgCap || s.policy != cfgPolicy) { voices.configure (s.voiceCap, s.policy); cfgCap = s.voiceCap; cfgPolicy = s.policy; }
+        return s;
+    }
+    void broadcast (int64_t at, const mmmidi::Event& e) noexcept { for (int i = 0; i < nKids; ++i) kids[(size_t) i]->push (at, e); }
+public:
+    // Control thread only (one writer): builds nothing here, just publishes `s` (a value copy) for the next callback.
+    void publish (const mmrack::Snapshot& s) noexcept
+    {
+        bufs[wIdx] = s;
+        wIdx = mid.exchange (wIdx | 4u, std::memory_order_acq_rel) & 3u;
+    }
+    int hosted() const noexcept { return nKids; }
+    const std::shared_ptr<PluginInstrumentSource>& kid (int i) const noexcept { return kids[(size_t) i]; }
+    uint64_t routed() const noexcept { return routedNotes.load (std::memory_order_relaxed); }
+    uint64_t unrouted() const noexcept { return unroutedNotes.load (std::memory_order_relaxed); }
+    uint64_t droppedVoices() const noexcept { return voices.dropped(); } // tests only (audio-thread state, read when idle)
+    bool supports (const mmmidi::Event& e) const noexcept override { return mmmidi::valid (e); }
+    bool push (int64_t at, const mmmidi::Event& e) noexcept override
+    {
+        const auto& s = snap();
+        const bool on = e.kind == mmmidi::Kind::NoteOn && e.value > 0;
+        if (! on)
+        {
+            if (e.kind == mmmidi::Kind::NoteOff || e.kind == mmmidi::Kind::NoteOn) voices.noteOff (e.number);
+            broadcast (at, e); // note-offs, CC, bend, pressure, program: every hosted layer sees them
+            return true;
+        }
+        std::array<mmrack::Hit, mmrack::kMaxLayers> hits;
+        const int n = mmrack::route (s, e.number, e.value, hits);
+        if (n == 0) { unroutedNotes.fetch_add (1, std::memory_order_relaxed); return true; }
+        std::array<int, mmrack::kMaxVoices> stolen;
+        int stolenN = 0;
+        const int started = voices.noteOn (e.number, n, stolen, stolenN);
+        for (int k = 0; k < stolenN; ++k)
+        {
+            mmmidi::Event off = e; off.kind = mmmidi::Kind::NoteOff; off.number = (uint8_t) stolen[(size_t) k]; off.value = 0;
+            broadcast (at, off);
+        }
+        for (int i = 0; i < started; ++i)
+        {
+            const auto& h = hits[(size_t) i];
+            if (h.slot < 0 || h.slot >= nKids) continue;
+            const float lg = s.layers[(size_t) h.layer].gain;
+            const float zone = lg > 0.0f ? h.gain / lg : 0.0f;   // the zone fade alone; the layer gain is the output gain
+            if (zone <= 0.0f) continue;
+            mmmidi::Event on2 = e;
+            on2.value = (decltype (on2.value)) std::clamp ((int) std::lround (e.value * std::min (zone, 1.0f)), 1, 127);
+            kids[(size_t) h.slot]->push (at, on2);
+            routedNotes.fetch_add (1, std::memory_order_relaxed);
+        }
+        return true;
+    }
+    void panic (SourceState reason) noexcept override { for (int i = 0; i < nKids; ++i) kids[(size_t) i]->panic (reason); voices.reset(); }
+    void rebind (uint64_t g) noexcept override { for (int i = 0; i < nKids; ++i) kids[(size_t) i]->rebind (g); voices.reset(); }
+    bool renderMono (float* output, int n, const mmrt::MonoSourceContext&) noexcept override { if (output && n > 0) std::fill_n (output, n, 0.0f); return false; }
+    bool stereo() const noexcept override { return true; }
+    bool renderStereo (float* l, float* r, int n, const mmrt::MonoSourceContext& context) noexcept override
+    {
+        if (! l || ! r || n <= 0 || n > mmrt::kMaxBlock) return false;
+        const auto& s = snap();
+        std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f);
+        bool ok = true;
+        float* tl = tmp.get(); float* tr = tl + mmrt::kMaxBlock;
+        for (int i = 0; i < nKids; ++i)
+        {
+            ok = kids[(size_t) i]->renderStereo (tl, tr, n, context) && ok; // always rendered: the child consumes its mailbox
+            float g = 0.0f;
+            for (int j = 0; j < s.layerCount && j < mmrack::kMaxLayers; ++j)
+                if (! s.layers[(size_t) j].passThrough && s.layers[(size_t) j].slot == i) { g = s.layers[(size_t) j].gain; break; }
+            float from = prevGain[(size_t) i] < 0.0f ? g : prevGain[(size_t) i];
+            prevGain[(size_t) i] = g;
+            const float step = (g - from) / (float) n;
+            for (int k = 0; k < n; ++k) { const float f = from + step * (float) k; l[k] += tl[k] * f; r[k] += tr[k] * f; }
+        }
+        return ok;
+    }
+};
+
 class SourceHost
 {
     const std::shared_ptr<mmmidi::Handoff> handoff;
@@ -681,6 +793,21 @@ public:
         auto s = std::shared_ptr<PluginInstrumentSource> (new PluginInstrumentSource (engine, shared, track, std::move (link), outputs));
         sources[count++] = s;
         return s;
+    }
+    // MX-racksc: an instrument rack on `track`: one hosted plugin instrument per link (at most mmrack::kHostedLimit, slot
+    // index = position in `links`); the rack source is the track's single source. Publish snapshots with publish().
+    std::shared_ptr<RackInstrumentSource> addRack (uint32_t track, const std::vector<std::shared_ptr<PluginInstrumentLink>>& links, std::string& error)
+    {
+        if (! canAdd (track, error)) return {};
+        if (links.empty() || links.size() > (size_t) mmrack::kHostedLimit) { error = "invalid rack plugin slot count"; return {}; }
+        auto r = std::shared_ptr<RackInstrumentSource> (new RackInstrumentSource (engine, shared, track));
+        for (const auto& l : links)
+        {
+            if (! l) { error = "missing plugin instrument link"; return {}; }
+            r->kids[(size_t) r->nKids++] = std::shared_ptr<PluginInstrumentSource> (new PluginInstrumentSource (engine, shared, track, l, 1));
+        }
+        sources[count++] = r;
+        return r;
     }
     // DAW-G2: the source of the linked track that plays output bus `bus` (1 .. outputs - 1) of `main` (added by this host).
     // Control thread, before activate() and before the graph holding it is published.
@@ -778,15 +905,20 @@ public:
     PluginStats pluginStats() const noexcept
     {
         PluginStats p;
+        auto add = [&p] (const PluginInstrumentSource* s)
+        {
+            const auto& l = *s->link;
+            ++p.sources;
+            if (l.client.load (std::memory_order_acquire) != nullptr) ++p.connected;
+            p.blocks += l.blocks.load (std::memory_order_relaxed); p.silentBlocks += l.silentBlocks.load (std::memory_order_relaxed);
+            p.lateEvents += l.lateEvents.load (std::memory_order_relaxed); p.droppedEvents += l.droppedEvents.load (std::memory_order_relaxed);
+        };
         for (size_t i = 0; i < count; ++i)
-            if (auto* s = dynamic_cast<const PluginInstrumentSource*> (sources[i].get()))
-            {
-                const auto& l = *s->link;
-                ++p.sources;
-                if (l.client.load (std::memory_order_acquire) != nullptr) ++p.connected;
-                p.blocks += l.blocks.load (std::memory_order_relaxed); p.silentBlocks += l.silentBlocks.load (std::memory_order_relaxed);
-                p.lateEvents += l.lateEvents.load (std::memory_order_relaxed); p.droppedEvents += l.droppedEvents.load (std::memory_order_relaxed);
-            }
+        {
+            if (auto* s = dynamic_cast<const PluginInstrumentSource*> (sources[i].get())) add (s);
+            else if (auto* r = dynamic_cast<const RackInstrumentSource*> (sources[i].get()))
+                for (int k = 0; k < r->hosted(); ++k) add (r->kid (k).get());
+        }
         return p;
     }
 };
