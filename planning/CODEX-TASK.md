@@ -1,54 +1,52 @@
-﻿## STATE (updated 2026-11-22 by claude)
-Last commit: (this commit) BRANCH-core: branch store + selective three-way merge (Claude)
-Done: CP1 model+diff+store, CP2 merge plan/apply/undo + variations interplay, CP3 typecheck + commit
-Next action: none for this task; BRANCH-UI is the downstream Id.
+﻿## STATE (updated 2026-11-22 by Claude)
+Last commit: see git log (3D-assets-export subject)
+Done: CP1 licence/FBX refuse, CP2 parsers+extrude+blur+handoff (pure modules), CP3 typecheck+tests+MAP
+Next action: none here; main-process wiring is queued as 2150a12b-3D-assets-export-b-render-feed.md
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Id: BRANCH-core
-Release: 1.8.4
+Id: 3D-assets-export
+Release: 1.8.4b
 Lane: A
-Model: sonnet
-Agents: claude
+Model: opus
+Agents: claude,cursor
 Size: large
 Overlap-ok: yes
-Depends: VAR-contract, VAR-core
-Owns: src/shared/branches/ (new: model.ts, diff.ts, merge.ts, README.md); src/main/branches.ts (new â€” uses storage.ts snapshot APIs; no second snapshot store); test/branches*.test.ts test/branchesMerge.test.ts; docs/MAP.md if regenerated; planning/reports/BRANCH-core.md
-Must-not-touch: renderer BRANCH/VAR UI; docs/help; docs/automation/exposed-commands.json; stable checkout/data; crypto/keyring internals; native/; rewriting history; deleting media on branch delete; destructive migrations
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/branches*.test.ts (+ existing snapshot tests if storage touch surface); full suite before final if last A feature of stage
-Patent: none
+Depends: 3D-scene-render
+Owns: src/shared/scene3d/import/ (glTF/GLB + OBJ+MTL parsers, limits, README); src/main/ (import staging hooks via existing media/projectFile only â€” no new crypto); src/shared/scene3d/extrude.ts (+ related); src/shared/scene3d/motionBlur.ts; src/main/render.ts / encoder feed hooks only as needed for 3D pre-render pass; src/shared/scene3d/trackingHandoff.ts (consumer JSON schema); test/scene3d-import*.test.ts test/scene3d-export*.test.ts test/scene3d-extrude*.test.ts; docs/DEPENDENCIES.md if any permissive parser dep; docs/MAP.md if regenerated; planning/reports/3D-assets-export.md
+Must-not-touch: viewport/inspector UI (3D-UI); node/expr UI packages; docs/help (lane B); docs/automation/exposed-commands.json; FBX SDK; network downloaders; OBS/libobs; stable checkout/data; runner scripts
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/scene3d-import*.test.ts test/scene3d-export*.test.ts test/scene3d-extrude*.test.ts (+ related); fixtures: sample glTF/OBJ bounded, rejected oversize/URI escape, extrusion/motion-blur frames, preview/export parity tolerances, tracking JSON import, FBX refuse message; full npm test + build before final if stage-end/CSS
+Patent: none known â€” re-check at activation
 
 # Goal
-Ship **branch store + selective three-way merge**: create/list/switch/rename/delete/history on existing sealed snapshots; per-item diff; merge plan/apply with shared conflict model from VAR-core; media by reference never duplicated. Fold old 4980 + 4982. Never delete or overwrite the live project outside atomic sealed save; â€œmainâ€ undeletable.
+Ship **model import + extrusion + motion blur + timeline/export integration + tracking hand-off consumer**. Fold old 4998h/i/j/k/l/q. Own or MIT/BSD/Apache parsers only; FBX stays deferred with honest UI copy; Draco/meshopt only if licence-clean and bounded else â€œcompressed model not supportedâ€.
 
 # Acceptance
-- Diff kinds: added/removed/changed/moved for tracks/clips/mix/instrument choice (fixtures).
-- Create/switch/delete round-trip; 200-clip branch size bound documented; media files untouched; kill mid-switch leaves project loadable.
-- Protected sealed-at-rest; lock mid-switch/merge leaves project unchanged.
-- `planMerge` / apply: dependency refusal with reason; conflicts via shared model; apply then undo â†’ byte-identical JSON; injected mid-apply failure rolls back; rolling backup + before-operation snapshot first.
-- Merging changes that affect master items re-resolves variations and raises conflicts per VAR-core.
-- Delete branch never deletes media/sources/keys; never history-rewrites.
+- glTF 2.0 / GLB + OBJ+MTL import into project media (protected like any asset); no external URI fetch without user opt-in; no execute-of-file-content.
+- Text/shape extrusion for supported layers; motion blur with documented samples/tolerances.
+- Offline/preview: same scene evaluation; frames feed existing FFmpeg path (no second encoder).
+- Jobs/cancel/lock: mid-render cancel leaves project unchanged; caches cleared.
+- Tracking hand-off: versioned JSON camera path (+ optional points) **import** only; no fake tracker UI; note producer stays 1.8.18.
+- DEPENDENCIES.md updated if any new permissive dep; GPL/AGPL refused.
 
 # Done when
-Targeted tests quote real output; typecheck green; MAP/README updated.
+Targeted tests + typecheck green; import/export/extrude/blur/handoff ledger gaps closed.
 
 # Checkpoints
-1. Model + diff + store on snapshots. Done when round-trip + protected + kill tests pass.
-2. Merge plan/apply/undo + variations interplay. Done when fixtures pass.
-3. Typecheck + commit.
+1. Licence-check parser candidates; confirm FBX refuse path. Done when DEPENDENCIES plan written.
+2. Implement parsers + extrude + blur + export feed + hand-off schema. Done when fixtures pass.
+3. Typecheck + targeted tests; MAP; commit.
 
-# Manager rules (1.8.4 Linked variations + branching)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; never delete/overwrite existing project, version, or key; protected projects never write plaintext.
-- No network calls or paid services; no GPL/AGPL deps.
-- Real-time audio thread never waits; video-only projects never start the audio service; DAW RT safety tests unchanged.
-- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.4.
+# Manager rules (1.8.4b 3D + node + expressions)
+- Additive project fields only; protected plaintext forbidden; no GPL/AGPL; glTF/OBJ permissive only; no OBS/libobs; no network without opt-in.
+- RT audio never waits; nothing in exposed-commands.json; decoy unchanged.
+- PREP asks manager for runner version; R Depends PREP + R-release-1.8.4.
 
 # Manager decisions
-- Merge 4980+4982; reuse snapshots; never auto-resolve conflicts; variations follow active branch per VAR-contract.
+- Merge 4998hâ€“l + 4998q; FBX never silently attempted; tracking is consumer-only.
 
 ## Manager notes
-- Apply the VAR-contract must-fix items for branches: branch heads not in the snapshot folder; no plaintext branch names in .label; protected branch names stay inside the encrypted envelope; no generic three-way merge over opaque music this cut. Never delete or overwrite an existing project, version or key.
+- 3D-scene-render-b left CP4 (GPU) gated; build on the CPU/software path and keep GPU-only parts behind the same gate. Shared ui components; run test/ui/qaUi.test.ts before finishing.
