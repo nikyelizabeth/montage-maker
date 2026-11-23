@@ -1727,6 +1727,20 @@
     "local": false,
     "menu": []
   },
+  "music.routingOverview": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.routingHighlightClear": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerCopySettings": {
     "shortcut": null,
     "also": [],

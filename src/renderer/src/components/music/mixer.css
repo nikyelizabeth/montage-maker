@@ -446,3 +446,30 @@
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }
 @media (max-width: 1000px) { .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }
+/* MIX-v3-routing-dock (MixerV3-ultrawide.png Routing tab): Routing overview graph in the Tools dock + bus highlight glow on strips. */
+.mixer-routing-panel { display: grid; gap: 4px; align-content: start; }
+.mixer .mixer-tools-body > .mixer-routing-panel,
+.mixer-tools-float > .mixer-tools-body > .mixer-routing-panel { grid-column: span 2; }
+@media (max-width: 760px) { .mixer .mixer-tools-body > .mixer-routing-panel { grid-column: 1 / -1; } }
+.mx-rg { display: block; max-inline-size: 100%; block-size: auto; overflow: visible; }
+.mx-rg text { font-size: var(--font-xs); fill: var(--text); font-family: var(--font-family-ui); }
+.mx-rg .mx-rg-col { font-size: calc(var(--font-xs) * .8); letter-spacing: 0.06em; fill: var(--muted); font-weight: 700; }
+.mx-rg-edge { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .75; }
+.mx-rg-edge.is-send { stroke: var(--accent-2); stroke-dasharray: 3 2; }
+.mx-rg-node circle { fill: var(--muted); }
+.mx-rg-node.is-bus circle, .mx-rg-node.is-aux circle { fill: var(--accent-2); }
+.mx-rg-node.is-master circle { fill: var(--text); }
+.mx-rg.has-hl .mx-rg-edge:not(.is-hl) { opacity: .2; }
+.mx-rg.has-hl .mx-rg-node:not(.is-hl):not(.is-master) text { fill: var(--muted); }
+.mx-rg-edge.is-hl { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+.mx-rg-node.is-hl circle { fill: var(--accent); }
+.mx-rg-node.is-hl text { font-weight: 700; }
+/* Highlighted bus and its feeders glow (board: "Channels feeding selected bus glow"); selection outline stays on top. */
+.mixer .mx-strip.is-route-feeds { box-shadow: 0 0 0 1px var(--accent-2), 0 0 10px -2px var(--accent-2); }
+.mixer .mx-strip.is-route-target { box-shadow: 0 0 0 2px var(--accent), 0 0 12px -2px var(--accent); }
+/* Ultrawide (5120 board): wide dock — the routing graph takes three tracks, larger type, the docked body grows so the graph fills. */
+@media (min-width: 2560px) {
+  .mixer .mixer-tools-body > .mixer-routing-panel { grid-column: span 3; }
+  .mx-rg { inline-size: 480px; } /* viewBox 320 wide: 1.5x, labels ~15 px (board: larger dock type on ultrawide) */
+  .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: min(36vh, 520px); }
+}

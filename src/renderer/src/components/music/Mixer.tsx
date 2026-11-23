@@ -61,6 +61,7 @@ import { ConsolePanel, ConsoleSwitcher, MixFocusBanner, useConsoleCommands, useM
 import { consoleLayout } from './mixerConsoleModel'
 import { MixerCustomizePanel, MixerMoreMenu } from './mixerCustomize'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
+import { RoutingPanel, useStripRouteRole } from './mixerRouting'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
 import { readExprBindings, setExprBindings } from '../../../../shared/expressions/wiring'
@@ -772,8 +773,10 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
   // trim stays on the strip menu's drag knob, Ø moves into the strip menu's routing block, and the meta row marks a set state.
   const faceInput = !narrow && !docked
   const menuInvert = !faceInput && hasInvertField(track) ? <InvertButton track={track} setWhy={setWhy} /> : null
+  // MIX-v3-routing-dock: Tools › Routing overview highlight (view only): the highlighted bus and the channels feeding it glow.
+  const routeRole = useStripRouteRole(section, track.id)
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}${routeRole ? ` is-route-${routeRole}` : ''}`} style={stripStyle} data-testid="mixer-strip" data-route-hl={routeRole ?? undefined} data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} />
       <StripName track={track} selected={selected} number={number} />
@@ -1376,6 +1379,7 @@ function MixerToolsPanel({
       <MonitorPanel />
       <MeterOptionsPanel />
       <MasteringPanel section={section} />
+      <RoutingPanel section={section} />
       <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={onMidiMap}>
         Controller mapping…
       </Button>

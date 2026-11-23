@@ -125,6 +125,12 @@ Every choice is a view preference remembered for your profile. Nothing changes i
 
 A paste is one undo step: **Ctrl Z** puts every strip back. Pasted sends replace the target's sends; pasted effects are copies with their own settings. The strip note is never copied. A locked strip keeps its level, pan, trim, sends and output (the line beside **More** says what was skipped and why); a strip that cannot take a setting (for example a bus routed into itself) skips just that setting. **Plug-ins** and **Automation** are not pasted yet and are shown greyed out in Paste special. The copied settings stay only while the app is open. The same actions are in **Ctrl K**: **Copy mixer strip settings**, **Paste mixer strip settings**, **Paste special to mixer strips…**.
 
+## Routing overview and bus highlight
+
+Open **More tools…** under the strips (or **Ctrl K › Show routing overview**). The **Routing overview** draws where every track plays: tracks on the left, groups and returns in the middle, **Master** on the right. Solid lines are outputs (to a group, a return or Master); dashed lines are sends to returns. Only routes that really exist in the project are drawn; a track whose output names a deleted group draws no line. Change a route on its strip (**Output**, **Sends…**) — the overview itself is read-only.
+
+Under the graph, **Highlight** lists every group, return and folder. Click one to make it and every channel that feeds it glow on the strips and in the graph (also channels that reach it through another group); for a folder, its member tracks glow. Click it again or **Clear** (Ctrl K: **Clear bus highlight**) to stop. The highlight is view only: it is not saved, not in Undo, and never changes the sound. On an ultrawide screen the overview takes a wider part of the Tools dock with larger labels.
+
 ## Deleting a group or return track
 
 Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.

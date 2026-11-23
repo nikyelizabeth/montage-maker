@@ -2,6 +2,15 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 Routing overview graph + bus highlight (MIX-v3-routing-dock)
+- Task: MIX-v3-routing-dock (MixerV3-ultrawide.png, MixerV3-inspector.png, MixerV3.png; Top-30 item 16)
+- Decision: the board's dock **Routing** tab becomes a **Routing overview** panel inside the existing Tools dock (there is no dock tab row yet; Tools already holds Monitoring / Meters / Mastering / Metronome / Tuner). Docked, undocked and closed modes all keep it mounted so its Ctrl K commands work.
+- Decision: the graph is per-track, not the board's 4 summary boxes (Tracks / Buses / FX / Master / Out): every node and line is a real route from the project (output targets, sends to returns); a dangling output/send draws nothing. Out (hardware output) is not drawn — the mixer has no hardware-output node to read. Read-only: routes are still changed on each strip, so the graph has no drag-to-route (board item 58 stays MIX-v3.1-routing).
+- Decision: highlight targets = groups, returns and folders (board "HIGHLIGHT · FOLDERS": Reverb bus / Drums folder). Feeders = every track whose signal reaches the bus (outputs + sends, through other buses); folder = nested members. Glow uses --accent / --accent-2 box-shadow on strips; view state in memory only (no project, no undo). "Group overview" chip not built (no group-overview feature).
+- Decision: ultrawide (≥ 2560 px) = wide dock: the routing panel spans 3 Tools columns, the graph draws 1.5× (larger labels), the docked Tools body may grow to min(36vh, 520px). A true right-side 520 px dock column (board) is a larger layout change kept for MIX-v3.1 (dock IA).
+- Decision: commands `music.routingOverview`, `music.routingHighlightClear` held (Tools, no shortcut, not exposed to automation). Help added to docs/help/music/mixer-views.md (mixer page; Owns says "only when named" — a feature is not done without help, safest is to document it).
+- Evidence: test/mixerV3RoutingDock.test.tsx; planning/reports/MIX-v3-routing-dock.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 Pk/RMS row + master loudness history (MIX-v3-meters-loudness)
 - Task: MIX-v3-meters-loudness (MixerV3.png, MixerV3-mastering.png; Top-30 items 13, 14)
 - Decision: peak L/R bars, peak hold, RMS bar and the clip latch (click = reset clip, count, max, hold) already existed on strips; this task adds the board's visible **Pk / RMS** text row under the meters (wide strips; docked/narrow strips keep only the spoken readouts). Clip stays the existing red bar above the readouts (board "clip LED").

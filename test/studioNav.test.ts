@@ -177,6 +177,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.fxMoveEarlier', 'music.fxMoveLater',
     // MIX-v3-meters-loudness: clear the drawn master loudness history (view only; mixerViews.tsx registers it with the loudness card).
     'music.loudnessHistoryClear',
+    // MIX-v3-routing-dock: routing overview + clear bus highlight (view only; mixerRouting.tsx registers both in the Tools dock).
+    'music.routingOverview', 'music.routingHighlightClear',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.
