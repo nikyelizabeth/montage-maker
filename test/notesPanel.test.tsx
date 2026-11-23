@@ -168,3 +168,28 @@ test('commands: held from automation, no shortcut, no note text in descriptors',
     assert.doesNotMatch(`${def!.label} ${def!.description}`, /\$\{/)
   }
 })
+
+test('FIX-NOTES-panel-review #2/#4: Tools › Notes in the menu row (checked while open) and Primary tier', async () => {
+  const { MENU_MODEL } = await import('../src/shared/menuModel')
+  const tools = MENU_MODEL.find((m) => m.id === 'tools')!
+  assert.ok(tools.items.some((n) => 'command' in n && n.command === 'notes.togglePanel'), 'Tools › Notes')
+  const elsewhere = MENU_MODEL.filter((m) => m.id !== 'tools').some((m) => JSON.stringify(m.items).includes('"notes.togglePanel"'))
+  assert.equal(elsewhere, false, 'one menu entry')
+  const { resolveMenu } = await import('../src/renderer/src/store/menuItems')
+  const { registerCommand } = await import('../src/renderer/src/store/commands')
+  // Same binding App.tsx registers for notes.togglePanel.
+  const off = registerCommand('notes.togglePanel', { run: () => np.toggleNotesPanel(), checked: () => np.getNotesPanel().open })
+  try {
+    const ctx = { workspace: 'montage', studio: 'video', unlocked: true, capabilities: {} } as never
+    await act(async () => { np.openNotesPanel() })
+    const row = (): { checked?: boolean } | undefined => resolveMenu(tools.items, { ctx }).find((i) => i.label === 'Notes')
+    assert.ok(row(), 'Notes row resolves in the Tools menu')
+    assert.equal(row()!.checked, true, 'checked while the panel is open')
+    await act(async () => { np.closeNotesPanel() })
+    assert.equal(row()!.checked, false)
+  } finally {
+    off()
+  }
+  const org = readFileSync('src/shared/commandOrganisation.ts', 'utf8')
+  assert.match(org, /'notes\.togglePanel': 'primary'/)
+})

@@ -345,7 +345,7 @@ export function Header(p: Props): React.JSX.Element {
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
   // FIX-NOTES-panel-review #1: the Notes button is Primary on the Video, Music and Music Video bars at every width (budgeted
-  // by studioBarLayout); it is also reachable from View > Notes and Ctrl K. Hidden while the project is locked.
+  // by studioBarLayout); it is also reachable from Tools > Notes and Ctrl K. Hidden while the project is locked.
   const notesButton = barFit.notes ? <HeaderNotesButton open={notesPanelState.open} /> : null
   const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
   const studioBar = (

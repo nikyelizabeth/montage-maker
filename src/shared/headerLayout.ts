@@ -213,7 +213,7 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   const giveWay: Record<BarHideItem | 'notes', () => void> = {
     notes() {
       // Song-loaded Music Video only: its measured bar has ~1 px slack at 1440 (TIMECODE kept, POLISH-B5), so Notes moves
-      // into More (still View > Notes and Ctrl K) before the counters or the transport give way.
+      // into More (still Tools > Notes and Ctrl K) before the counters or the transport give way.
       if (notes && used() > inner) {
         notes = false
         overflow.push('notes')

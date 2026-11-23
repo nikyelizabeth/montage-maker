@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 574,
-    "menuEntries": 259,
+    "menuEntries": 260,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 323,
+    "commandSearchOnly": 322,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -16777,7 +16777,9 @@
       "label": "Notes",
       "shortLabel": null,
       "category": "Tools",
-      "menus": [],
+      "menus": [
+        "Tools > Notes"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -16788,19 +16790,19 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "notesPanel.toggleNotesPanel",
       "owner": "shared",
       "tiers": {
-        "video": "advanced",
-        "combined": "advanced"
+        "video": "primary",
+        "combined": "primary"
       },
       "availableIn": [
         "video",
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Tools > Notes",
       "secondaryAccess": [
         "Ctrl K"
       ],
