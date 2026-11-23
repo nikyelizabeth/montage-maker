@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { FOLLOW_KINDS, LAUNCHER_CAPS, emptyLauncher, launcherProblem, readLauncher, slotAt, type LaunchQuant, type LauncherData } from '../../../../shared/music/clipLauncher'
 import { setSessionLauncher } from '../../store/musicEdits'
-import { Button, Notice, Select } from '../../ui'
+import { Button, Notice, Select, TextField } from '../../ui'
 import './clipLauncher.css'
 
 const FOLLOW_LABEL: Record<string, string> = { stop: 'Stop', nextScene: 'Next scene', repeat: 'Repeat' }
@@ -62,12 +62,19 @@ export function ClipLauncherPanel({ section }: { section: MusicSection }): React
     save({ ...l, slots: l.slots.map((s) => (s.trackId === trackId && s.sceneId === sceneId ? { ...s, follow: { kind } } : s)) })
   const addScene = (): void => save({ ...l, scenes: [...l.scenes, { id: newSceneId(l), name: `Scene ${l.scenes.length + 1}` }] })
   const removeScene = (id: string): void => save({ ...l, scenes: l.scenes.filter((s) => s.id !== id), slots: l.slots.filter((s) => s.sceneId !== id) })
+  const renameScene = (id: string, name: string): void => {
+    const n = name.trim().slice(0, LAUNCHER_CAPS.nameLength)
+    if (!n) return
+    const sc = l.scenes.find((s) => s.id === id)
+    if (!sc || sc.name === n) return
+    save({ ...l, scenes: l.scenes.map((s) => (s.id === id ? { ...s, name: n } : s)) })
+  }
   const clipLabel = (t: (typeof tracks)[number], i: number, length: number, sr: number): string => `${t.name} clip ${i + 1} (${(length / sr).toFixed(1)} s)`
 
   return (
     <div className="clip-launcher" data-testid="launcher-panel">
       <div className="clip-launcher-bar">
-        <Select label="Launch" value={quantValue(l.quant)} options={QUANT_OPTIONS} onChange={(v) => save({ ...l, quant: parseQuant(v) })} testId="launcher-quant" />
+        <Select label="Launch timing" value={quantValue(l.quant)} options={QUANT_OPTIONS} onChange={(v) => save({ ...l, quant: parseQuant(v) })} testId="launcher-quant" />
         <Button data-testid="launcher-add-scene" disabled={l.scenes.length >= LAUNCHER_CAPS.scenes} onClick={addScene}>Add scene</Button>
       </div>
       <Notice tone="neutral">Scenes are saved and planned on the project tempo. Launching during playback is not available yet.</Notice>
@@ -77,7 +84,7 @@ export function ClipLauncherPanel({ section }: { section: MusicSection }): React
         {l.scenes.map((sc) => (
           <Row key={sc.id} testId={sc.id}>
             <div className="clip-launcher-scene">
-              <span>{sc.name}</span>
+              <SceneNameField name={sc.name} testId={`launcher-scene-name-${sc.id}`} onCommit={(n) => renameScene(sc.id, n)} />
               <Button kind="ghost" data-testid={`launcher-remove-${sc.id}`} disabled={l.scenes.length <= 1} aria-label={`Remove ${sc.name}`} title="Remove this scene" onClick={() => removeScene(sc.id)}>✕</Button>
             </div>
             {tracks.map((t) => {
@@ -114,4 +121,28 @@ export function ClipLauncherPanel({ section }: { section: MusicSection }): React
 /** A grid row that keeps its cells in the parent grid (display: contents). */
 function Row({ children, testId }: { children: React.ReactNode; testId: string }): React.JSX.Element {
   return <div style={{ display: 'contents' }} data-testid={`launcher-row-${testId}`}>{children}</div>
+}
+
+/** Shared TextField rename: draft until Enter/blur; Esc reverts. Same setLauncher undo as other grid edits. */
+function SceneNameField({ name, onCommit, testId }: { name: string; onCommit: (n: string) => void; testId: string }): React.JSX.Element {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = (raw: string): void => {
+    setDraft(null)
+    onCommit(raw)
+  }
+  return (
+    <TextField
+      className="clip-launcher-scene-name"
+      label="Scene name"
+      value={draft ?? name}
+      maxLength={LAUNCHER_CAPS.nameLength}
+      data-testid={testId}
+      onChange={setDraft}
+      onBlur={(e) => commit(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit((e.target as HTMLInputElement).value)
+        else if (e.key === 'Escape') setDraft(null)
+      }}
+    />
+  )
 }

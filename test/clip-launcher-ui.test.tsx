@@ -38,6 +38,18 @@ const pick = (sel: string, value: string): void => act(() => {
   setter.call(el, value)
   el.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
 })
+const typeInput = (sel: string, value: string): void => {
+  act(() => {
+    const el = q(sel)[0] as HTMLInputElement
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!
+    setter.call(el, value)
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  // React's onBlur listens for focusout (see expressionsSectionDom.test.tsx).
+  act(() => {
+    q(sel)[0]!.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }))
+  })
+}
 
 function Host(): React.JSX.Element {
   useSyncExternalStore(store.subscribe, store.getState)
@@ -52,7 +64,7 @@ function load(withClips: boolean): void {
   act(() => store.load({ ...p, music: s } as never, null))
   act(() => root.render(h(Host)))
 }
-const launcher = () => (music() as unknown as { launcher?: { scenes: { id: string }[]; slots: { trackId: string; sceneId: string; clipRef: string; follow?: { kind: string } }[]; quant?: unknown } }).launcher
+const launcher = () => (music() as unknown as { launcher?: { scenes: { id: string; name: string }[]; slots: { trackId: string; sceneId: string; clipRef: string; follow?: { kind: string } }[]; quant?: unknown } }).launcher
 
 test('no clips: honest empty state, nothing to launch', () => {
   load(false)
@@ -60,10 +72,12 @@ test('no clips: honest empty state, nothing to launch', () => {
   assert.equal(q('[data-testid="launcher-add-scene"]').length, 0)
 })
 
-test('fill a slot, set follow, quantize, add a scene: each edit is one "Change clip launcher" undo step', () => {
+test('fill a slot, set follow, quantize, rename, add a scene: each edit is one "Change clip launcher" undo step', () => {
   load(true)
   assert.equal(launcher(), undefined)
   const before = undoLabels().length
+  const quantLabel = q('[data-testid="launcher-quant"]')[0]!.closest('.ui-textfield')?.querySelector('.ui-label')?.textContent
+  assert.equal(quantLabel, 'Launch timing')
   pick('[data-testid="launcher-slot-scene1-t1"]', 'c1')
   assert.deepEqual(launcher()!.slots, [{ trackId: 't1', sceneId: 'scene1', clipRef: 'c1' }])
   assert.equal(undoLabels().at(-1), 'Change clip launcher')
@@ -72,6 +86,11 @@ test('fill a slot, set follow, quantize, add a scene: each edit is one "Change c
   assert.deepEqual(launcher()!.slots[0]!.follow, { kind: 'repeat' })
   pick('[data-testid="launcher-quant"]', '480')
   assert.equal(launcher()!.quant, 480)
+  typeInput('[data-testid="launcher-scene-name-scene1"]', 'Intro')
+  assert.equal(launcher()!.scenes[0]!.name, 'Intro')
+  assert.equal(undoLabels().at(-1), 'Change clip launcher')
+  typeInput('[data-testid="launcher-scene-name-scene1"]', 'x'.repeat(80))
+  assert.equal(launcher()!.scenes[0]!.name.length, 64, 'scene names cap at 64 characters')
   click('[data-testid="launcher-add-scene"]')
   assert.equal(launcher()!.scenes.length, 2)
   pick('[data-testid="launcher-slot-scene1-t1"]', 'c2')
