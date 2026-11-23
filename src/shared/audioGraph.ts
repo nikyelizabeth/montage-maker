@@ -426,6 +426,29 @@ export interface MusicSectionInput {
   masterFormat?: GraphMasterFormat
 }
 
+/**
+ * MX-clip-launcher-playback: launched clips as EXTRA placements of a section's tracks (export / offline graph only; the arrangement
+ * is never written). `placements` are `launchPlacements(...)` output on the same tempo map; `sourceOf` gives the clip's source for a
+ * track (undefined = dangling / not loaded: skipped, plays silence). A clip longer than the run is cut by `lengthSamples`; fades are
+ * the clip's own. Ids are `launch:<track>:<clip>:<startSample>`, so the same plan always yields the same graph text. Pure.
+ */
+export function withLauncherClips(
+  section: MusicSectionInput,
+  placements: ReadonlyArray<{ trackId: string; clipId: string; startSample: number; lengthSamples: number }>,
+  sourceOf: (trackId: string, clipId: string) => ClipSource | undefined
+): MusicSectionInput {
+  const extra = new Map<string, MusicClipInput[]>()
+  for (const p of placements) {
+    const source = sourceOf(p.trackId, p.clipId)
+    if (!source || !(p.lengthSamples > 0)) continue
+    const list = extra.get(p.trackId) ?? []
+    list.push({ id: `launch:${p.trackId}:${p.clipId}:${Math.round(p.startSample)}`, startSample: p.startSample, lengthSamples: p.lengthSamples, source })
+    extra.set(p.trackId, list)
+  }
+  if (extra.size === 0) return section
+  return { ...section, tracks: section.tracks.map((t) => (extra.has(t.id) ? { ...t, clips: [...t.clips, ...extra.get(t.id)!] } : t)) }
+}
+
 const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}), ...(x.key !== undefined ? { key: x.key } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6

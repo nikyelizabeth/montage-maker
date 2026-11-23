@@ -1,35 +1,34 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by Claude)
+Last commit: see git log (MX-clip-launcher-playback: withLauncherClips)
+Done: checkpoint 1 (export adapter + exactness test, tempo ramp)
+Next action: follow-up queue/2300a13c wires export and builds live launch (checkpoint 2)
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Kind: uireview
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-MIX-v3-suite-gaps
-Release: mixer-v3
+Id: MX-clip-launcher-playback
+Release: 1.8.7
 Lane: A
-Size: small
-Depends: MIX-v3-suite-gaps
-Owns: planning/reports/UIREVIEW-MIX-v3-suite-gaps.md, planning/reports/fidelity/ (review images only), planning/queue-hold/ (ONE fix file only if FAIL medium+)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md, baselines, product code
+Model: opus
+Agents: claude
+Size: medium
+Overlap-ok: yes
+Depends: MX-clip-launcher
+Owns: src/shared/audioGraph.ts (launcher placements into the offline graph only); native/session scheduling hooks only as needed on the existing timebase; src/shared/music/clipLauncher*.ts; src/renderer Music clip-launcher view (ClipLauncherPanel.tsx only); test/clip-launcher*.test.ts; docs/MAP.md if regenerated; planning/reports/MX-clip-launcher-playback.md
+Must-not-touch: other MX-* UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; Ableton Link GPL; second clock; launcher record-to-arrangement (deferred); hardware settings
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/clip-launcher*.test.ts test/audioGraph*.test.ts; node --import ./test/ts-hooks.mjs --test test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts; native via hw.ps1 if scheduling touched
+Patent: PATENT-CHECKLIST B.4 session clip launch + follow: attorney before public build; private OK
 
 # Goal
-Independent UI review (owner 2026-11-08). You did NOT build this screen.
-Targets: MixerV3.png, MixerV3-light.png, MixerV3-compact.png.
-Evidence: shots listed in planning/reports/MIX-v3-suite-gaps.md. Read board PNGs and app shots yourself.
+Finish the MX-clip-launcher slice: the model, quantize, follow, `setLauncher` command and Session grid are done (see planning/reports/MX-clip-launcher.md). Missing: (1) export of launched material through the existing offline graph, (2) live launch during playback.
 
-UX check: duplicate controls; wrong priority tier; unclear labels; missing command registry; clutter; 1366x768; keyboard/focus. Protected-tier board deviations = high.
+# Checkpoints
+1. Export: feed `launchPlacements(map, planSession(...))` (clipLauncher.ts) into the offline audio graph (`MusicSectionInput` in src/shared/audioGraph.ts) as extra clip placements, never writing the arrangement. Done when a fixture proves the exported samples of a launched scene equal the same clips placed by hand at the planned sample positions (exact), including a tempo-ramp project.
+2. Live: arm a `LauncherSnapshot` (armed data, not paths; immutable, built off the audio thread) and a Launch/Stop scene control in the Session tab; callback only reads the snapshot (no alloc/lock/IPC). Done when the control launches on the next quantized bar in a native/hw.ps1 fixture and the Session tab shows which scene is playing. If native scheduling is not feasible, ship export only and say so in help.
+3. Typecheck, the targeted tests, qaUi set, regenerate MAP, commit.
 
-## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot (Read images).
-2. Write planning/reports/UIREVIEW-MIX-v3-suite-gaps.md: PASS/FAIL + table element|board|app|difference|severity. List MISSING with reason.
-3. If high/medium: write ONE fix task planning/queue-hold/2160a15a-FIX-MIX-v3-suite-gaps-review.md (Status: queued, Model: opus, Lane: A, Depends: UIREVIEW-MIX-v3-suite-gaps, Owns from parent) listing each difference + done-when (re-shoot + compare) + require follow-up review 2160a15ab-UIREVIEW-MIX-v3-suite-gaps-fix.md (copy this structure). Cap: one UIREVIEW → one FIX → one re-review.
-4. If PASS: Status done. Manager SIGNOFF.
-
-Never change product code. Commit report with git add -f.
-
-## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
-- video clips keep their filmstrip thumbnails;
-- audio clips keep their waveforms (readable at every track height, scaled with zoom);
-- MIDI clips keep their note previews;
-- drum clips keep their step/hit previews.
-A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
+# Manager decisions
+- Same timebase as the arrangement, no launcher clock. Follow = stop / nextScene / repeat only. Record-to-arrangement stays deferred (1.8.7b).
+- Nothing in exposed-commands.json; stays behind `musicStudio`.

@@ -6,6 +6,7 @@ import {
   emptyLauncher, launcherProblem, launchPlacements, planSession, quantizeLaunchTick, readLauncher, scheduleLaunch, sectionClipLengthTicks,
   type LauncherData, type PlanOptions
 } from '../src/shared/music/clipLauncher'
+import { buildGraphDescription, withLauncherClips } from '../src/shared/audioGraph'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { musicOpFamily } from '../src/shared/music/musicModelComplexityHelpers'
 
@@ -134,4 +135,23 @@ test('sectionClipLengthTicks gives the clip length on the map; export placements
   assert.equal(p[0]!.lengthSamples, SR * 2)
   assert.equal(p[1]!.clipId, 'c2')
   assert.equal(p[1]!.startSample, SR * 2, 'follow starts exactly where the first clip ends')
+})
+
+test('export: launched scene through the offline graph equals the same clips placed by hand (tempo ramp too)', () => {
+  for (const m of [map(), map([{ tick: 0, bpm: 100, ramp: true }, { tick: 3840, bpm: 140 }])]) {
+    const plan = planSession(m, L(), [{ atTick: 10, kind: 'launchScene', sceneId: 's1' }], opts({ c1: BAR, c2: BAR, c3: BAR }, 6 * BAR))
+    const placed = launchPlacements(m, plan)
+    assert.ok(placed.length >= 3)
+    const src = (_t: string, clip: string) => ({ kind: 'audio' as const, handle: clip === 'c1' ? 1 : clip === 'c2' ? 2 : 3, offset: 7 })
+    const base = { sampleRate: SR, tracks: [{ id: 't1', clips: [] }, { id: 't2', clips: [] }] }
+    const viaLauncher = buildGraphDescription(withLauncherClips(base, placed, src))
+    const byHand = buildGraphDescription({
+      ...base,
+      tracks: base.tracks.map((t) => ({ ...t, clips: placed.filter((p) => p.trackId === t.id).map((p) => ({ id: `launch:${p.trackId}:${p.clipId}:${p.startSample}`, startSample: p.startSample, lengthSamples: p.lengthSamples, source: src(p.trackId, p.clipId) })) }))
+    })
+    assert.deepEqual(viaLauncher, byHand)
+    assert.equal(base.tracks[0]!.clips.length, 0, 'the section passed in is not changed')
+  }
+  const same = { sampleRate: SR, tracks: [{ id: 't1', clips: [] }] }
+  assert.equal(withLauncherClips(same, [{ trackId: 't1', clipId: 'x', startSample: 0, lengthSamples: 10 }], () => undefined), same, 'dangling clip adds nothing')
 })
