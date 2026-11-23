@@ -47,6 +47,14 @@ type LiveApi = {
   scheduleCancel: (id: string, userInitiated: boolean) => Promise<unknown>
   scheduleAck: () => Promise<unknown>
   onScheduleFire: (cb: (e: unknown) => void) => () => void
+  guestsSnapshot: () => Promise<unknown>
+  guestsStart: (userInitiated: boolean) => Promise<unknown>
+  guestsStop: () => Promise<unknown>
+  guestsInvite: (scope: 'audio' | 'audio-video', ttlMs: number | null, userInitiated: boolean) => Promise<unknown>
+  guestsAccept: (peerId: string, userInitiated: boolean) => Promise<unknown>
+  guestsDecline: (peerId: string) => Promise<unknown>
+  guestsLeave: (peerId: string) => Promise<unknown>
+  guestsAckNotice: (userInitiated: boolean) => Promise<unknown>
 }
 type ModelsApi = {
   status: () => Promise<ModelsStatus>
@@ -108,6 +116,15 @@ export const liveService = {
   /** Tell main this window shows LIVE + Stop, so a scheduled Go Live may fire (it never fires without it). */
   scheduleAck: (): Promise<unknown> => api().scheduleAck(),
   onScheduleFire: (cb: (e: unknown) => void): (() => void) => api().onScheduleFire(cb),
+  /** Remote guests (LP-guests-b). Snapshots never carry a token; only guestsInvite returns one, once. */
+  guestsSnapshot: (): Promise<unknown> => api().guestsSnapshot(),
+  guestsStart: (userInitiated: boolean): Promise<unknown> => api().guestsStart(userInitiated),
+  guestsStop: (): Promise<unknown> => api().guestsStop(),
+  guestsInvite: (scope: 'audio' | 'audio-video', ttlMs: number | null, userInitiated: boolean): Promise<unknown> => api().guestsInvite(scope, ttlMs, userInitiated),
+  guestsAccept: (peerId: string, userInitiated: boolean): Promise<unknown> => api().guestsAccept(peerId, userInitiated),
+  guestsDecline: (peerId: string): Promise<unknown> => api().guestsDecline(peerId),
+  guestsLeave: (peerId: string): Promise<unknown> => api().guestsLeave(peerId),
+  guestsAckNotice: (userInitiated: boolean): Promise<unknown> => api().guestsAckNotice(userInitiated),
   /** Auto-framing tracker (local worker): one downscaled frame -> subject box or null. */
   track: (frame: { rgba: Uint8Array; w: number; h: number; protected?: boolean }): Promise<{ cx: number; cy: number } | null> =>
     api().track(frame),

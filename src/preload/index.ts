@@ -1311,7 +1311,16 @@ const api = {
       ipcRenderer.invoke('live:schedule-upsert', entry, baseRevision, userInitiated),
     scheduleCancel: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:schedule-cancel', id, userInitiated),
     scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('live:schedule-ack'),
-    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb)
+    onScheduleFire: (cb: (e: unknown) => void): (() => void) => listen<unknown>('live:schedule-fire', cb),
+    guestsSnapshot: (): Promise<unknown> => ipcRenderer.invoke('live:guests-snapshot'),
+    guestsStart: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-start', userInitiated),
+    guestsStop: (): Promise<unknown> => ipcRenderer.invoke('live:guests-stop'),
+    guestsInvite: (scope: 'audio' | 'audio-video', ttlMs: number | null, userInitiated: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('live:guests-invite', scope, ttlMs, userInitiated),
+    guestsAccept: (peerId: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-accept', peerId, userInitiated),
+    guestsDecline: (peerId: string): Promise<unknown> => ipcRenderer.invoke('live:guests-decline', peerId),
+    guestsLeave: (peerId: string): Promise<unknown> => ipcRenderer.invoke('live:guests-leave', peerId),
+    guestsAckNotice: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:guests-ack-notice', userInitiated)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

@@ -30,6 +30,8 @@ import {
 } from '../shared/live/adaptiveBitrate'
 import type { LiveCredentialStore } from './liveCredentials'
 import type { LiveChatBroker } from './liveChat'
+import type { GuestService } from './live/guestService'
+import type { GuestScope } from '../shared/live/guests'
 import type { SinkStatus } from './liveNetworkSink'
 import { LiveStreamHealth } from './liveStreamHealth'
 import { runLiveSetupTest, type SetupTestRequest } from './liveSetupTest'
@@ -74,6 +76,8 @@ export interface LiveIpcDeps {
   notifications?: NotificationSuppressAdapter
   /** BC-chat-alerts: user-started chat broker. Omit and the chat channels report no providers / refuse. */
   chat?: LiveChatBroker
+  /** LP-guests-b: remote guests service. Omit and the guests channels report that guests are not available. */
+  guests?: GuestService
   /** Clock for curtain latency (tests inject). */
   nowMs?: () => number
   /** BC-setup-wizard: hardware.ts snapshot for capacity tiers (omit → mid defaults in the test runner). */
@@ -135,7 +139,15 @@ export const LIVE_CHANNELS = [
   'live:schedule-list',
   'live:schedule-upsert',
   'live:schedule-cancel',
-  'live:schedule-ack'
+  'live:schedule-ack',
+  'live:guests-snapshot',
+  'live:guests-start',
+  'live:guests-stop',
+  'live:guests-invite',
+  'live:guests-accept',
+  'live:guests-decline',
+  'live:guests-leave',
+  'live:guests-ack-notice'
 ] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
@@ -165,6 +177,8 @@ export function parseLiveSceneSet(raw: unknown): { set: LiveSceneSet; error: nul
   const bad = validateLiveSceneSet(set)
   return bad ? { set: null, error: bad } : { set, error: null }
 }
+
+const guestPeerId = (v: unknown): string => (typeof v === 'string' && /^[a-f0-9]{1,32}$/.test(v) ? v : '')
 
 export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS)[number], Fn> {
   const gate = (): void => { if (!d.enabled()) throw new Error(NOT_AVAILABLE) }
@@ -308,6 +322,50 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       d.chat?.setModeration({ blockedNames: strList(o['blockedNames']), blockedWords: strList(o['blockedWords']) })
       return { ok: true as const }
     },
+    // Guests: replies carry a snapshot only (never a token), except the single live:guests-invite reply for the new invite.
+    'live:guests-snapshot': async () => {
+      gate()
+      return { available: !!d.guests, snapshot: d.guests ? d.guests.snapshot() : null }
+    },
+    'live:guests-start': async (_e, userInitiated: unknown) => {
+      gate()
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      return d.guests.start(userInitiated === true)
+    },
+    'live:guests-stop': async () => {
+      gate()
+      d.guests?.stop()
+      return { ok: true as const }
+    },
+    'live:guests-invite': async (_e, scope: unknown, ttlMs: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      const s: GuestScope = scope === 'audio' ? 'audio' : 'audio-video'
+      return d.guests.createInvite(s, typeof ttlMs === 'number' ? ttlMs : undefined)
+    },
+    'live:guests-accept': async (_e, peerId: unknown, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      return d.guests.accept(guestPeerId(peerId))
+    },
+    'live:guests-decline': async (_e, peerId: unknown) => {
+      gate()
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      return d.guests.decline(guestPeerId(peerId))
+    },
+    'live:guests-leave': async (_e, peerId: unknown) => {
+      gate()
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      return d.guests.leave(guestPeerId(peerId))
+    },
+    'live:guests-ack-notice': async (_e, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      if (!d.guests) return { ok: false as const, reason: 'disabled' as const }
+      return d.guests.acknowledgeRecordingNotice()
+    },
     'live:chat-history': async () => {
       gate()
       return { events: d.chat ? [...d.chat.history()] : [] }
@@ -365,6 +423,7 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       gate()
       const b = broadcast()
       await b.sink.stop()
+      d.guests?.stop()
       liveProfile = null
       adaptive = null
       return withHealth(b.sink.status(), 'clear')
@@ -428,6 +487,7 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
     },
     'live:program-stop': async () => {
       gate()
+      d.guests?.stop()
       const journal = await d.controller.stop()
       let notificationRestore: unknown
       if (d.notifications) notificationRestore = await d.notifications.restore()

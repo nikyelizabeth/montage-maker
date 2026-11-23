@@ -268,6 +268,7 @@ import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers, type LiveScheduledStarter } from './liveIpc'
+import { createGuestService } from './live/guestService'
 import { createLiveBrowserBroker } from './liveBrowser'
 import { createLiveCredentialStore } from './liveCredentials'
 import { createLiveChatBroker } from './liveChat'
@@ -2815,6 +2816,13 @@ function registerIpc(): void {
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       chat: liveChat,
+      guests: createGuestService({
+        enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
+        isLocked: () => isLocked() || inDecoy(),
+        isHidden: async () => (await readPrivacy(app.getPath('userData'))).hidden === true,
+        // No scene source carries protected media into Live yet (live sources are screen/window/browser); refuse-by-default hook.
+        isProtectedSource: () => false
+      }),
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
       load: async () => {
         try { return JSON.parse(await readFile(liveFile, 'utf8')) as unknown } catch { return null }
