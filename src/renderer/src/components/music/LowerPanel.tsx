@@ -49,8 +49,8 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   const edit = (next: typeof st): void => { setUserOpened(true); putLower(filePath, next) }
   useEffect(() => {
     const onOpen = (e: Event): void => {
-      const kind = (e as CustomEvent<'midi' | 'audio' | 'keys'>).detail
-      edit(kind === 'keys' ? setTab(getLower(filePath), 'keys') : openFor(getLower(filePath), kind))
+      const kind = (e as CustomEvent<'midi' | 'audio' | 'keys' | 'drums'>).detail
+      edit(kind === 'keys' || kind === 'drums' ? setTab(getLower(filePath), kind) : openFor(getLower(filePath), kind))
     }
     const onKey = (e: KeyboardEvent): void => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== 'l') return

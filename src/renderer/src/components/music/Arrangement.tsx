@@ -89,6 +89,7 @@ import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timeline
 import { OverviewStrip } from '../OverviewStrip'
 import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
+import { TrackInstrumentButton } from './TrackInstrumentButton'
 import { heightOf, isCompact, laneAtHeights, nextPreset, pruneHeights, setTrackHeight, setTrackPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 import {
   expandForTrack,
@@ -1161,6 +1162,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </Button>
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
+                  <TrackInstrumentButton track={t} section={section} testId="arr-track-instrument" />
                   {t.type === 'audio' && <><Button kind="ghost" className="mu-toggle t-mute" selected={!!t.mute} tone="warn" data-testid="arr-mute" aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
                   </Button>

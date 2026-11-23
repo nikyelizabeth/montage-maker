@@ -1,0 +1,4 @@
+.track-instrument-btn { flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: left; }
+.track-instrument-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-lane[data-compact='true'] .track-instrument-btn { display: none; }
+.track-instrument-dialog { display: flex; flex-direction: column; gap: 8px; }

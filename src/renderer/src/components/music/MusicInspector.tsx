@@ -33,7 +33,8 @@ import type { MidiClip } from '../../../../shared/music/midi'
 import { getDocumentSerial } from '../../store/project'
 import { useProjectState } from '../../store/project'
 import { noteName } from '../../../../shared/music/pianoKeys'
-import { readMusic } from '../../../../shared/music/model'
+import { readMusic, INSTRUMENT_HOST_TRACK_TYPES } from '../../../../shared/music/model'
+import { TrackInstrumentButton } from './TrackInstrumentButton'
 import type { SurroundPanFormat } from '../../../../shared/music/surroundPan'
 import { MasterFormatField, SurroundPanner } from './SurroundPanner'
 import './musicInspector.css'
@@ -129,6 +130,7 @@ function TrackBody({ track, format }: { track: MusicTrack; format?: SurroundPanF
   const music = useProjectState().project.music
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : undefined
+  if (section && INSTRUMENT_HOST_TRACK_TYPES.includes(track.type)) return <div className="inspector-fields" data-testid="inspector-track-instrument"><TrackInstrumentButton track={track} section={section} testId="insp-track-instrument" /></div>
   if (track.type !== 'audio') return <p className="muted">Saved track data is kept. Playback and editing for this track type are unavailable in this version.</p>
   return (
     <div className="inspector-fields" data-testid="inspector-track">

@@ -2,6 +2,12 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## FIX-instrument-discoverability: Instrument button on instrument/MIDI/drum track headers
+- Task: FIX-instrument-discoverability
+- Decision: Arrange track headers and the track inspector show an "Instrument" button (preset name, "Sampler" when zones exist, "Drum Rack" for drum tracks). It opens the existing InstrumentPicker + SamplerEditor in a dialog (same setInstrument command); drum tracks open the Drum Rack tab. Piano-roll menu entries stay. Hidden on compact lanes so names are not truncated further.
+- Tier: Secondary
+- Evidence: test/trackInstrumentButton.test.tsx; planning/reports/FIX-instrument-discoverability.md
+
 Format:
 ## 2026-11-22 Documents + Video — owner pass repro2 (FIX-ui-owner-pass-studios-repro2)
 - Documents: "Created <kind> document." (and mind map, storyboard, math, PDF) now goes to the app notification toast (`pushToastNotification`) instead of the in-workspace status line; failures stay inline. Shot: owner-pass-documents-created-mirage-1366x768.png (bell badge 1, no `documents-status`).
