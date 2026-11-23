@@ -149,10 +149,15 @@ function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T
 }
 
-/** Applies the selection. `ours` and `theirs` are never mutated; the returned document is a new copy. */
-export function applyMerge(ours: BranchDoc, theirs: BranchDoc, plan: MergePlan, sel: MergeSelection = {}, opts: PlanOptions = {}): MergeResult {
-  const uo = unitsOf(ours)
-  const ut = unitsOf(theirs)
+/** Which plan items are actually applied: selection, conflict resolutions, then the dependency check. */
+function effectiveItems(
+  ours: BranchDoc,
+  plan: MergePlan,
+  sel: MergeSelection,
+  opts: PlanOptions,
+  uo: Map<string, Unit>,
+  ut: Map<string, Unit>
+): { eff: Map<string, PlanItem>; skipped: Array<{ key: string; reason: string }>; unresolved: string[] } {
   const chosen = sel.keys ? new Set(sel.keys) : null
   const skipped: Array<{ key: string; reason: string }> = []
   const unresolved: string[] = []
@@ -180,6 +185,14 @@ export function applyMerge(ours: BranchDoc, theirs: BranchDoc, plan: MergePlan, 
       }
     }
   }
+  return { eff, skipped, unresolved }
+}
+
+/** Applies the selection. `ours` and `theirs` are never mutated; the returned document is a new copy. */
+export function applyMerge(ours: BranchDoc, theirs: BranchDoc, plan: MergePlan, sel: MergeSelection = {}, opts: PlanOptions = {}): MergeResult {
+  const uo = unitsOf(ours)
+  const ut = unitsOf(theirs)
+  const { eff, skipped, unresolved } = effectiveItems(ours, plan, sel, opts, uo, ut)
 
   const doc = clone(ours)
   const a = doc.arrangement

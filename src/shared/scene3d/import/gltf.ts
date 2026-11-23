@@ -187,23 +187,23 @@ class Reader {
   }
 }
 
-export function parseGltf(input: Uint8Array | string, opts: ImportOptions = {}): ImportedModel {
-  let jsonText: string
-  let glbBin: Uint8Array | null = null
+/** Text input or a binary GLB/JSON file → the JSON text plus the GLB binary chunk (if any), with size limits applied. */
+function readContainer(input: Uint8Array | string): { jsonText: string; glbBin: Uint8Array | null } {
   if (typeof input === 'string') {
     if (input.length > L.maxJsonBytes) throw new ImportError('glTF JSON is larger than the import limit', 'too-large')
-    jsonText = input
-  } else {
-    if (input.length > L.maxFileBytes) throw new ImportError('Model file is larger than the import limit', 'too-large')
-    if (input.length >= 4 && input[0] === 0x67 && input[1] === 0x6c && input[2] === 0x54 && input[3] === 0x46) {
-      const s = splitGlb(input)
-      jsonText = s.json
-      glbBin = s.bin
-    } else {
-      if (input.length > L.maxJsonBytes) throw new ImportError('glTF JSON is larger than the import limit', 'too-large')
-      jsonText = new TextDecoder().decode(input)
-    }
+    return { jsonText: input, glbBin: null }
   }
+  if (input.length > L.maxFileBytes) throw new ImportError('Model file is larger than the import limit', 'too-large')
+  if (input.length >= 4 && input[0] === 0x67 && input[1] === 0x6c && input[2] === 0x54 && input[3] === 0x46) {
+    const s = splitGlb(input)
+    return { jsonText: s.json, glbBin: s.bin }
+  }
+  if (input.length > L.maxJsonBytes) throw new ImportError('glTF JSON is larger than the import limit', 'too-large')
+  return { jsonText: new TextDecoder().decode(input), glbBin: null }
+}
+
+export function parseGltf(input: Uint8Array | string, opts: ImportOptions = {}): ImportedModel {
+  const { jsonText, glbBin } = readContainer(input)
   let g: J
   try {
     g = JSON.parse(jsonText)
