@@ -4,7 +4,12 @@
  * Pure: no IO.
  */
 import { chainProblem, type MusicInsert } from '../audioInserts'
-import type { MusicOutput, MusicSend } from './model'
+import type { RoutingMatrix } from './channelLayout'
+
+/** Defined here (re-exported by `model.ts`) so this module never imports `model.ts` (no dependency cycle). */
+export interface MusicSend { id: string; to: string; level: number; post: boolean; [unknown: string]: unknown }
+/** DAW-C13: where a track's signal goes (see `model.ts`): `to` is "master", a group bus or an aux return. */
+export interface MusicOutput { to: string; matrix: RoutingMatrix; [unknown: string]: unknown }
 
 export const MIX_SNAPSHOT_VERSION = 1
 /** Limits of the stored data: snapshots, name length, strips per mix, sends per strip, VCAs, serialized size (UTF-16 units). */

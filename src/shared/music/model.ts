@@ -31,7 +31,7 @@ import { CompError, compRegions, toTake, validateComping, type Comp, type CompPi
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
-import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
+import { mixSnapshotStoreProblem, type MusicOutput, type MusicSend } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
@@ -99,14 +99,12 @@ export interface MusicClip {
   offline?: ClipOffline
   [unknown: string]: unknown
 }
-/** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
-export interface MusicSend { id: string; to: string; level: number; post: boolean; [unknown: string]: unknown }
 /**
- * DAW-C13: where a track's signal goes: `to` is "master", a group bus or an aux return; `matrix` is the DAW-C1 routing matrix
- * from the track's channels to the target's (default maps for stereo; surround later changes only the matrix, not the format).
- * Absent = master with the default map.
+ * DAW-C7: `MusicSend` = a send from a track to an aux return (`post` taps after the fader; otherwise pre-fader).
+ * DAW-C13: `MusicOutput` = where a track's signal goes (`to` is "master", a group bus or an aux return; `matrix` is the DAW-C1
+ * routing matrix; absent = master with the default map). Defined in mixerSnapshotModel.ts to avoid a dependency cycle.
  */
-export interface MusicOutput { to: string; matrix: RoutingMatrix; [unknown: string]: unknown }
+export type { MusicSend, MusicOutput }
 export interface MusicTrack {
   id: string
   type: string

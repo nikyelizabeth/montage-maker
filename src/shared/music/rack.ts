@@ -65,45 +65,53 @@ function rangeProblem(r: unknown, lo: number, hi: number, what: string): string 
   return null
 }
 
+function layerProblem(l: unknown, layerIds: Set<string>, slotIds: readonly string[]): string | null {
+  if (!isObj(l)) return 'a layer is not an object'
+  if (!isMusicId(l.id) || layerIds.has(l.id)) return 'a layer id is invalid or repeated'
+  layerIds.add(l.id)
+  if (!isMusicId(l.deviceRef) || !slotIds.includes(l.deviceRef)) return 'a layer must point at a plugin slot of this track'
+  if (l.keyRange !== undefined) { const p = rangeProblem(l.keyRange, 0, 127, 'key range'); if (p) return p }
+  if (l.velocityRange !== undefined) { const p = rangeProblem(l.velocityRange, 1, 127, 'velocity range'); if (p) return p }
+  if (l.keyFade !== undefined && !whole(l.keyFade, 0, 127)) return 'key fade must be a whole number 0..127'
+  if (l.velocityFade !== undefined && !whole(l.velocityFade, 0, 126)) return 'velocity fade must be a whole number 0..126'
+  if (l.gainDb !== undefined && !isFiniteNum(l.gainDb, -60, 24)) return 'layer gain must be -60..24 dB'
+  if (l.bypass !== undefined && typeof l.bypass !== 'boolean') return 'layer bypass must be true or false'
+  return null
+}
+
+function macroTargetProblem(t: unknown, layerIds: Set<string>): string | null {
+  if (!isObj(t) || !(RACK_MACRO_PROPS as readonly unknown[]).includes(t.prop)) return 'a macro target is invalid'
+  if (typeof t.layer !== 'string' || !layerIds.has(t.layer)) return 'a macro target points at a missing layer'
+  if ((t.prop === 'pluginParam') !== (t.paramId !== undefined) || (t.paramId !== undefined && !whole(t.paramId, 0, 0xffffffff))) return 'only plugin-parameter targets carry a parameter id'
+  const [lo, hi] = t.prop === 'layerGainDb' ? [-60, 24] : [0, 1]
+  if (!isFiniteNum(t.from, lo, hi) || !isFiniteNum(t.to, lo, hi)) return `macro target values must be ${lo}..${hi}`
+  return null
+}
+
+function macrosProblem(ms: unknown, layerIds: Set<string>): string | null {
+  if (!Array.isArray(ms) || ms.length > RACK_CAPS.macros) return `a rack has at most ${RACK_CAPS.macros} macros`
+  const ids = new Set<string>()
+  for (const m of ms) {
+    if (!isObj(m) || !isMusicId(m.id) || ids.has(m.id)) return 'a macro id is invalid or repeated'
+    ids.add(m.id)
+    if (typeof m.name !== 'string' || m.name.length > RACK_CAPS.nameLength) return `macro names are up to ${RACK_CAPS.nameLength} characters`
+    if (!isFiniteNum(m.value, 0, 1)) return 'macro value must be 0..1'
+    if (!Array.isArray(m.targets) || m.targets.length > RACK_CAPS.targetsPerMacro) return `a macro has at most ${RACK_CAPS.targetsPerMacro} targets`
+    for (const t of m.targets) { const p = macroTargetProblem(t, layerIds); if (p) return p }
+  }
+  return null
+}
+
 /** Why a rack cannot be stored, or null. `slotIds` = the ids in the track's pluginSlots (a layer must point at one). */
 export function rackProblem(rack: unknown, slotIds: readonly string[]): string | null {
   if (!isObj(rack)) return 'the rack is not an object'
   const layers = rack.layers
   if (!Array.isArray(layers) || layers.length < 1 || layers.length > RACK_CAPS.layers) return `a rack has 1..${RACK_CAPS.layers} layers`
   const layerIds = new Set<string>()
-  for (const l of layers) {
-    if (!isObj(l)) return 'a layer is not an object'
-    if (!isMusicId(l.id) || layerIds.has(l.id)) return 'a layer id is invalid or repeated'
-    layerIds.add(l.id)
-    if (!isMusicId(l.deviceRef) || !slotIds.includes(l.deviceRef)) return 'a layer must point at a plugin slot of this track'
-    if (l.keyRange !== undefined) { const p = rangeProblem(l.keyRange, 0, 127, 'key range'); if (p) return p }
-    if (l.velocityRange !== undefined) { const p = rangeProblem(l.velocityRange, 1, 127, 'velocity range'); if (p) return p }
-    if (l.keyFade !== undefined && !whole(l.keyFade, 0, 127)) return 'key fade must be a whole number 0..127'
-    if (l.velocityFade !== undefined && !whole(l.velocityFade, 0, 126)) return 'velocity fade must be a whole number 0..126'
-    if (l.gainDb !== undefined && !isFiniteNum(l.gainDb, -60, 24)) return 'layer gain must be -60..24 dB'
-    if (l.bypass !== undefined && typeof l.bypass !== 'boolean') return 'layer bypass must be true or false'
-  }
+  for (const l of layers) { const p = layerProblem(l, layerIds, slotIds); if (p) return p }
   if (rack.voiceCap !== undefined && !whole(rack.voiceCap, 1, RACK_CAPS.voiceCap)) return `voice cap must be 1..${RACK_CAPS.voiceCap}`
   if (rack.voicePolicy !== undefined && !(RACK_VOICE_POLICIES as readonly unknown[]).includes(rack.voicePolicy)) return 'voice policy is invalid'
-  if (rack.macros !== undefined) {
-    const ms = rack.macros
-    if (!Array.isArray(ms) || ms.length > RACK_CAPS.macros) return `a rack has at most ${RACK_CAPS.macros} macros`
-    const ids = new Set<string>()
-    for (const m of ms) {
-      if (!isObj(m) || !isMusicId(m.id) || ids.has(m.id)) return 'a macro id is invalid or repeated'
-      ids.add(m.id)
-      if (typeof m.name !== 'string' || m.name.length > RACK_CAPS.nameLength) return `macro names are up to ${RACK_CAPS.nameLength} characters`
-      if (!isFiniteNum(m.value, 0, 1)) return 'macro value must be 0..1'
-      if (!Array.isArray(m.targets) || m.targets.length > RACK_CAPS.targetsPerMacro) return `a macro has at most ${RACK_CAPS.targetsPerMacro} targets`
-      for (const t of m.targets) {
-        if (!isObj(t) || !(RACK_MACRO_PROPS as readonly unknown[]).includes(t.prop)) return 'a macro target is invalid'
-        if (typeof t.layer !== 'string' || !layerIds.has(t.layer)) return 'a macro target points at a missing layer'
-        if ((t.prop === 'pluginParam') !== (t.paramId !== undefined) || (t.paramId !== undefined && !whole(t.paramId, 0, 0xffffffff))) return 'only plugin-parameter targets carry a parameter id'
-        const [lo, hi] = t.prop === 'layerGainDb' ? [-60, 24] : [0, 1]
-        if (!isFiniteNum(t.from, lo, hi) || !isFiniteNum(t.to, lo, hi)) return `macro target values must be ${lo}..${hi}`
-      }
-    }
-  }
+  if (rack.macros !== undefined) return macrosProblem(rack.macros, layerIds)
   return null
 }
 

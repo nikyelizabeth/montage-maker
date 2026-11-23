@@ -2,7 +2,6 @@
  * Data-only: no clock, device or UI. Ticks stay integer; durations never change; original notes are never mutated.
  * Preview = transformNotes (returns new objects). Apply = transformMidiCommand (one batch = one undo step). */
 import { validateMidiData, type MidiClip, type MidiNote } from './midi'
-import type { MusicCommand } from './model'
 import { TICKS_PER_QUARTER } from './timebase'
 
 /** Grid sizes in ticks. */
@@ -97,8 +96,11 @@ export function transformNotes(notes: readonly MidiNote[], t: Transform, ids?: r
   return notes.map((n, i) => (!selected || selected.has(n.id) ? { ...next[i], duration: n.duration } : { ...n }))
 }
 
+/** Structural subset of `MusicCommand` (model.ts); declared here so this module does not import model.ts (no cycle). */
+export type TransformMidiCommand = { op: 'batch'; label: string; commands: Array<{ op: 'midi'; command: { op: 'putClip'; clip: MidiClip } }> }
+
 /** Apply: one batch command (one undo step) replacing the clip. Refuses empty/unknown selections and invalid clip data. */
-export function transformMidiCommand(clip: MidiClip, t: Transform, ids?: readonly string[]): MusicCommand {
+export function transformMidiCommand(clip: MidiClip, t: Transform, ids?: readonly string[]): TransformMidiCommand {
   if (ids) {
     const existing = new Set(clip.notes.map(n => n.id))
     if (!ids.length || new Set(ids).size !== ids.length || ids.some(id => !existing.has(id))) throw new Error('MIDI note selection changed')
