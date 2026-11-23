@@ -27,3 +27,4 @@ PLACEHOLDER
 2026-11-22 | QA-1.8.2 | Claude | e426ffc82 | waiting | Agent: Claude; Depends FIX-REVIEW-1.8.2-ml not placed/done (no queue file or report); no checks run
 2026-11-22 | QA-1.8.2 | Claude | (see git log) | done | Agent: Claude; typecheck clean, npm test 7107 pass 0 fail, build/health/audit:release/bench:budgets/journeys 58/58/docs:map green, 69 ingest/interchange/conform + 113 qaUi tests pass; no critical/high
 2026-11-22 | FIX-CA-podcast-review | Claude | (see git log) | done | Agent: Claude; M1 levels note behind "?", M2 chapter actions pinned in footer; typecheck clean, qaUi tests 23/23, ca-podcast harness ALL PASS 14
+2026-11-22 | PREP-1.8.2 | Claude | (see git log) | done | Agent: Claude; version 1.8.2 in package.json + lock, static checks only, no dep changes, no live install
