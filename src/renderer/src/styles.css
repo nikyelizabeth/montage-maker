@@ -624,9 +624,9 @@ h3:first-child {
 .music-main > * { flex-shrink: 0; min-width: 0; }
 /* POLISH-B4b E5a P2: Mix page pins Add / Tools; the board scrolls so buttons are never half-cut under the editors list. */
 .music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow-x: auto; overflow-y: hidden; display: flex; flex-direction: column; flex-wrap: nowrap; }
-/* UX audit F22: on the Mix page the strips share the free width (92px up to 160px each); the master keeps the right edge. */
-.music-body[data-mode='mix'] > .mixer .mx-strips { flex: 1 1 auto; min-width: 0; }
-.music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 92px; width: auto; max-width: 160px; }
+/* UX audit F22 + owner pass 2026-11-22: strips use 92px up to 176px each and the Master follows the last strip (MixerV2), never isolated at the far edge. */
+.music-body[data-mode='mix'] > .mixer .mx-strips { flex: 0 1 auto; min-width: 0; }
+.music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 120px; width: auto; max-width: 176px; }
 .music-body > .music-main:empty { display: none; } /* Mix view: strips start at the left edge (no empty column) */
 .split-handle-v { width: 6px; flex: none; cursor: col-resize; background: var(--border); touch-action: none; }
 .split-handle-v:hover, .split-handle-v:focus-visible { background: var(--accent); outline: none; }
@@ -1073,7 +1073,7 @@ summary.monitor-box-head { cursor: pointer; }
 /* Empty meter: a subtle dark groove (no signal); the level gradient below shows only when there is a level. */
 .mixer .mx-meters .mu-meter.v { background: linear-gradient(to top, var(--bg) 0%, var(--panel) 100%); border-color: transparent; border-radius: 3px; }
 .mixer .mx-meters .mu-meter-bar { background: linear-gradient(to top, var(--ok) 0%, var(--ok) 55%, var(--warn) 80%, var(--danger) 100%); background-size: 100% var(--mx-fader-h, 140px); background-position: bottom; }
-.mixer .mx-strip .mu-readout[data-testid="mixer-db"], .mixer .mx-strip .mx-value { font-family: var(--font-family-counter); color: var(--text); }
+.mixer .mx-strip .mu-readout[data-testid="mixer-db"], .mixer .mx-strip .mx-value { font-family: var(--font-family-ui); font-variant-numeric: tabular-nums; color: var(--text); } /* owner pass: segment font read 0.0 as 8.8 */
 .mixer .mx-strip .mu-toggles { justify-content: center; gap: 2px; }
 .mixer .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }

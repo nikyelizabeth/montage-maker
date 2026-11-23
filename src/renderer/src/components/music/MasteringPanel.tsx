@@ -209,22 +209,6 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
 
       <ReferenceMatchPanel section={section} loudness={meters.loudness} analysisOn={tapOn} onAnalysis={(on) => void setTap(on)} />
 
-      <div className="monitor-speakers" data-testid="mastering-assistant-dark" role="group" aria-label="Master assistant (unfinished)">
-        <h5 className="mx-cap monitor-box-head">Master assistant</h5>
-        <p className="muted small">Style and one-click Create master stay unfinished — DSP and on-device assistant are not wired.</p>
-        <Button disabled data-testid="mastering-style-warm" title="Not ready">
-          Warm
-        </Button>
-        <Button disabled data-testid="mastering-style-balanced" title="Not ready">
-          Balanced
-        </Button>
-        <Button disabled data-testid="mastering-style-open" title="Not ready">
-          Open
-        </Button>
-        <Button disabled data-testid="mastering-create" title="Not ready">
-          Create master
-        </Button>
-      </div>
     </section>
   )
 }
