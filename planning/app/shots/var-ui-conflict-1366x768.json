@@ -1,0 +1,86 @@
+{
+ "at": "2026-11-23T02:13:56.955Z",
+ "size": "1366x768",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-hc-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "create form opens from Ctrl K",
+   "pass": true
+  },
+  {
+   "name": "inspector Variation section visible",
+   "pass": true
+  },
+  {
+   "name": "variation overrides the clip length to 1.5 s",
+   "pass": true,
+   "detail": {
+    "master": {
+     "id": "h1p0.0",
+     "duration": 3,
+     "clips": 1
+    },
+    "v": {
+     "id": "h1p0.0",
+     "duration": 1.5,
+     "clips": 1
+    }
+   }
+  },
+  {
+   "name": "master shown (original length)",
+   "pass": true,
+   "detail": {
+    "id": "h1p0.0",
+    "duration": 3,
+    "clips": 1
+   }
+  },
+  {
+   "name": "master edit applied (Lift changed the master clip)",
+   "pass": true,
+   "detail": {
+    "lifted": true,
+    "m": {
+     "id": "h1p0.0",
+     "duration": 3,
+     "clips": 1
+    },
+    "m2": {
+     "id": null,
+     "duration": null,
+     "clips": 0
+    }
+   }
+  },
+  {
+   "name": "manager opens",
+   "pass": true
+  },
+  {
+   "name": "Check against master lists a conflict",
+   "pass": true,
+   "detail": "Master vs mineClip h1p0.0 — Removed from the master, but this variation still has its own versionKeep mineTake master"
+  },
+  {
+   "name": "dialog fits the window",
+   "pass": true,
+   "detail": {
+    "top": 198.453125,
+    "bottom": 569.546875,
+    "left": 409.140625,
+    "right": 956.84375,
+    "vw": 1366,
+    "vh": 768
+   }
+  }
+ ]
+}

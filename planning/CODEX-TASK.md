@@ -1,63 +1,36 @@
-﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (VAR-UI-manager commit)
-Done: CP1 commands + switcher, CP2 inheritance + conflict UI, CP3 themes/shots + inventory + full npm test (7163 tests, 0 fail)
-Next action: none for this task; UIREVIEW-VAR-UI-manager is queued (2100a111).
+﻿## STATE (updated 2026-11-22 by claude-opus)
+Last commit: (this commit) UIREVIEW-VAR-UI-manager: FAIL, report + conflict shots + fix task 2100a111a
+Done: 1 (14 shots read), 2 (report), 3 (fix task queued)
+Next action: none — FIX-VAR-UI-manager-review (2100a111a) runs next
 Failing: none
-Files in progress (uncommitted): none (unrelated pre-existing planning edits are not mine)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: VAR-UI-manager
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-VAR-UI-manager
 Release: 1.8.4
 Lane: A
-Model: sonnet
-Agents: claude
-Size: large
-Overlap-ok: yes
-Depends: VAR-core
-Owns: src/renderer/src/components/Variations*.tsx (new); src/shared/commands.ts (variation.* registrations only); src/shared/menuModel.ts (File â€º Variations entries); src/renderer inspector inherit/override section only; test/ui/ baselines for touched rows only; planning/app/checks/ one harness; planning/app/shots/var-*; planning/reports/VAR-UI-manager.md; npm run ui:inventory artifact if regenerated
-Must-not-touch: docs/help (lane B); BRANCH-* UI files; VAR-export-recipes export chip files except documented hooks; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; storage/crypto internals; second page/studio selector
-Tests: npm run typecheck; command/menu snapshot tests; npm run ui:inventory; targeted qa:ui pages; one harness via planning/hw.ps1 (create vertical variation, override clip, change master, conflict, resolve); full suite before final if CSS/tokens
-Patent: none
-
-## Platform fit
-- Reuses: shared dialogs/lists/badges/tokens, command registry, Library thumbnails, export chip pattern.
-- Registers: variation.create/duplicate/switch/delete/resolveConflict (+ exportAll only if VAR-export-recipes already landed â€” else stub command deferred to that task).
-- Specialised: inherit badge + â€œReset to masterâ€ in variation view; master shows variation count.
-- New shared pattern?: conflict view (gallery once; BRANCH-UI reuses).
-- Priority: Primary = variation switcher in studio bar secondary; Secondary = inspector inheritance; Advanced = conflict panel; Rare = kind settings.
-- No second page selector (owner rule).
+Size: small
+Depends: VAR-UI-manager
+Owns: planning/reports/UIREVIEW-VAR-UI-manager.md, planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-UI for creating, switching, previewing and managing variations, inheritance badges, reset-to-master, and the conflict view (master vs mine). Fold old 4974 (+ draft manager/conflicts UI). Preview uses the shared resolver â€” no second player path. Help text stays behind â€œ?â€.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screens: the Variations manager dialog (list, create, delete confirmation, conflict "master vs mine"), the studio-bar variation switcher (File > Variations, Ctrl K, studio bar) and the clip-inspector "Variation: <name>" section. There is NO mockup board (platform-fit task, manager decision); judge against docs/spec/ux-guidelines.md, the shared component library and CURRENT-RULES.
+Evidence: planning/reports/VAR-UI-manager.md and the shots planning/app/shots/var-bar-<theme>-1366x768.png and var-manager-<theme>-1366x768.png (7 themes). The conflict list is covered by test/variationsUi.test.ts but is NOT in a shot yet: take one (master edit, then "Check against master") with planning/app/checks/var-ui-manager.mjs (extend a copy) via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check ...`.
 
-# Acceptance
-- Commands registered once; Ctrl K finds them; switch changes preview via resolver.
-- Inspector inherit/override + undoable reset; keyboard reachable; menu row present; all themes readable.
-- Conflict list applies resolutions through VAR-core; undo works; lock mid-resolve leaves project unchanged.
-- No mockup board: report states board-less + self-check table + screenshots (7 themes).
-- Never deletes media/sources; never overwrites project file outside sealed save path.
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls (switcher, File > Variations, Ctrl K reach ONE implementation each), priority tier (switcher secondary, manager secondary, create/duplicate/delete/conflicts advanced), second page selector (forbidden: the switcher is a control, not a page selector), taskbar-safe placement, 1366x768 fit, keyboard/focus, help behind "?" only, all themes (owner 2026-11-09 15:03), honest UI (inspector says other sections still change the master).
+Known limits to judge, not to fix silently: only the main arrangement is covered; one own change (clip length) is editable in the variation; the other inspector sections edit the master.
 
-# Done when
-Harness + targeted tests quote real output; report + shots committed; UIREVIEW may start.
+## Checkpoints
+1. Read EVERY app shot yourself (all 7 themes, bar + manager).
+2. Write planning/reports/UIREVIEW-VAR-UI-manager.md: verdict PASS or FAIL, then a table: element | expectation | app | difference | severity (high / medium / low). List MISSING items with their reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue/2100a111a-FIX-VAR-UI-manager-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from VAR-UI-manager, Depends: UIREVIEW-VAR-UI-manager) listing every difference and the done-when (re-shoot + Read both images). Review-loop cap (manager 2026-11-10 04:20): no second review round for minor polish; minor polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-# Checkpoints
-1. Commands + switcher. Done when Ctrl K + preview switch proven.
-2. Inheritance + conflict UI. Done when acceptance fixtures + harness pass.
-3. Themes/shots + inventory; typecheck; commit.
-
-# Manager rules (1.8.4 Linked variations + branching)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; never delete/overwrite existing project, version, or key; protected projects never write plaintext.
-- No network calls or paid services; no GPL/AGPL deps.
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
-- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.4.
-- Taskbar-safe UI; UI/UX excellence; help-text-out-of-the-way.
-
-# Manager decisions
-- Keep â†’ 2100a11 from 4974; Size large â‡’ UIREVIEW-VAR-UI-manager required.
-- Switcher is a control, not a page selector.
-
-## Manager notes
-- Shared ui components only; run test/ui/qaUi.test.ts before finishing. Never delete or overwrite an existing project/version.
+## Manager decisions
+- Review-loop cap applies: at most ONE fix round.
