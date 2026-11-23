@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-22 by claude-opus)
-Last commit: (this commit) FIX-BRANCH-UI-review
+Last commit: e6e685791 FIX-BRANCH-UI-review (claude-opus)
 Done: 1, 2, 3, 4, 5, 6, 7, 8 (D9, U2, U3, U5-focus; D8 left for queue-hold), 9, 10
 Next action: none; re-review 2100a141b queued.
 Failing: test/scene3d-export-main.test.ts:113 flaky under parallel run (temp-folder race, unrelated; 6/6 alone)
@@ -8,7 +8,7 @@ Files in progress (uncommitted): none
 # Task
 
 Status: done
-Output: see git log subject "FIX-BRANCH-UI-review" (claude-opus)
+Output: e6e685791
 Model: opus
 Agents: claude-opus
 Id: FIX-BRANCH-UI-review

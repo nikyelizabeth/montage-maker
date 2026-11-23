@@ -23,7 +23,7 @@ Fixes the high/medium findings of planning/reports/UIREVIEW-BRANCH-UI.md plus th
 | D8 | Not changed: merge list keeps `max-height: 18rem` scroll; the 2-item shot fits; a long list was not shot (queue-hold candidate, low). |
 
 ## Commits
-- see `Output` in planning/CODEX-TASK.md (one commit for this task).
+- e6e685791 FIX-BRANCH-UI-review (all code, tests, help, shots, report, re-review queue file).
 
 ## Tests (real output)
 - `npm run typecheck`: clean (`tsc --noEmit`, no output).
