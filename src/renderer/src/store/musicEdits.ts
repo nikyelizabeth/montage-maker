@@ -13,6 +13,7 @@ import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, sc
 import { CompError, picksWithNewPick, picksWithoutRange, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 import { setOutputsCommand } from '../../../shared/music/instrumentOutputs'
+import { RACK_HOSTED_LIMIT, type Rack } from '../../../shared/music/rack'
 import { MAX_TEMPO_EVENTS, TempoMap, type TempoEvent } from '../../../shared/music/timebase'
 
 /**
@@ -94,6 +95,36 @@ export function setInstrumentOutputs(trackId: string, buses: readonly number[]):
   if (read.status !== 'ok') return read.status === 'absent' ? 'No music in this project yet.' : read.notice
   const cmd = setOutputsCommand(read.section, trackId, buses, () => `tr${crypto.randomUUID().slice(0, 10)}`)
   return cmd ? musicCommand(cmd) : null
+}
+
+/**
+ * MX-racksd: sets (or, with null, removes) the rack of `trackId` as ONE undo step ("Change rack"). `coalesce` merges a drag of one
+ * control into one step. Null on success, else the refusal (bad range, a layer that names no plugin slot of this track, ...).
+ */
+export function setTrackRack(trackId: string, rack: Rack | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setRack', id: trackId, rack }, opts)
+}
+
+/** The plugin slots of a track a rack layer may use, in slot order (their ids are the layers' `deviceRef`). */
+export function rackSlotChoices(track: { pluginSlots?: unknown }): { id: string; name: string }[] {
+  const list = Array.isArray(track.pluginSlots) ? (track.pluginSlots as unknown[]) : []
+  return list.flatMap((x) => {
+    if (typeof x !== 'object' || x === null) return []
+    const o = x as { id?: unknown; plugin?: { name?: unknown } }
+    return typeof o.id === 'string' ? [{ id: o.id, name: typeof o.plugin?.name === 'string' && o.plugin.name ? o.plugin.name : o.id }] : []
+  })
+}
+
+/** A new rack: one full-range layer per plugin slot (up to the hosted limit), nothing bypassed. Null when the track has no slots. */
+export function defaultRack(slotIds: readonly string[]): Rack | null {
+  const ids = slotIds.slice(0, RACK_HOSTED_LIMIT)
+  return ids.length ? { layers: ids.map((deviceRef, i) => ({ id: `ly${i + 1}`, deviceRef })) } : null
+}
+
+/** A layer id not used in `rack` yet. */
+export function newRackLayerId(rack: Rack): string {
+  const used = new Set(rack.layers.map((l) => l.id))
+  for (let n = rack.layers.length + 1; ; n++) if (!used.has(`ly${n}`)) return `ly${n}`
 }
 
 /**
