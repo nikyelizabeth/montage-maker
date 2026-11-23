@@ -19,6 +19,7 @@ import { visualChain } from '../montage/kfVisual'
 import type { MusicSection } from './model'
 import { defaultSync, fpsToRational, validateSync, type SyncModel } from './timebase'
 import { prepareVisualModulation, type PreparedVisualModulation } from './visualModulation'
+import { withExpressions } from '../expressions/wiring'
 import { VISUAL_OUTPUT_LAYER, VISUAL_PROP_IDS, VISUAL_PROPS, type VisualProp } from './visualModulationModel'
 
 /** Largest gap (property units) between the thinned line and the modulator at any frame. */
@@ -223,7 +224,7 @@ export function pictureModulation(section: MusicSection | null | undefined, fps:
   } catch {
     sync = defaultSync()
   }
-  return visualModTracks(prepareVisualModulation(section, rate, sync), frames, fps)
+  return visualModTracks(withExpressions(prepareVisualModulation(section, rate, sync), section, rate, sync), frames, fps)
 }
 
 /** The whole-picture keys of a track map, or undefined. */

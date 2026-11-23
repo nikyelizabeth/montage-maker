@@ -15,5 +15,11 @@ Tree-walking evaluator over a whitelist. No `eval`/`Function`, no property acces
 ## Security
 No state is written anywhere. Callers persist bindings only inside the project (sealed with it); nothing here touches disk or the shared cache. Decoy/locked profiles: this package creates nothing.
 
+## Wiring (EXPRb cp1/2/4)
+- `bindingsModel.ts`: stored shape + `exprBindingsProblem` (light imports; used by `music/model.ts`). Target = `<layerId>.<picture setting>`.
+- Persisted as the additive `exprBindings` list on the music section via the `setExprBindings` command (one undo step; empty list removes the key). Sealed with the project like `visualModulation`; no migration, nothing written elsewhere.
+- `wiring.ts` `withExpressions(prepared, section, fps, sync)`: wraps the prepared picture modulation. `pictureModulation` (the one entry of Preview AND export) calls it, so both read the same value per frame: base (modulated or neutral) -> `evalBinding` -> clamp to the setting's range. Errors go to `report.bindings["expr:<id>"]`.
+- `audio(n)` = n-th non-follower modulator envelope (0..1), a pure function of project data + frame; never touches the audio thread.
+
 ## Not done yet (declared)
-Project persistence of bindings on animatable properties, Ctrl K commands (`commands.ts`), expression field UI, harness shots, audio-envelope wiring to `vor`/universal modulation registry.
+Ctrl K commands (`commands.ts`), expression field UI, harness shot, UI-FEATURE-INVENTORY row, UIREVIEW-EXPR.

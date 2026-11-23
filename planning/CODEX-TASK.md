@@ -1,50 +1,34 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: AU-mix-tools cp2+3 (Claude), on top of 9b5fc1dc7; report planning/reports/AU-mix-tools.md (Result: partial)
-Done: checkpoints 1, 2, 3 (planner, measure adapter, MixAssistant panel + music.mixAssistant command, harness mix-tools-ui.mjs all pass, full suite green, build ok, MAP regenerated). UIREVIEW queued: planning/queue/2200a12c-UIREVIEW-AU-mix-tools.md
-Next action: none for this task; deferred = production decoder feeding the in-memory analysis store (propose to manager).
+Last commit: (this commit) EXPRb cp1+2+4: exprBindings persisted + withExpressions shared by preview/export
+Done: cp1 (persist + shared eval), cp2 (audio(n) from modulators), cp4 (sealed with project; validator) — test/expressionsWiring.test.ts 5 pass, typecheck clean
+Next action: cp3 UI field + commands expr.enable/disable/edit in commands.ts (held), then qaUi/shortcut/automation/uiSecurity tests, harness shot, cp5 inventory + UIREVIEW-EXPR queue file
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Id: AU-mix-tools
-Release: 1.8.5
+Status: ready
+Id: EXPRb
+Release: 1.8.4b
 Lane: A
 Model: opus
-Agents: claude
-Size: large
+Agents: claude,cursor
+Size: medium
 Overlap-ok: yes
-Depends: AU-contract
-Owns: src/shared/music/mixTools*.ts (new pure gain-staging / masking / assistant plan types); src/renderer/src/components/music/MixAssistant*.tsx (new); native analysis hooks only if AU-contract named them (reuse shared analysis cache); commands registration; test/mixTools*.test.ts; planning/app/checks/*mix-tools*.mjs; planning/reports/AU-mix-tools.md; docs/MAP.md if regenerated
-Must-not-touch: Auto Montage UI files; quantize/creative/ai-music Owns; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; sending protected audio to cloud without per-use consent
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/mixTools*.test.ts; harness via planning/hw.ps1 for UI check; full npm test + npm run test:native if native touched; build before final
-Patent: none
+Depends: EXPR
+Owns: src/renderer/src/components/expressions/ (expr UI only); src/shared/commands.ts (expr commands); src/shared/expressions/ (wiring only); test/expressions*.test.ts; planning/app/shots/expr-*; docs/MAP.md if regenerated; planning/reports/EXPRb.md
+Must-not-touch: 3D-UI / NODE-comp renderer trees; docs/help (lane B); docs/automation/exposed-commands.json; eval/Function; stable checkout/data; runner scripts; AE-compatible dialect claims
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/expressions*.test.ts; node --import ./test/ts-hooks.mjs --test test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts; harness check for the field
 
 # Goal
-Ship **AI mix tools** (MX-11 auto gain staging, MX-12 masking detection, MX-13 mix/master assistant): previewed, undoable suggestions via validated ops; local-first; optional provider only with explicit per-use consent. Fold old 5017â€“5019. Never apply silently; never a second mixer.
-
-# Acceptance
-- One-click gain staging sets healthy levels with preview + undo.
-- Masking view shows competing bands + suggested EQ move, previewed.
-- Assistant suggestions are genre/target-aware through ops registry; one undo per applied plan.
-- Protected audio never leaves the profile without consent; AI opt-in before download/network.
-- RT callback never waits; video-only never starts audio service.
-- UI uses shared components; all themes; commands in Ctrl K.
-
-# Done when
-Targeted + harness evidence quoted; typecheck green; UIREVIEW unblocked.
+Finish EXPR: the core (`src/shared/expressions/`, interpreter + bindings + 7 tests) is committed. Add persistence of `ExprBinding[]` on animatable properties, the UI field, commands, audio-envelope wiring.
 
 # Checkpoints
-1. Implement pure staging/masking/assistant plan + tests. Done when fixtures pass.
-2. UI + commands + protected/consent paths. Done when harness covers preview/apply/undo.
-3. Typecheck + relevant native if touched; commit.
-
-# Manager rules (1.8.5 Audio + Auto Montage)
-- Additive only; protected plaintext forbidden; AI opt-in + secure keys; no GPL/paid accounts; RT never waits; nothing in exposed-commands.json; OWNER-PRESENT for real-device.
-- PREP version = next after 1.8.4b (ask manager if unclear); R Depends PREP + R-release-1.8.4b.
+1. Persist bindings in the project (additive field, sealed with the project, no migration of existing data); evaluate through `evalBinding` where the property is sampled for preview AND export (same function). Done when a jsdom/unit test shows preview value == export value for a fixture.
+2. Wire `ctx.audio` to the universal modulation registry (read-only, RT audio never waits). Done when a fixture drives a property from an envelope.
+3. UI: expression field + enable toggle using shared components, "?" popover for help (no paragraphs in the panel), error text inline; never say "After Effects". Commands (`expr.enable`, `expr.disable`, `expr.edit`) in commands.ts, held/not in exposed-commands.json, one undo step each. Done when qaUi/shortcut/automation/uiSecurity tests pass and a harness shot is read.
+4. Protected: expression text sealed with the project; decoy shows none. Done when a test asserts it.
+5. Add to planning/reports/UI-FEATURE-INVENTORY.md; then queue UIREVIEW-EXPR.
 
 # Manager decisions
-- Merge MX11+MX12+MX13 into this single feature Id.
-- Model opus because analysis/DSP-adjacent + new assistant UI surface.
-- New screen â‡’ UIREVIEW-AU-mix-tools.
+- Own dialect only; scalar expressions only for now; unknown names denied, errors fall back to the base value.
