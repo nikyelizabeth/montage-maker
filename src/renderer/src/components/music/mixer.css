@@ -138,7 +138,7 @@
   flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
-  max-height: min(42vh, 360px);
+  max-height: min(35vh, 300px);
   overflow: hidden;
   border-top: 1px solid var(--border);
   padding-top: var(--space-1, 4px);
@@ -194,7 +194,7 @@
 @media (max-width: 760px) { .mixer .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }
 /* Cap the scrollport itself so a native <details> cannot grow past the dock. */
 .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body {
-  max-height: min(36vh, 300px);
+  max-height: min(28vh, 240px);
   flex: 0 1 auto;
 }
 .mixer .mixer-tools-body > .mixer-midi-map { align-self: flex-start; }
@@ -212,8 +212,8 @@
   z-index: 40;
   inset-block-start: max(72px, 10vh);
   inset-inline-end: max(12px, 2vw);
-  inline-size: min(520px, calc(100vw - 24px));
-  block-size: min(420px, calc(100vh - 96px));
+  inline-size: min(760px, calc(100vw - 24px));
+  block-size: min(520px, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -254,11 +254,13 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   align-content: start;
   align-items: start;
   gap: var(--space-2, 8px);
 }
+/* Monitoring and Mastering hold several boxes: they take the full row in the floating panel so no column is cut. */
+.mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; }
 
 /* Visual clean-up: tighter header row, consistent strip gutters, less label clutter. */
 .mixer .mx-view {

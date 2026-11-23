@@ -1,30 +1,31 @@
 ﻿## STATE (updated 2026-11-22 by claude)
-Last commit: see git log (FIX-ui-owner-pass-shell)
-Done: items 1-4 implemented; typecheck, UI gate 113/113, npm test 7262 (0 fail)
-Next action: take harness shots (queue/1600t9f-FIX-ui-owner-pass-shell-shots.md)
+Last commit: 93008b745 UIREVIEW-mixer-owner-pass: verdict FAIL (medium) (task commit follows)
+Done: D1 docked tools cap, D2 floating panel fit, dock-row help line to InfoTip
+Next action: none; review 1600c is queued
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after commit
 
 # Task
 
 Status: done
-Id: FIX-ui-owner-pass-shell
+Model: opus
+Id: FIX-mixer-owner-pass-review
 Release: 1.8.4b
 Lane: A
-Model: sonnet
-Agents: claude
+Model: opus
 Size: small
-Overlap-ok: yes
-Depends: FIX-ui-owner-pass-studios
-Owns: Home page renderer files; Library smart-collection counts (Finished exports); Jobs page header layout; Export dialog Advanced format list tooltips; harness checks + shots under planning/app/shots/owner-pass-shell-*
-Must-not-touch: native/; docs/automation/exposed-commands.json; project format; stable data; other studios
+Depends: UIREVIEW-mixer-owner-pass
+Owns: src/renderer (Mixer and its tools panel only), planning/app/checks/mixer-owner-ui.mjs, planning/reports/FIX-mixer-owner-pass-review.md
+Must-not-touch: native/, stable data, baselines (unless a signed deliberate change)
 
-## Why (owner screenshots 2026-11-22 22:14 at 2560x1387, planning/reports/owner-shots-20261122/{home,library,jobs,help-panel,ai-panel,browser,export-normal,export-advanced}.png â€” Read them first)
-Browser, Help panel, AI panel and Export (Normal) look good: leave them. Fix only these:
+## Goal
+Fix the medium differences from planning/reports/UIREVIEW-mixer-owner-pass.md:
+1. D1: when the tools are docked, cap their height (about 35% of the page, internal scroll) so strips keep a full fader and the M/S/R + output row and the Master foot are visible at 1920x1080 and 1366x768 without clipping. Strips have priority.
+2. D2: the floating "More tools" panel must not clip its columns: Speakers box (Solo mode Alt/AFL/PFL), Main trim readout and Cue mix row fully visible; wrap or widen the panel to fit its content (inside the work area).
+3. Optional low: replace the "Tools: recorder, monitoring, ..." help line by the "?" popover pattern.
 
-## Fix
-1. Home: every recent-project card and every row in "Today" shows a loud yellow "âš  1 gap in coverage" badge, and the Today list repeats the same text again at the far right. Make coverage gaps a quiet secondary note (one place per item, neutral tone unless it blocks export), and explain what a "gap in coverage" means via the existing "i" pattern. Also: "Editing this week: No activity yet" while the user is editing right now â€” count real activity or hide the tile until it has data; the "Continue where you left off" card shows a plain orange block instead of a project thumbnail â€” use the project's poster frame when available; Storage tile wraps "0 B" alone on a line â€” fix the text layout. Several recent projects share the name "My Montage": show the folder or date to tell them apart.
-2. Library: left list says "Finished exports 3" while no export has ever run (Jobs archive 0) and the three items are browser-captured GIFs. Verify the Finished exports smart collection only counts real export outputs; fix the count/filter if wrong (test).
-3. Jobs page header: everything is on one long row with tiny text, and "Hide app" / "Hide and lock" are disabled with no reason. Give disabled buttons a tooltip saying why (e.g. "Available while a job is running") and let the header wrap into two tidy rows below ~1600 px.
-4. Export dialog > Advanced > Format list: hovering a row shows a tooltip that repeats the visible description and covers the next row (e.g. "HEVC in a Matroska file." over WebM). Remove the redundant tooltip or show it only when the description is truncated.
-Shots Mirage + Light at 2560x1440 and 1366x768. Shared ui components only; run test/ui/qaUi.test.ts and the relevant tests; typecheck; full npm test once at the end. On-screen checks in the background or on desktop 2-4 only.
+## Done when
+Re-run the harness shots (Mirage, Light, High contrast; 1920x1080 and 1366x768; docked and floating), Read both the new shots and MixerV2.png, compare, list remaining differences. typecheck + qaUi/shortcut/automation/uiSecurity gate + full npm test (CSS change).
+A new review `1600c-UIREVIEW-FIX-mixer-owner-pass-review.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md) must follow this one.
+## Manager decisions
+Mixer V3 redesign items stay out of scope; D3-D6 are accepted low.

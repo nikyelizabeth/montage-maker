@@ -1191,7 +1191,7 @@ function MixerToolsPanel({
       }}
     >
       <summary className="mixer-tools-sum">
-        <span className="mixer-tools-sum-text">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</span>
+        <span className="mixer-tools-sum-text">Tools <InfoTip topic="mixer tools">Recorder, monitoring, meters, mastering, metronome, tuner and memory locations.</InfoTip></span>
         <span
           className="mixer-tools-sum-actions"
           onClick={(e) => e.preventDefault()}
