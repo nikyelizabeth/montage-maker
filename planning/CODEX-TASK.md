@@ -1,41 +1,39 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by claude)
+Last commit: see git log (NOTES-contract)
+Done: 1-5 (types, requires-feature, legacy note preserved, MAP, report)
+Next action: none; task done.
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: MX-tempo-ramps
-Release: 1.8.7
+Model: sonnet
+Agents: claude,cursor
+Id: NOTES-contract
+Release: project-notes
 Lane: A
-Model: opus
-Agents: claude
 Size: medium
-Overlap-ok: yes
-Depends: MX-contract
-Owns: src/shared/music/ tempo-ramp editor ops (extend existing TempoEvent.ramp; no second integrator); audio/MIDI follow scheduling tests; src/renderer tempo-track ramp UI only; test/tempo-ramps*.test.ts / timebase ramp fixtures; docs/MAP.md if regenerated; planning/reports/MX-tempo-ramps.md
-Must-not-touch: other MX-* UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; replacing timebase.ts ramp math with a fork; video absolute-anchor breakage
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/tempo-ramps*.test.ts test/*timebase*.test.ts (as applicable); quote sample-tolerance assertions
-Patent: none
+Depends: R-release-mixer-v3
+Owns: src/shared/music/model.ts (additive optional notes fields only), src/shared/ (project feature flags / requires-features for notes only), test/ (notes contract tests only), docs/MAP.md (if contract paths change), planning/reports/NOTES-contract.md
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); destructive migration of MusicTrack.note; src/renderer UI; docs/automation/exposed-commands.json; network/AI
 
 # Goal
-Complete **tempo ramps** (MS-11): editor for smooth BPM curves, audio/MIDI following, keep canonical ramp tolerance (Â±1 sample documented). Fold draft 508040 / hold 5100e. **Reuse** `TempoEvent.ramp` â€” never a second tempo integrator.
+Additive optional project-notes fields + requires-features. Legacy track `note?: string` preserved. No destructive migration.
 
-# Acceptance
-- Ramp create/edit/undo/save/reopen; audio and MIDI clips follow within documented tolerance.
-- Absolute video anchor stability preserved for Combined/Music Video.
-- Behind `musicStudio`; nothing in exposed-commands.json.
+## Checkpoints
+1. Additive optional fields for track notes v2 / timeline notes / lyrics meta per planning/designs/concept/ProjectNotes-NOTES.md (data model sketch). Done when: TypeScript types + round-trip tests; old projects load unchanged.
+2. requires-features (or equivalent) so older builds refuse unknown writes cleanly. Done when: tests cover flag present/absent.
+3. Legacy `MusicTrack.note` still reads/writes; display-migrate path documented for UI slices (no delete). Done when: tests assert legacy field preserved.
+4. MAP updated if public contracts change. typecheck + targeted tests green.
+5. Report planning/reports/NOTES-contract.md.
 
-# Done when
-Targeted tests quote real output; typecheck green; ledger gaps for tempo ramps closed.
-
-# Checkpoints
-1. Audit MX-contract + timebase TempoMap. Done when gap list written.
-2. Implement editor + follow wiring. Done when tolerance fixtures pass.
-3. Typecheck + tests; MAP; commit.
-
-# Manager rules (1.8.7 Music expansion)
-- Additive only; extend existing ramp math; no RT alloc/lock.
-- PREP version = next after 1.8.6 (ask manager if unclear).
+# Safety
+Notes never in logs/errors/automation descriptors; no network/AI.
 
 # Manager decisions
-- Partial shipped ramp math = verify+UI/follow, not greenfield rewrite.
+- Owner approved concept 2026-11-22. Order: after Mixer V3 release (Depends R-release-mixer-v3).
+- Lane B pure-TS contract. No UIREVIEW.
 
-## Manager notes
-- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.
+# Done when
+Checkpoints green; Status done.

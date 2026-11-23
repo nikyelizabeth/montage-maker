@@ -13,6 +13,7 @@ import {
 } from '../types'
 import { deriveKinds, musicSection } from '../projectKind'
 import { fpsToRational } from '../music/timebase'
+import { musicUsesProjectNotes, PROJECT_NOTES_FEATURE } from '../music/projectNotes'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -83,7 +84,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   MULTICAM_FEATURE,
   VARIATIONS_FEATURE,
   BRANCHES_FEATURE,
-  COMPOSITING_3D_FEATURE
+  COMPOSITING_3D_FEATURE,
+  PROJECT_NOTES_FEATURE
 ]
 
 /**
@@ -163,6 +165,8 @@ export function deriveRequires(p: {
   if (equalPower(a) || (Array.isArray(p.sequences) && p.sequences.some((seq) => equalPower((seq as { arrangement?: Arrangement } | null)?.arrangement)))) {
     out.push(CROSSFADE_SHAPE_FEATURE)
   }
+  // NOTES-contract: an older build would drop track notes v2 / timeline notes on save.
+  if (musicUsesProjectNotes(p.music)) out.push(PROJECT_NOTES_FEATURE)
   return out
 }
 

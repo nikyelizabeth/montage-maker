@@ -32,6 +32,7 @@ import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from '.
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem, type MusicOutput, type MusicSend } from './mixerSnapshotModel'
+import { cleanTimelineNotes, cleanTrackNotes, type TimelineNote, type TrackNote } from './projectNotes'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
@@ -129,6 +130,8 @@ export interface MusicTrack {
   locked?: boolean
   /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
   note?: string
+  /** NOTES-contract: several typed notes (see `projectNotes.ts`). Named `trackNotes`, not `notes`: reserved midi/drum tracks already keep opaque `notes` data. Additive; the legacy `note` above is kept as it is. Stamps `requires: ['project-notes']`. */
+  trackNotes?: TrackNote[]
   /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
   color?: string
   /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
@@ -208,6 +211,8 @@ export interface MusicSection {
   takes?: MusicTake[]
   takeLanes?: TakeLane[]
   comps?: Comp[]
+  /** NOTES-contract, optional: notes pinned to a time or range (samples). Stamps `requires: ['project-notes']`. */
+  timelineNotes?: TimelineNote[]
   [unknown: string]: unknown
 }
 
@@ -499,6 +504,10 @@ export function sanitiseNote(raw: unknown): string {
 
 /** A saved note that is not clean text (hand-edited file) is cleaned or dropped; the rest of the section still loads. Never reports the text. */
 function withCleanNotes(s: MusicSection): MusicSection {
+  return withCleanNotesV2(withCleanLegacyNotes(s))
+}
+
+function withCleanLegacyNotes(s: MusicSection): MusicSection {
   if (!s.tracks.some((t) => t.note !== undefined && t.note !== sanitiseNote(t.note))) return s
   return {
     ...s,
@@ -509,6 +518,30 @@ function withCleanNotes(s: MusicSection): MusicSection {
       return clean ? { ...rest, note: clean } : rest
     })
   }
+}
+
+/** NOTES-contract: v2 track notes and timeline notes that are present are cleaned (unusable entries dropped); absent stays absent. */
+function withCleanNotesV2(s: MusicSection): MusicSection {
+  const hasTrackNotes = s.tracks.some((t) => t.trackNotes !== undefined)
+  if (!hasTrackNotes && s.timelineNotes === undefined) return s
+  let out: MusicSection = s
+  if (hasTrackNotes) {
+    out = {
+      ...out,
+      tracks: out.tracks.map((t) => {
+        if (t.trackNotes === undefined) return t
+        const { trackNotes: _n, ...rest } = t
+        const clean = cleanTrackNotes(t.trackNotes)
+        return clean ? { ...rest, trackNotes: clean } : rest
+      })
+    }
+  }
+  if (s.timelineNotes !== undefined) {
+    const { timelineNotes: _t, ...rest } = out
+    const clean = cleanTimelineNotes(s.timelineNotes)
+    out = clean ? { ...rest, timelineNotes: clean } : (rest as MusicSection)
+  }
+  return out
 }
 
 export function readMusic(raw: unknown): MusicRead {
