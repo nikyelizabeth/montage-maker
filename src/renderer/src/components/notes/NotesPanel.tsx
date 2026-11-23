@@ -155,7 +155,7 @@ export function NotesPanel({ besideAssistant }: { besideAssistant?: boolean }): 
   }
   return (
     <aside
-      className={`notes-panel${besideAssistant ? ' beside-assistant' : ''}`}
+      className={`notes-panel notes-panel-docked${besideAssistant ? ' beside-assistant' : ''}`}
       role="complementary"
       aria-label="Notes"
       data-testid="notes-panel"

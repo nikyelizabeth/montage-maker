@@ -198,7 +198,7 @@ import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { NotesPanel, createNotesDocument } from './components/notes/NotesPanel'
-import { getNotesPanel, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
+import { getNotesPanel, notesDockAttr, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
@@ -3833,6 +3833,8 @@ export default function App(): React.JSX.Element {
       inert={gate !== null}
       aria-hidden={gate !== null}
       data-notifications-open={notifUi.open ? '1' : undefined}
+      // FIX-NOTES-panel-review #5: the docked Notes panel gets its own grid column (same condition as where it is drawn).
+      data-notes-docked={notesDockAttr(notesPanel, unlocked && view === 'montage' && !projectLock, showAssistant && !!assistantStatus)}
     >
       <MenuBarBindings resolve={resolveHeaderMenus}>
       {(headerMenus) => (

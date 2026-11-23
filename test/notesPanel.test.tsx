@@ -169,6 +169,62 @@ test('commands: held from automation, no shortcut, no note text in descriptors',
   }
 })
 
+test('FIX-NOTES-panel-review #5/#6: docked Notes gets its own app-grid column (studio narrows), none when closed or undocked', async () => {
+  // The studio area as App draws it: .app grid with header, studio content and the Notes panel.
+  const Shell = (): React.JSX.Element => {
+    const s = np.useNotesPanel()
+    return h(
+      'div',
+      { className: 'app', 'data-testid': 'app', 'data-notes-docked': np.notesDockAttr(s, true, false) },
+      h('header', { className: 'header' }),
+      h('div', { className: 'advanced', 'data-testid': 'studio-main' }),
+      s.open ? h(NotesPanel, {}) : null
+    )
+  }
+  await fresh()
+  await act(async () => { root.render(h(Shell)) })
+  await flush()
+  const app = (): HTMLElement => q('app')!
+  assert.equal(app().getAttribute('data-notes-docked'), 'docked', 'docked: studio gives the panel a column')
+  assert.ok(q('notes-panel')!.classList.contains('notes-panel-docked'))
+  await act(async () => { q('notes-undock')!.click() })
+  await flush()
+  assert.equal(app().hasAttribute('data-notes-docked'), false, 'undocked: full-width studio')
+  await act(async () => { q('notes-dock')!.click() })
+  await flush()
+  assert.equal(app().getAttribute('data-notes-docked'), 'docked')
+  await act(async () => { q('notes-close')!.click() })
+  await flush()
+  assert.equal(app().hasAttribute('data-notes-docked'), false, 'closed: full-width studio')
+  assert.equal(q('studio-main') !== null, true)
+  // Not drawn (locked project / other page) or beside AI.
+  assert.equal(np.notesDockAttr({ open: true, dock: 'docked' }, false, false), undefined)
+  assert.equal(np.notesDockAttr({ open: true, dock: 'docked' }, true, true), 'beside-assistant')
+  // The grid rules: studio column shrinks by the panel width, panel in column 2 of the content row (below the studio bar,
+  // above the status strip), header and status strip span the full width; beside AI a third column keeps the AI room.
+  const css = readFileSync('src/renderer/src/styles.css', 'utf8').replace(/\r\n/g, '\n')
+  assert.match(css, /\.app\[data-notes-docked\] \{\n {2}grid-template-columns: minmax\(0, 1fr\) var\(--notes-w\);/)
+  assert.match(css, /\.app\[data-notes-docked='beside-assistant'\] \{\n {2}grid-template-columns: minmax\(0, 1fr\) var\(--notes-w\) var\(--notes-ai-w\);/)
+  assert.match(css, /\.app\[data-notes-docked\] > \.header,\n\.app\[data-notes-docked\] > \.status-strip \{\n {2}grid-column: 1 \/ -1;/)
+  assert.match(css, /\.notes-panel\.notes-panel-docked \{[^}]*position: relative;[^}]*grid-row: 2;[^}]*grid-column: 2;/)
+  // App sets the attribute with the same condition it uses to draw the panel.
+  const appSrc = readFileSync('src/renderer/src/App.tsx', 'utf8')
+  assert.match(appSrc, /data-notes-docked=\{notesDockAttr\(notesPanel, unlocked && view === 'montage' && !projectLock, showAssistant && !!assistantStatus\)\}/)
+  assert.match(appSrc, /notesPanel\.open && unlocked && view === 'montage' && !projectLock && <NotesPanel/)
+  await draw()
+})
+
+test('FIX-NOTES-panel-review #17: docked width scales on wide windows (clamp 380–520 px), same rule in CSS', () => {
+  assert.equal(np.notesPanelWidth(1366), 380)
+  assert.equal(np.notesPanelWidth(1920), 380)
+  assert.equal(np.notesPanelWidth(4500), 450)
+  assert.equal(np.notesPanelWidth(5120), 512)
+  assert.equal(np.notesPanelWidth(7680), 520)
+  assert.equal(np.notesPanelWidth(300), 300, 'never wider than the window')
+  const css = readFileSync('src/renderer/src/styles.css', 'utf8')
+  assert.ok(css.includes(`--notes-w: min(clamp(${np.NOTES_DOCK_MIN}px, 10vw, ${np.NOTES_DOCK_MAX}px), 100vw);`))
+})
+
 test('FIX-NOTES-panel-review #2/#4: Tools › Notes in the menu row (checked while open) and Primary tier', async () => {
   const { MENU_MODEL } = await import('../src/shared/menuModel')
   const tools = MENU_MODEL.find((m) => m.id === 'tools')!

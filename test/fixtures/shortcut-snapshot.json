@@ -2849,7 +2849,9 @@
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Tools"
+    ]
   },
   "notes.newNotes": {
     "shortcut": null,

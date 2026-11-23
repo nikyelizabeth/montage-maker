@@ -76,6 +76,23 @@ export const setNotesFloat = (float: FloatRect | undefined): void => set({ float
 /** Project closed or switched: forget the document id (layout stays). */
 export const resetNotesDocument = (): void => set({ docId: null })
 
+/** Docked panel width (FIX-NOTES-panel-review #17): 10 % of the window, clamped 380–520 px, never wider than the window. */
+export const NOTES_DOCK_MIN = 380
+export const NOTES_DOCK_MAX = 520
+export function notesPanelWidth(winW: number): number {
+  const w = Math.max(0, winW)
+  return Math.min(w, Math.max(NOTES_DOCK_MIN, Math.min(NOTES_DOCK_MAX, w * 0.1)))
+}
+
+/**
+ * `data-notes-docked` on `.app` (FIX-NOTES-panel-review #5): set only while the docked panel is drawn, so the app grid gives it
+ * its own column and the studio narrows instead of being covered. Undocked or closed: no attribute (full-width studio).
+ */
+export function notesDockAttr(s: Pick<NotesPanelState, 'open' | 'dock'>, drawn: boolean, besideAssistant: boolean): 'docked' | 'beside-assistant' | undefined {
+  if (!s.open || !drawn || s.dock !== 'docked') return undefined
+  return besideAssistant ? 'beside-assistant' : 'docked'
+}
+
 /** Undocked box fitted to the window (the app window already sits inside the display work area). */
 export function fitNotesFloat(r: FloatRect | undefined, winW: number, winH: number): FloatRect {
   const base = r ?? { x: winW - 420, y: 96, w: 380, h: Math.max(320, winH - 160) }
