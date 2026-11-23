@@ -536,7 +536,13 @@ export function LiveWorkspace(): React.JSX.Element {
         <SoundboardPanel
           locked={curtain.active}
           armed
-          onEffect={(e) => { if (e.type === 'scene') setSceneId(e.sceneId) }}
+          onEffect={(e) => {
+            if (e.type === 'scene') setSceneId(e.sceneId)
+            else if (e.type === 'mute' && set) {
+              const src = set.sources.find((s) => s.id === e.sourceId)
+              if (src) edit(setSourceAudio(set, src.id, { muted: !src.muted }), set)
+            }
+          }}
         />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
