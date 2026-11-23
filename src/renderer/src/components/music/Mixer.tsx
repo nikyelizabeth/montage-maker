@@ -32,6 +32,7 @@ import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../.
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { invertPolarityCommand, resetFadersCommand } from './mixerStripCommands'
 import { requestRemoveTrack } from '../../store/musicRemoveTrack'
 import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
@@ -224,9 +225,7 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
           ))}
         </select>
       </label>
-      <Button className="mu-toggle" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title="Invert polarity" onClick={() => run({ op: 'setTrack', id: track.id, invert: !track.invert })}>
-        Ø
-      </Button>
+      {/* MIX-v3: polarity (Ø) moved to the strip face (StripInputRow); one control per command. */}
       {/* MX-5: send levels, pre/post and adding a send live in the strip's effects dialog (one editor for sends). */}
       {canSend ? (
         <Button data-testid="mixer-open-sends" title={returns.length ? `Send levels of ${track.name}` : 'Add a return first (Add return under the mixer)'} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].id } : null)}>
@@ -385,7 +384,34 @@ export function shortStripName(name: string, maxChars = 14): string {
   return `${name.slice(0, Math.max(1, maxChars - 1))}…`
 }
 
-function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
+/** MIX-v3: one-letter type tag of the strip head (the full type is in its tooltip). Audio strips carry none. */
+const TYPE_TAG: Record<string, string> = { bus: 'G', aux: 'R', midi: 'M', instrument: 'M', drum: 'D' }
+
+/**
+ * MIX-v3 (MixerV3.png head, item 1): a slim meta row (track number, icon, type tag, pin, frozen) above the name. Display only:
+ * pinning, icons and freezing keep their own controls (strip menu, piano roll); the row is hidden from readers, the strip's
+ * accessible name and the name button carry the same facts.
+ */
+function StripMeta({ track, number, pinned }: { track: MixTrack; number: number; pinned: boolean }): React.JSX.Element {
+  const glyph = trackIconGlyph(track.icon)
+  const tag = TYPE_TAG[track.type]
+  return (
+    <div className="mx-meta" data-testid="mixer-meta" aria-hidden="true">
+      <span className="mx-num" data-testid="mixer-num" title={`Track ${number}`}>{number}</span>
+      {glyph ? <span className="mx-meta-icon" data-testid="mixer-meta-icon">{glyph}</span> : null}
+      {tag ? <span className="mx-meta-tag" data-testid="mixer-meta-tag" title={TYPE_LABEL[track.type]}>{tag}</span> : null}
+      {track.frozen ? <span className="mx-meta-tag mx-meta-frozen" data-testid="mixer-meta-frozen" title="Frozen">❄</span> : null}
+      {pinned ? (
+        <svg className="mx-meta-pin" data-testid="mixer-meta-pin" viewBox="0 0 12 12" width="10" height="10" focusable="false"><title>Pinned</title><path d="M4 1h4l-.6 3.2L9.5 6v1H6.6L6 11l-.6-4H2.5V6l2.1-1.8z" fill="currentColor" /></svg>
+      ) : null}
+    </div>
+  )
+}
+
+/** MIX-v3: names up to this length are shown whole (two lines); linked outputs still keep their "…Out n" ending. */
+export const STRIP_NAME_CHARS = 40
+
+function StripName({ track, selected, number }: { track: MixTrack; selected: boolean; number: number }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
   const commitName = (raw: string): void => {
@@ -416,7 +442,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
   return (
     <h4
       className="mx-name"
-      title={`${track.name}: click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
+      title={`Track ${number}: ${track.name}. Click to select (Ctrl/Cmd or Shift to add); double-click or F2 to rename`}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -434,8 +460,8 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
         }
       }}
     >
-      {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
-      <span className="mx-name-text" data-testid="mixer-name-text">{shortStripName(track.name)}</span>
+      {/* MIX-v3: the icon moved to the meta row; the name wraps to two lines (CSS clamp) instead of a 14-character cut */}
+      <span className="mx-name-text" data-testid="mixer-name-text">{shortStripName(track.name, STRIP_NAME_CHARS)}</span>
     </h4>
   )
 }
@@ -585,7 +611,39 @@ function SoloButton({ track, setWhy }: { track: MusicSection['tracks'][number]; 
   )
 }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+/**
+ * MIX-v3 (items 26 + 27): input trim and polarity on the face of the strip, above the inserts (signal order). Trim is a value chip
+ * (click to type -24..+24 dB; the drag knob stays in the strip menu), Ø inverts polarity. Both are the existing `setTrack` fields,
+ * one command and one undo step each; a refusal (a locked strip) shows its reason. Strips without the field show nothing.
+ */
+function StripInputRow({ track, trim, setWhy }: { track: MixTrack; trim: number; setWhy: (w: string | null) => void }): React.JSX.Element | null {
+  const hasTrim = track.type === 'audio'
+  const hasInvert = !INSTRUMENT_HOST_TRACK_TYPES.includes(track.type)
+  if (!hasTrim && !hasInvert) return <div className="mx-input mx-input-empty" data-testid="mixer-input-row" aria-hidden="true" />
+  return (
+    <div className="mx-input" data-testid="mixer-input-row" role="group" aria-label={`${track.name} input`}>
+      {hasTrim ? (
+        <ValueEntry
+          testId="mixer-trim-value" label={`${track.name} input trim`} text={`${trim > 0 ? '+' : ''}${trim.toFixed(1)} dB`} hint="dB from -24 to +24, such as -6 or +3"
+          onApply={(raw) => {
+            const v = parseDbInput(raw)
+            if (v === null || !Number.isFinite(v)) return false
+            const db = Math.round(Math.max(-24, Math.min(24, v)) * 10) / 10
+            if (db !== (track.inputTrimDb ?? 0)) setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: db }))
+            return true
+          }}
+        />
+      ) : <span className="mx-input-gap" aria-hidden="true" />}
+      {hasInvert ? (
+        <Button className="mu-toggle mx-invert" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title={track.invert ? 'Polarity inverted. Click to restore.' : 'Invert polarity'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, invert: !track.invert }))}>
+          Ø
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+function TrackStrip({ section, track, number, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; number: number; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
   // PARITY-DAW-track-punch: always show R on audio strips. Live arm IPC is editor-only (audio:rec:*);
@@ -636,7 +694,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
-      <StripName track={track} selected={selected} />
+      <StripMeta track={track} number={number} pinned={pinIndex >= 0} />
+      <StripName track={track} selected={selected} number={number} />
+      {docked ? null : <StripInputRow track={track} trim={trim} setWhy={setWhy} />}
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
           window (editor window only: plugin hosting is not reachable from pop-outs). */}
       <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
@@ -653,10 +713,14 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         <StripMeters id={track.id} name={track.name} />
         <VcaMemberChip section={section} trackId={track.id} />
       </div>
-      <ValueEntry
-        testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
-        onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
-      />
+      <div className="mx-db-row">
+        <ValueEntry
+          testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
+          onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
+        />
+        {/* MIX-v3 (item 15): the selected strip names its fine mode, as on MixerV3.png; the behaviour is the fader's own Ctrl/Cmd rule */}
+        {selected && !docked ? <span className="mx-fine-tag" data-testid="mixer-fine-tag" title="Fine adjustment: Ctrl/Cmd-drag, Ctrl/Cmd-wheel or Ctrl/Cmd-arrow keys. Double-click the fader for 0 dB.">fine</span> : null}
+      </div>
       <AutomationModeButton target={track.id} name={track.name} testId="mixer-automation-mode" />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
@@ -857,6 +921,15 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       // A new macro sits at 100% on the current levels; moving it down fades the picked strips together (up to 24 dB).
       musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, value: 1, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
     } },
+    // MIX-v3: held commands on the selected strips (the strip face has the same per-strip controls: fader double-click, Ø).
+    'music.mixerResetFaders': { run: () => {
+      const cmd = resetFadersCommand(sectionRef.current.tracks, selectionRef.current, FADER_STRIP_TYPES)
+      if (cmd) musicCommand(cmd)
+    } },
+    'music.mixerInvertPolarity': { run: () => {
+      const cmd = invertPolarityCommand(sectionRef.current.tracks, selectionRef.current, INSTRUMENT_HOST_TRACK_TYPES)
+      if (cmd) musicCommand(cmd)
+    } },
     'music.modulation': { run: () => setModulationOpen(true) },
     // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
     'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
@@ -1008,6 +1081,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
             key={t.id}
             section={section}
             track={t}
+            number={idx + 1}
             ordinal={section.tracks.slice(0, idx).filter((x) => x.type === 'audio').length}
             db={levelOf(t.id, t.gainDb)}
             selected={selection.has(t.id)}

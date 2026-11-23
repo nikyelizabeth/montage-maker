@@ -159,6 +159,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip',
     // R12b-G4: VCA groups (no summing, folded into members for playback and export) and mixer macros; the Mixer registers both.
     'music.addVca', 'music.addMacro',
+    // MIX-v3-names-fader-trim: reset selected faders / invert polarity of selected strips (setTrack fields that already work; Mixer registers both).
+    'music.mixerResetFaders', 'music.mixerInvertPolarity',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

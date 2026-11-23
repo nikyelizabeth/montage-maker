@@ -1,13 +1,12 @@
-# CODEX-REPORT: UIREVIEW-AU-mix-tools-fix
+# CODEX-REPORT: MIX-v3-names-fader-trim
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changed (the Mix assistant still waits for a production analysis feed, a separate task); no regression.
+Journey status: Music Mix view — no stage regressed; strips get readable two-line names + track numbers, a visible input trim / polarity row, and a fader double-click reset that is one undo step. No audio behaviour changed.
 
-- Verdict **PASS** (0 high, 0 medium, 4 low). Round-1 findings M1, M2 and L1–L4 are verified fixed in code and the DOM tests.
-- Low items (stale status line, Apply above its list, "Master · Master" label, help page order) are in ONE polish file: planning/queue-hold/2200a12eb-POLISH-AU-mix-tools.md. Review-loop cap, so no new fix round.
-- Harness paused (NO-APP-HARNESS): the theme shots and the 1280x800/1366x768 pixel checks are untested and owed in the polish file.
-- No product code changed. No tests run (review-only task).
-
-Full report: `planning/reports/UIREVIEW-AU-mix-tools-fix.md`.
+- Head: meta row (# · icon · type tag · ❄ frozen · pin) + 2-line name clamp (no `K…`). Fader: dbl-click commits at once, thumb press no jump, "fine" tag on the selected strip (Ctrl/Cmd fine kept; Alt = selection). Trim chip (audio) + Ø (audio/group/return) on the strip face; Ø left the strip menu.
+- Held commands `music.mixerResetFaders`, `music.mixerInvertPolarity` (Ctrl K, one undo step, locked strips skipped). Deviation: two ids added to `HELD_ID` in src/shared/automation/commandMeta.ts (outside Owns) so they stay held.
+- Tests: typecheck clean; mixerV3Strip + neighbours 14/14; gate set 131/131; full suite in three globs green after fixing 3 new-id failures (command map doc, ui:inventory, studioNav list); build ok.
+- Harness paused (NO-APP-HARNESS): no app shots; UIREVIEW 2160a01a (hold) judges from code/tests.
+- Full report: planning/reports/MIX-v3-names-fader-trim.md

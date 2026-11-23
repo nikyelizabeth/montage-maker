@@ -34,6 +34,15 @@ const THUMB_H = 10
 const kindOf =(t: string): PointerKind => (t === 'touch' ? 'touch' : t === 'pen' ? 'pen' : 'mouse')
 
 /**
+ * MIX-v3: true when a pointer at `pointerFrac` sits on the thumb drawn at `valueFrac` (both 0..1 along a track of `lenPx`).
+ * A mouse press on the thumb grabs it without jumping, so a double-click on the thumb is one reset (one undo step).
+ */
+export function onThumb(pointerFrac: number, valueFrac: number, lenPx: number, thumbPx = THUMB_H): boolean {
+  if (!(lenPx > 0)) return false
+  return Math.abs(pointerFrac - valueFrac) * Math.max(1, lenPx - thumbPx) <= thumbPx / 2 + 2
+}
+
+/**
  * Keyboard-accessible slider (fader/pan). Arrow keys step, Shift is 10x, Ctrl/Cmd a fine step, Home/End jump, double-click resets,
  * the wheel nudges (Ctrl/Cmd fine). Pointer drags (mouse, pen, touch, several pointers at once) run through the pure rules in
  * `shared/mixerFeel.ts`: a mouse click jumps to the pointer, touch and pen wait for a grab threshold, and Ctrl/Cmd drags fine.
@@ -83,13 +92,15 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
         if (wheelIdle.current) clearTimeout(wheelIdle.current)
         wheelIdle.current = setTimeout(() => { wheelIdle.current = null; p.onEnd?.() }, 350)
       }}
-      onDoubleClick={() => p.onChange(p.reset, false)}
+      // MIX-v3: the reset ends its own gesture so it commits at once (one undo step), even though its pointer-up came first
+      onDoubleClick={() => { drag.current = null; p.onChange(p.reset, false); p.onEnd?.() }}
       onPointerDown={(e) => {
         const s = sampleOf(e)
         if (!s || drag.current) return
         e.currentTarget.setPointerCapture(e.pointerId)
-        // a mouse click jumps to the pointer at once; touch and pen wait for the grab threshold (see dragMove)
-        const jump = s.kind === 'mouse' && !s.fine
+        // a mouse click beside the thumb jumps to the pointer at once; a press on the thumb grabs it without a jump (so the
+        // second press of a double-click, now on the thumb, adds no step); touch and pen wait for the grab threshold (see dragMove)
+        const jump = s.kind === 'mouse' && !s.fine && !(p.vertical && onThumb(s.frac, frac, s.lenPx))
         drag.current = dragBegin(s, jump ? s.frac : frac)
         if (jump) apply(s.frac, e.altKey)
       }}

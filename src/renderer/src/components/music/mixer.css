@@ -293,6 +293,26 @@
   .mixer .mixer-tools[data-mode='docked'] { max-height: 200px; }
   .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: 150px; }
 }
+/* MIX-v3-names-fader-trim (MixerV3.png head): slim meta row (# · icon · type tag · frozen · pin) above a two-line name that is
+   never cut to "K…"; the name block always reserves two lines so fader rows line up across strips. */
+.mixer .mx-meta { align-self: stretch; display: flex; align-items: center; gap: 3px; min-height: 14px; font-size: var(--font-xs); line-height: 1; color: var(--muted); overflow: hidden; }
+.mixer .mx-num { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mixer .mx-meta-icon { font-size: var(--font-xs); }
+.mixer .mx-meta-tag { padding: 0 2px; border: 1px solid var(--border); border-radius: 3px; font-size: var(--font-xs); line-height: 1.1; }
+.mixer .mx-meta-frozen { color: var(--accent); border-color: currentColor; }
+.mixer .mx-meta-pin { margin-left: auto; color: var(--accent); flex: none; }
+.mixer .mx-name,
+.mixer.narrow .mx-name { white-space: normal; text-overflow: clip; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }
+.mixer.narrow .mx-name { max-width: 100%; }
+.mixer.docked .mx-meta { display: none; }
+/* Input trim (value chip) + polarity on the strip face; the same height on every strip (empty on instrument strips). */
+.mixer .mx-input { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 2px; min-height: 20px; }
+.mixer .mx-input .mx-value { font-size: var(--font-xs); padding: 0 2px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mixer .mx-input .mx-value-edit { width: 100%; min-width: 0; box-sizing: border-box; font-size: var(--font-xs); }
+.mixer .mx-input .mx-invert { flex: none; min-width: 0; padding: 0 4px; }
+.mixer .mx-db-row { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 3px; }
+.mixer .mx-fine-tag { font-size: var(--font-xs); color: var(--muted); }
+.mixer.narrow .mx-fine-tag { display: none; }
 /* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }

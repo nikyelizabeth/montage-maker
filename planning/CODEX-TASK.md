@@ -1,48 +1,58 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (MX-clip-launcher cp1-3)
-Done: model + schedule + setLauncher + Session grid UI; typecheck, 13 launcher tests, 138 gate tests pass
-Next action: none here; export-through-graph and live launch are queued as 2300a13b-MX-clip-launcher-playback
+﻿## STATE (updated 2026-11-23 by claude-opus)
+Last commit: (this commit) MIX-v3-names-fader-trim
+Done: cp1 head/names, cp2 fader reset/fine/value, cp3 trim+polarity+freeze visible, cp4 commands + gate tests, cp5 report
+Next action: none — UIREVIEW 2160a01a (in hold) can run
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's
 
 # Task
 
 Status: done
-Id: MX-clip-launcher
-Release: 1.8.7
-Lane: A
 Model: opus
-Agents: claude
-Size: large
-Overlap-ok: yes
-Depends: MX-contract
-Owns: src/shared/music/ clip-launcher model (scenes/slots, quantized launch, follow actions first slice); native/session scheduling hooks only as needed on existing timebase; src/renderer Music clip-launcher view only; test/clip-launcher*.test.ts; docs/MAP.md if regenerated; planning/reports/MX-clip-launcher.md
-Must-not-touch: other MX-* UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; Ableton Link GPL; second clock; launcher record-to-arrangement (deferred); hardware settings
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/clip-launcher*.test.ts; deterministic launch/export fixtures; native via hw.ps1 if scheduling touched
-Patent: none known â€” record if any
+Agents: claude-opus
+Id: MIX-v3-names-fader-trim
+Release: mixer-v3
+Lane: A
+Size: medium
+Depends: 
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-names-fader-trim.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
 
 # Goal
-Ship a **first useful clip launcher** (MS-2 slice): scene/slot grid, quantized launch, follow actions, crash-safe slot state, deterministic export of launched arrangement material. Fold drafts 508024â€“508025 + 508028 / hold 5099gâ€“h + 5099k. **Not** in this Id: record-into-arrangement depth (508026â€“508027 â†’ 90-DEFERRED).
+Mixer V3 Phase 1 slice â€” Top-30 items **1, 15, 26, 27**: Readable strip names + track numbers; fader numeric / dbl-click reset / fine; visible input trim + polarity; freeze chip.
+Boards: MixerV3.png, MixerV3-light.png, MixerV3-compact.png.
+Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
+Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
 
-# Acceptance
-- Same timebase as arrangement (no second clock); undo/save/reopen; protected encryption.
-- Quantize/follow behaviour fixture-tested; honest empty/error states.
-- Behind `musicStudio`; nothing in exposed-commands.json; no Ableton Link GPL code.
+## Checkpoints
+1. Two-line readable strip names + track # / pin / icon / group meta row match MixerV3.png (no truncated Kâ€¦ at 1920). Done when: harness Mirage+Light 1920 + compact 1366 shots committed and compared.
+2. Fader shows numeric value; double-click resets; fine-drag (modifier) works; one undo each via musicCommand. Done when: unit/render test + harness.
+3. Input trim + polarity controls visible on strip/inspector (existing audio paths; surface only). Freeze chip visible when frozen. Done when: shots show chrome; unfinished Phase-2 controls not clickable.
+4. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
+5. Report planning/reports/MIX-v3-names-fader-trim.md with fidelity table vs boards; git add -f shots.
 
-# Done when
-Targeted tests quote real output; typecheck green; ledger gaps for launcher first slice closed.
-
-# Checkpoints
-1. Audit MX-contract + transport/timebase. Done when patch plan written.
-2. Implement model + schedule + UI. Done when acceptance fixtures pass.
-3. Typecheck + tests; MAP; commit.
-
-# Manager rules (1.8.7 Music expansion)
-- Additive only; no RT alloc/lock; no GPL Link; OWNER-PRESENT for real MIDI controllers if used.
-- PREP version = next after 1.8.6 (ask manager if unclear).
+## Platform fit
+- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
+- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
+- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
+- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
+- New shared pattern?: no
+- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
+- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
+- Map: update ui inventory if new commands/panels
+- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
 
 # Manager decisions
-- Merge launcher-model/schedule/ui; defer record/arrangement to 1.8.7b.
+- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
+- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
+- After this task: UIREVIEW 2160a01a-UIREVIEW-MIX-v3-names-fader-trim (queued in hold). Review-loop cap applies.
 
-## Manager notes
-- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.
+# Done when
+All checkpoints green; Status done; UIREVIEW can run.
+
+## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
+- video clips keep their filmstrip thumbnails;
+- audio clips keep their waveforms (readable at every track height, scaled with zoom);
+- MIDI clips keep their note previews;
+- drum clips keep their step/hit previews.
+A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.

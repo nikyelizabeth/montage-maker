@@ -2,6 +2,15 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 strip head, fader entry, input row (MIX-v3-names-fader-trim)
+- Task: MIX-v3-names-fader-trim (MixerV3.png / -light / -compact, Top-30 items 1, 15, 26, 27)
+- Decision: strip head = slim meta row (track # = position in the song, icon, one-letter type tag G/R/M/D, ❄ when frozen, pin mark) + name clamped to two lines (no 14-character "K…" cut). Board's drag handle "⠿" not drawn: strips cannot be reordered by drag yet (honest UI). Board's note line under the name (item 8) is out of this slice.
+- Decision: fine mode stays Ctrl/Cmd (drag, wheel, arrows) — the board's status hint says "Alt-drag", but Alt already means "apply to all selected strips" (MX-1b); the selected strip shows a "fine" tag next to its dB value as on the board.
+- Decision: input trim (audio strips, value chip, click to type) and polarity Ø (audio/group/return strips) moved onto the strip face above the inserts; Ø removed from the strip menu (one control per command). Trim drag knob stays in the strip menu. Instrument strips keep an empty row so faders line up.
+- Decision: a mouse press on the fader thumb grabs without jumping, so a double-click on the thumb is one reset = one undo step.
+- Tier: Primary (head, fader value, Ø, trim chip) / Secondary (Ctrl K: Reset selected faders, Invert polarity of selected strips, held from automation)
+- Evidence: test/mixerV3Strip.test.tsx; planning/reports/MIX-v3-names-fader-trim.md (harness paused: no app shots)
+
 ## FIX-instrument-discoverability: Instrument button on instrument/MIDI/drum track headers
 - Task: FIX-instrument-discoverability
 - Decision: Arrange track headers and the track inspector show an "Instrument" button (preset name, "Sampler" when zones exist, "Drum Rack" for drum tracks). It opens the existing InstrumentPicker + SamplerEditor in a dialog (same setInstrument command); drum tracks open the Drum Rack tab. Piano-roll menu entries stay. Hidden on compact lanes so names are not truncated further.

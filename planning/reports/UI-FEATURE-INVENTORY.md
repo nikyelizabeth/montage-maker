@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 537
+- commands: 541
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 286
+- commandSearchOnly: 290
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -122,6 +122,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Show suggested cuts | combined.assistCuts | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
 | Show footage coverage | combined.assistCoverage | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
 | Show song hits | combined.assistHits | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
+| Auto Montage… | combined.autoMontage | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Ctrl K only |
 | Next suggested cut | combined.assistNext | Ctrl K only |  | global | unlocked, studio:combined | shared | A | Ctrl K only |
 | Accept suggested cut | combined.assistAccept | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Suggested cut card |
 | Dismiss suggested cut | combined.assistDismiss | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Suggested cut card |
@@ -202,10 +203,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Add VCA | music.addVca | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Switch mix A/B | music.mixAb | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Snapshots |
 | Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
+| Reset selected faders to 0 dB | music.mixerResetFaders | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Invert polarity of selected strips | music.mixerInvertPolarity | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
-| Edit expression… | expr.edit | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions (Music Video, Labs) |
-| Turn expressions on | expr.enable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions › On |
-| Turn expressions off | expr.disable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › Expressions › On |
 | Modulate picture… | music.modulatePicture | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | music | - | Modulation dialog › modulator card (Music Video, Labs) |
 | Edit expression… | expr.edit | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions (Music Video, Labs) |
 | Turn expressions on | expr.enable | Ctrl K only |  | music | unlocked, studio:combined, labs:picture-modulation, project-writable | shared | - | Modulation dialog › Expressions › On (Music Video, Labs) |
@@ -234,6 +234,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Edit mode: Shuffle | music.editModeShuffle | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Edit mode: Spot | music.editModeSpot | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Spot clip… | music.spotClip | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Audio quantize… | music.audioQuantize | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Music Studio audio clip menu |
 | Fit to length… | music.fitToLength | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Music Studio audio clip menu |
 | Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip anchor… | music.clipAnchor | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -620,7 +621,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 286 of 537 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 290 of 541 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -706,6 +707,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - combined.assistCuts (Show suggested cuts)
   - combined.assistCoverage (Show footage coverage)
   - combined.assistHits (Show song hits)
+  - combined.autoMontage (Auto Montage…)
   - combined.assistNext (Next suggested cut)
   - combined.assistAccept (Accept suggested cut)
   - combined.assistDismiss (Dismiss suggested cut)
@@ -745,6 +747,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addVca (Add VCA)
   - music.mixAb (Switch mix A/B)
   - music.addMacro (Add mixer macro)
+  - music.mixerResetFaders (Reset selected faders to 0 dB)
+  - music.mixerInvertPolarity (Invert polarity of selected strips)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
   - expr.edit (Edit expression…)
@@ -791,6 +795,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editModeShuffle (Edit mode: Shuffle)
   - music.editModeSpot (Edit mode: Spot)
   - music.spotClip (Spot clip…)
+  - music.audioQuantize (Audio quantize…)
   - music.fitToLength (Fit to length…)
   - music.clipSlip (Clip source offset…)
   - music.clipAnchor (Clip anchor…)

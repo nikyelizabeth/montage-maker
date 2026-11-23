@@ -1622,6 +1622,20 @@
     "local": false,
     "menu": []
   },
+  "music.mixerResetFaders": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerInvertPolarity": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.modulation": {
     "shortcut": null,
     "also": [],
