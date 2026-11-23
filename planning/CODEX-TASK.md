@@ -1,28 +1,51 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by claude)
+Last commit: see git log (EXPR core)
+Done: CP1 licence plan (own code only), CP2 core interpreter + bindings + 7 tests
+Next action: EXPRb in planning/queue (persistence, UI field, commands, audio wiring)
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: FIX-instrument-button-look
+Id: EXPR
 Release: 1.8.4b
 Lane: A
-Model: sonnet
-Agents: claude
-Size: small
+Model: opus
+Agents: claude,cursor
+Size: large
 Overlap-ok: yes
-Depends: FIX-instrument-discoverability-shots
-Owns: the track-header instrument button component + its css; the harness check from FIX-instrument-discoverability-shots (re-shoot)
-Must-not-touch: native/; project format; stable data; mixer files; themes/tokens (owner: no theme changes)
+Depends: 3D-scene-render
+Owns: src/shared/expressions/ (new: sandbox interpreter, AST, budgets, seeded wiggle, bindings to animatable props + universal modulation audio-envelope, README); src/renderer/src/components/expressions/ (expr UI only); src/shared/commands.ts (expr commands); test/expressions*.test.ts; planning/app/shots/expr-* via harness; docs/DEPENDENCIES.md if any permissive dep; docs/MAP.md if regenerated; planning/reports/EXPR.md
+Must-not-touch: 3D-UI / NODE-comp renderer trees; docs/help (lane B); docs/automation/exposed-commands.json; eval/Function of arbitrary project JS outside sandbox; file/network/process APIs in interpreter; stable checkout/data; runner scripts; AE-compatible dialect claims
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/expressions*.test.ts; fixtures: sandbox deny file/network/process, budget exceeded, deterministic wiggle seed, binding round-trip, fuzz malformed source; harness for UI; full suite before final if CSS/tokens
+Patent: none known â€” AE dialect clone stays deferred
 
-## Why (manager reading instrument-button-headers-mirage-1366x768.png, 2026-11-23 00:03)
-The new control works and the popover is good (search, Instrument select, Sampler / zones). But on the track header it reads as plain grey text ("Keys", "Drum Rack") next to the volume. It doesn't look clickable, so it doesn't solve the discoverability problem the owner approved it for.
+# Goal
+Ship **sandboxed expressions**: own safe interpreter (no `eval`/`Function` outside sandbox), property bindings including audio-envelope via universal modulation, and UI. Fold old 4998v/w/x. Licence: own code or MIT/BSD/Apache/ISC only.
 
-## Goal
-1. Render it with the existing Button/chip component (compact size):
-   - an instrument icon (keys / drums glyph from the existing track icon set);
-   - the instrument name;
-   - a "â–¾" caret;
-   - a hover and focus style;
-   - the tooltip "Choose instrument / sampler".
-   Use only existing theme tokens.
-2. Keep the header height and don't truncate the track name. At 1366, the chip may shrink to icon + short name.
-3. Re-run the check. Read the Mirage + Light shots at 1920 and 1366. Done when it is clearly a button in every theme.
-Self-review (small UI task). Report planning/reports/FIX-instrument-button-look.md.
+# Acceptance
+- Interpreter has step/depth/time budgets; no file/network/process/global escape; deterministic seeded `wiggle`.
+- Bindings attach to animatable properties; undoable enable/disable; errors surface in UI without crashing render.
+- UI: expression field + enable; â€œ?â€ for help; never advertise AE-compatible dialect.
+- Protected: expression temps sealed; decoy denied.
+- DEPENDENCIES.md if any dep; paid/restricted â†’ DEFERRED row, not built.
+
+# Done when
+Sandbox tests quote real denials; UI harness evidence; ready for UIREVIEW-EXPR.
+
+# Checkpoints
+1. Confirm Owns disjoint; licence plan. Done when written.
+2. Implement interpreter + bindings + UI. Done when fixtures pass.
+3. Typecheck + tests + harness; commit.
+
+# Manager rules (1.8.4b 3D + node + expressions)
+- Additive only; protected plaintext forbidden; expressions sandboxed; no GPL/AGPL; no network without opt-in.
+- RT audio never waits; nothing in exposed-commands.json; decoy unchanged.
+- PREP asks manager for runner version; R Depends PREP + R-release-1.8.4.
+
+# Manager decisions
+- Merge 4998v/w/x; own dialect only; AE clone needs attorney (90-DEFERRED).
+
+## Manager notes
+- 3D-scene-render-b left CP4 (GPU) gated; build on the CPU/software path and keep GPU-only parts behind the same gate. Shared ui components; run test/ui/qaUi.test.ts before finishing.
