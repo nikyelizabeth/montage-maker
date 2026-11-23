@@ -20,6 +20,18 @@ The **LUFS** card beside the Master strip shows how loud the whole mix is, measu
 
 The three bars are M, S and I. Until the measuring runs, every value shows **—**: the card never guesses.
 
+### Loudness history
+
+Under the rows, a small line draws the short-term loudness (**S**) of the last two minutes, one point per second. The **Mastering** console (Mix page header › **CONSOLE › Mastering**) shows the same history larger, in a **Loudness history** card with **Integrated**, **Short** and **TP** under it, plus **Measure** and **Clear history**.
+
+- The line only has points while the measuring runs; nothing is drawn from guesses.
+- Starting a new measurement clears the line. **Clear history** (or **Ctrl K › Clear loudness history**) clears just the drawing: the measurement keeps running and **I** is not reset.
+- The history is not saved with the project.
+
+### Pk and RMS under each strip
+
+Under the meters of each wide strip, a small row shows **Pk** (the peak hold, in dBFS) and **RMS** (the average level of the louder channel). Clicking the red clip bar above resets the peak hold too. The Master strip shows **Pk** only; its **RMS** shows **—** because the engine does not report a master RMS (use the LUFS card for the master). Docked, narrow strips leave the row out.
+
 Measuring runs outside the audio engine's playback thread and never changes the sound or an export.
 
 ### Choose the target
@@ -89,7 +101,7 @@ The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layo
 | --- | --- |
 | **Mixing** | Nothing: the full console. |
 | **Recording** | **Rec armed ×N** (how many tracks are armed right now), **Punch**, **Punch in**, **Punch out**, **Record source…**, **Recorder & inputs…** (opens Tools) and **Talkback**. Cue 1–4 stay on the monitoring bar; arm tracks with **R** on each strip. |
-| **Mastering** | The master's effect chain in order (bypassed effects are marked), **Effects on Master…**, **Mix / Reference** and **Mastering tools…**. The loudness card stays beside the Master strip. |
+| **Mastering** | The master's effect chain in order (bypassed effects are marked), **Effects on Master…**, **Mix / Reference** and **Mastering tools…**, then the **Loudness history** card (see above). The LUFS card stays beside the Master strip. |
 | **Live** | Larger **M**, **S** and **R** buttons, the channel list, and **mix focus**: the Add row steps aside. **Esc** or **Exit focus** turns mix focus off and you stay in Live (large buttons, scenes and banks remain); click **Live** again to turn focus back on. If a VCA spill is open, the first **Esc** closes the spill and the next one leaves focus. To leave Live, pick another workspace. **Scenes** are your saved mixes (see [mixer snapshots](mixer-snapshots.md)): click one to recall it (one undo step), **+ Scene** saves the current mix. **Bank** buttons jump to channels 1–8, 9–16 and so on. |
 | **Vocal** | The channel list, a button for each vocal channel (names with Vox, Vocal, Lead vocal, Double, Harmony, BV…) and **Vocal chain…**, which opens the inserts of the selected channel. Effect presets are in each effect's editor. |
 

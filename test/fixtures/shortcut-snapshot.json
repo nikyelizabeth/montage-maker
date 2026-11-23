@@ -1720,6 +1720,13 @@
     "local": false,
     "menu": []
   },
+  "music.loudnessHistoryClear": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerCopySettings": {
     "shortcut": null,
     "also": [],

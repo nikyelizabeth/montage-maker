@@ -16,6 +16,7 @@ import { INSERT_NAMES } from './fx/insertEditorModel'
 import { openStripSlots } from './InsertStrip'
 import { mixerNavState, setChannelNavOpen } from './mixerNav'
 import { snapshotPills } from './mixSnapshotPills'
+import { LoudnessHistoryCard } from './mixerViews'
 import {
   CONSOLES, LATER_CONSOLES, MORE_CONSOLES, PRIMARY_CONSOLES, consoleLayout, initialConsoleState, leaveFocus, liveBanks, navOnSwitch, parseConsole,
   pickConsole, vocalChannels, type ConsoleId, type ConsoleState,
@@ -186,8 +187,9 @@ export function ConsolePanel(p: { section: MusicSection; channels: readonly Cons
           <Button data-testid="mixer-master-effects" title="Open the master's inserts" onClick={() => openStripSlots('@master')}>Effects on Master…</Button>
           <Button data-testid="mixer-master-ref" title="Switch the mastering compare between the mix and the reference (reference playback is not finished yet; loudness match still applies)" onClick={() => void runCommand('music.masteringReferenceAB')}>Mix / Reference</Button>
           <Button data-testid="mixer-master-tools" title="Mastering, meters and loudness targets (Tools)" onClick={openTools}>Mastering tools…</Button>
-          <span className="small muted">Loudness history is beside the Master strip</span>
         </div>
+        {/* MIX-v3-meters-loudness: LOUDNESS HISTORY card (MixerV3-mastering.png), engine readings only. */}
+        <LoudnessHistoryCard />
       </section>
     )
   }

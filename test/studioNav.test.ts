@@ -175,6 +175,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.mixerCustomize', 'music.mixerCopySettings', 'music.mixerPasteSettings', 'music.mixerPasteSpecial',
     // MIX-v3-sends-inserts: move the effect being edited earlier / later (InsertStrip.tsx registers them with the strips).
     'music.fxMoveEarlier', 'music.fxMoveLater',
+    // MIX-v3-meters-loudness: clear the drawn master loudness history (view only; mixerViews.tsx registers it with the loudness card).
+    'music.loudnessHistoryClear',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

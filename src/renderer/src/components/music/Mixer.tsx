@@ -289,6 +289,44 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
   )
 }
 
+/** "-12.1" / "+0.4" / "-inf" for the compact Pk / RMS row (unit named by the row's title). */
+export const pkRmsText = (db: number): string => (Number.isFinite(db) && db > -120 ? dbLabel(db) : '-inf')
+
+/**
+ * MIX-v3-meters-loudness (MixerV3.png): the visible Pk / RMS row under the meters. Pk is the strip's post-fader peak hold (the
+ * clip latch resets it), RMS the louder channel's RMS, both from the engine's per-block reports. The full spoken readouts stay
+ * in StripMeters; this row is a visual summary only (hidden from assistive tech, hidden on docked strips by CSS).
+ */
+function StripPkRms({ id }: { id: string }): React.JSX.Element {
+  const lv = useStripLevel(id)
+  return (
+    <div className="mx-pkrms" data-testid="mixer-pkrms" aria-hidden="true" title="Pk: peak hold (dBFS, reset with the clip bar) · RMS: average level (dBFS)">
+      <span className="mx-pkrms-pk">Pk {pkRmsText(lv.hold.db)}</span>
+      <span className="mx-pkrms-rms">RMS {pkRmsText(lv.rmsDb)}</span>
+    </div>
+  )
+}
+
+/** Master's Pk / RMS row: Pk is the master output peak hold; the engine reports no master RMS, so RMS shows "—" (never invented). */
+function MasterPkRms(): React.JSX.Element {
+  const [hold, setHold] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 })
+  useEffect(
+    () =>
+      onAudioMeters((m) => {
+        const db = toDb(Number((m as { outputPeak?: number }).outputPeak) || 0)
+        const now = Date.now()
+        setHold((h) => (db >= h.db || now - h.at > HOLD_MS ? { db, at: now } : h))
+      }),
+    []
+  )
+  return (
+    <div className="mx-pkrms" data-testid="mixer-master-pkrms" aria-hidden="true" title="Pk: master output peak hold (dBFS) · RMS: not reported for the master; see the LUFS card">
+      <span className="mx-pkrms-pk">Pk {pkRmsText(hold.db)}</span>
+      <span className="mx-pkrms-rms">RMS —</span>
+    </div>
+  )
+}
+
 interface FaderGesture { starts: Record<string, number>; latest: Record<string, number> }
 
 type MixTrack = MusicSection['tracks'][number]
@@ -771,6 +809,7 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
         <StripMeters id={track.id} name={track.name} />
         <VcaMemberChip section={section} trackId={track.id} />
       </div>
+      <StripPkRms id={track.id} />
       <div className="mx-db-row">
         <ValueEntry
           testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
@@ -882,6 +921,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate, docked, narro
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />
       </div>
+      <MasterPkRms />
       <ValueEntry
         testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}

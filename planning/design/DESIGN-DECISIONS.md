@@ -2,6 +2,14 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 Pk/RMS row + master loudness history (MIX-v3-meters-loudness)
+- Task: MIX-v3-meters-loudness (MixerV3.png, MixerV3-mastering.png; Top-30 items 13, 14)
+- Decision: peak L/R bars, peak hold, RMS bar and the clip latch (click = reset clip, count, max, hold) already existed on strips; this task adds the board's visible **Pk / RMS** text row under the meters (wide strips; docked/narrow strips keep only the spoken readouts). Clip stays the existing red bar above the readouts (board "clip LED").
+- Decision: Master shows **Pk** (output peak hold) and **RMS —**: the engine reports no master RMS, so nothing is invented (board shows a number). Master clip latch stays a ghost slot for the same reason.
+- Decision: loudness history = the engine's short-term LUFS, one point per second, last 2 minutes, memory only (never in the project). Drawn as a small line in the LUFS card beside Master (board: "Master strip + Mastering dock") and as the **Loudness history** card (sparkline + Integrated / Short / TP, Measure, Clear history) in the Mastering console panel. A new measurement clears it; Clear history clears only the drawing.
+- Deviation (Flexible): board puts Master chain | Loudness history | Reference comparison in three columns of the bottom dock; the Mastering console panel stacks the chain row and the history card (the dock tab row does not exist yet). Reference comparison (Match LUFS / Width / Tone) is not built here (Phase 2 / MIX-v3.1-master-loud).
+- Evidence: test/mixerV3MetersLoudness.test.tsx; planning/reports/MIX-v3-meters-loudness.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 strip sends (dest, dB, Pre/Post) + insert BYP / reorder (MIX-v3-sends-inserts)
 - Task: MIX-v3-sends-inserts (MixerV3.png, MixerV3-inspector.png; Top-30 items 11, 12)
 - Decision: standard-width (wide) Mix strips show each send as two lines: destination + dB number, then a Pre/Post toggle beside the level bar (board: "Reverb -18.0 / Post-fader · → Reverb / bar"). The "→ Reverb" echo is dropped (the name is on the line above; 92 px strip). Pre is drawn in the warn colour so a cue-safe send stands out. Narrow (64 px) and docked strips keep the plain bars (the board's compact layout collapses sends anyway). All wide strips reserve the same send height (70 px) so faders still line up.

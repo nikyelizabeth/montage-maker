@@ -1,10 +1,10 @@
-# CODEX-REPORT: UIREVIEW-MIX-v3-sends-inserts
+# CODEX-REPORT: MIX-v3-meters-loudness
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/UIREVIEW-MIX-v3-sends-inserts.md
+Full report: planning/reports/MIX-v3-meters-loudness.md
 
-Journey status: Music mix journey unchanged (review only).
+Journey status: Music mix journey unchanged and passing (display only).
 
-Verdict PASS: no high/medium differences vs MixerV3.png / MixerV3-inspector.png. 10 lows for the manager (locked-strip BYP/drag not disabled like Pre/Post, BYP invisible on touch, dB not mono, 70 px send area unverified at 1366×768, inspector column / send highlight / slot search are other items). Judged from code + boards; harness paused, no app shots. No fix task queued. Next: manager SIGNOFF.
+Strips get a visible Pk / RMS row (engine peak hold + RMS; master Pk only, RMS "—" because the engine has no master RMS). Master loudness history (engine short-term LUFS, 1/s, 2 min, memory only) drawn in the LUFS card and as a Loudness history card (Integrated / Short / TP, Measure, Clear history) in the Mastering console. Held command music.loudnessHistoryClear. typecheck ok, mixerV3MetersLoudness 4/4, gate set 140 pass, full suite 0 fail, build ok; harness paused (no app shots). Next: UIREVIEW 2160a09a.
