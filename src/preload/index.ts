@@ -1171,6 +1171,8 @@ const api = {
     render: {
       start: (section: unknown, refs: Record<string, string>, request: unknown): Promise<unknown> => ipcRenderer.invoke('audio:render:start', section, refs, request)
     },
+    /** POST-delivery-wiring: save the post cue sheet (CSV or text) through the save dialog; sealed `.mmenc` when the project is protected. Reply `{ ok, file, sealed }`, `{ ok: false, cancelled: true }` or `{ ok: false, error }`. */
+    saveCueSheet: (kind: 'csv' | 'txt', text: string, base: string): Promise<unknown> => ipcRenderer.invoke('postCue:save', kind, text, base),
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
       /** DAW-D16b: `mode` 'realtime' records the track while the transport plays it (forced by main for real-time-only inserts). */

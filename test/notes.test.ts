@@ -77,7 +77,7 @@ test('protected project: the sealed file and the sealed autosave hold no plainte
 
 /** Notes are read only where they are edited, shown, saved or exported by the user: nowhere that feeds recents, tooltips, titles, search indexes or the export. */
 test('only the notes code touches project.notes', () => {
-  const allowed = new Set(['shared/montage/notes.ts', 'shared/montage/migrate.ts', 'shared/oplayer/defs.ts', 'shared/oplayer/plan.ts','shared/types.ts', 'renderer/src/store/notesEdits.ts', 'renderer/src/components/NotesPanel.tsx', 'renderer/src/components/montageSections.tsx'])
+  const allowed = new Set(['shared/montage/notes.ts', 'shared/montage/migrate.ts', 'shared/oplayer/defs.ts', 'shared/oplayer/plan.ts','shared/types.ts', 'renderer/src/store/notesEdits.ts', 'renderer/src/components/NotesPanel.tsx', 'renderer/src/components/montageSections.tsx', 'shared/music/postCueSheet.ts' /* a cue's own `notes` text in the user's cue sheet, not project.notes */])
   const root = path.join(process.cwd(), 'src')
   const hits: string[] = []
   const walk = (dir: string): void => {

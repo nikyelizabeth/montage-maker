@@ -208,6 +208,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.postCueSheet',
+    name: 'Post cue sheet',
+    description:
+      '1.8.9 work-ahead: a list of what plays and when (music, effects, dialogue) with source, licence and credit text you type in, exported as CSV or text. Ctrl K › Post cue sheet. Only what you enter is written; nothing is marked as cleared. Not the CD cue sheet. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.objectAudio',
     name: 'Object audio',
     description:

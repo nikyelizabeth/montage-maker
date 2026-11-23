@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 585
+- commands: 588
 - menuEntries: 260
-- withShortcut: 138
+- withShortcut: 140
 - localShortcuts: 159
-- commandSearchOnly: 333
+- commandSearchOnly: 336
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -146,6 +146,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | ADR cues… | music.adrCues | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › ADR cues… (Labs: ADR cues) |
+| Spot sound effects… | music.sfxSpotting | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Spot sound effects… (Labs: SFX spotting) |
+| Conform dialogue to picture change… | music.dialogueConform | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform) |
+| Post cue sheet… | music.postCueSheet | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Post cue sheet… (Labs: Post cue sheet) |
 | Console: Mixing | music.consoleMixing | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Recording | music.consoleRecording | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -428,8 +431,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music loop on/off | music.loopToggle | Ctrl K only | `L` | music | unlocked, studio:music+combined | music | P | Music transport |
 | Music playhead back one beat | music.locateBack | Ctrl K only | `Left` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Music playhead forward one beat | music.locateForward | Ctrl K only | `Right` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
-| Music playhead to start | music.toStart | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
-| Record MIDI on the selected track | music.record | Edit > Playback > Record MIDI on the selected track |  | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
+| Music playhead to start | music.toStart | Ctrl K only | `Home` | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
+| Record MIDI on the selected track | music.record | Edit > Playback > Record MIDI on the selected track | `R` | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
 | Set punch-in at playhead | music.punchIn | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Set punch-out at playhead | music.punchOut | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Punch on/off | music.punchToggle | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
@@ -665,7 +668,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 333 of 585 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 336 of 588 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -774,6 +777,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.recordSource (Record source…)
   - music.controllerMapping (Controller mapping…)
   - music.adrCues (ADR cues…)
+  - music.sfxSpotting (Spot sound effects…)
+  - music.dialogueConform (Conform dialogue to picture change…)
+  - music.postCueSheet (Post cue sheet…)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)

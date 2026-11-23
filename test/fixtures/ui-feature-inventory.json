@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 587,
+    "commands": 588,
     "menuEntries": 260,
     "withShortcut": 140,
     "localShortcuts": 159,
-    "commandSearchOnly": 335,
+    "commandSearchOnly": 336,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -9167,6 +9167,51 @@
           "kind": "panel",
           "where": "Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform)",
           "label": "Conform dialogue to picture change…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.postCueSheet",
+      "label": "Post cue sheet…",
+      "shortLabel": "Cues",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PostCueSheetHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K › Post cue sheet… (Labs: Post cue sheet)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Post cue sheet…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Ctrl K › Post cue sheet… (Labs: Post cue sheet)",
+          "label": "Post cue sheet…",
           "via": "registry"
         }
       ],

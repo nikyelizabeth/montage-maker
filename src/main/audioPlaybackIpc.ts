@@ -39,6 +39,7 @@ import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { writeDmeManifest } from './dmeManifest'
+import { cueSheetFileName } from '../shared/music/postCueSheet'
 import { planDmeDelivery } from '../shared/music/dmeDelivery'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
@@ -697,6 +698,36 @@ async function applySoloTaps(s: PlaybackSession, taps: ReadonlyMap<string, 1 | 2
 }
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
+  // POST-delivery-wiring: the post cue sheet file. The window sends only the text and a title; the file comes from the save dialog.
+  // A protected project writes it sealed (`.mmenc` through the same encrypted sink as protected audio), never a plain copy.
+  handle('postCue:save', async (e, kindRaw: unknown, textRaw: unknown, baseRaw: unknown) => {
+    const csv = kindRaw === 'csv'
+    if (!csv && kindRaw !== 'txt') return { ok: false, error: 'Unknown file type.' }
+    if (typeof textRaw !== 'string' || textRaw.length > 2_000_000) return { ok: false, error: 'That cue sheet is too large.' }
+    const name = cueSheetFileName(typeof baseRaw === 'string' ? baseRaw : '', csv ? 'csv' : 'txt')
+    const domain = activeAudioProtectionDomain()
+    const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
+    const res = await dialog.showSaveDialog(win!, { title: domain ? 'Save the cue sheet (encrypted)' : 'Save the cue sheet', defaultPath: path.join(app.getPath('documents'), name), filters: csv ? [{ name: 'CSV list', extensions: ['csv'] }] : [{ name: 'Text list', extensions: ['txt'] }] })
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
+    const target = path.resolve(domain ? res.filePath + '.mmenc' : res.filePath)
+    let sink: RenderSink
+    if (!domain) sink = await plainSink(target)
+    else {
+      await registerProtectedAudioOutput(domain, target)
+      const key = protectedAudioKey(domain)
+      if (!key) return { ok: false, error: 'Unlock this project\'s protection to save the cue sheet.' }
+      sink = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+    }
+    try {
+      await sink.write(Buffer.from(textRaw, 'utf8'))
+      await sink.commit()
+    } catch (err) {
+      await sink.abort().catch(() => undefined)
+      return { ok: false, error: err instanceof Error ? err.message : 'The cue sheet could not be saved.' }
+    }
+    return { ok: true, file: target, sealed: !!domain }
+  })
+
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const read = readMusic(raw)
     if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }

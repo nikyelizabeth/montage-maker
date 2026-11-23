@@ -1,51 +1,34 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (POST-delivery pure modules)
-Done: checkpoint 1; checkpoint 2 pure modules (postCueSheet.ts, dmeDelivery.ts + tests)
-Next action: run planning/queue/2400a14b-POST-delivery-wiring.md (model field, UI, manifest write)
+Last commit: see git log (POST-delivery-wiring cp2 final)
+Done: cp1, cp2, cp3, cp4
+Next action: none; task done (report planning/reports/POST-delivery-wiring.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: POST-delivery
+Id: POST-delivery-wiring
 Release: 1.8.9
 Lane: A
 Model: sonnet
 Agents: claude,cursor
-Size: large
+Size: medium
 Overlap-ok: yes
-Depends: POST-contract
-Owns: src/shared/music/postCueSheet.ts (new); src/shared/music/dmeDelivery.ts (new); src/shared/music/dmeRoles.ts (validate/extend only â€” never rebuild taxonomy); src/shared/audioRender.ts / src/main/audioRender.ts (delivery manifest hooks only); src/renderer/src/components/music/PostCueSheet*.tsx (new); src/renderer/src/components/music/DmeDelivery*.tsx and/or RenderMixDialog delivery extensions; src/shared/commands.ts delivery entries; test/postCueSheet*.test.ts test/dmeDelivery*.test.ts; docs/spec/audio-post-cue-sheets.md docs/spec/audio-post-dme-delivery.md (implement against); docs/MAP.md if regenerated; planning/reports/POST-delivery.md
-Must-not-touch: ADR/Foley/SFX/conform/spectral primary UI; docs/help (lane B) except noting dme-stems already ships; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; CD cueSheet in cdMaster.ts (unrelated)
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<cue-sheet|dmeDelivery|dmeRoles>.test.ts; existing dmeRoles/dmeStemsNative tests must stay green; test/ui/qaUi.test.ts before finishing if UI shipped
-Patent: none expected
+Depends: POST-delivery
+Owns: src/shared/music/model.ts (optional `postCueSheet` section field + `setPostCueSheet` op only); src/shared/commands.ts (cue-sheet + DME delivery entries, held); src/main/audioRender.ts + src/shared/audioRender.ts (manifest write hook only); src/renderer/src/components/music/PostCueSheet*.tsx (new); src/renderer/src/components/music/DmeDelivery*.tsx and/or RenderMixDialog delivery extension; test/postCueSheet*.test.ts test/dmeDelivery*.test.ts; docs/MAP.md if regenerated; planning/reports/POST-delivery-wiring.md
+Must-not-touch: ADR/Foley/SFX/conform/spectral UI; docs/help (lane B); docs/automation/exposed-commands.json; cdMaster.ts; stable checkout/data; runner scripts
+Tests: npm run typecheck; test/postCueSheet.test.ts test/dmeDelivery.test.ts test/dmeRoles.test.ts; test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts
 
 # Goal
-Ship **post cue sheets** (data + export with formula-injection escaping) and **DME delivery** (manifest on top of shipped dmeRoles + stem render). Fold drafts 516014â€“516017 + queue-hold cue-sheet/DME files.
-
-# Acceptance
-- Cue sheet export: CSV/text with formula escaping (markers pattern); no invented legal certainty.
-- DME delivery: validates role mapping via existing dmeRoles; writes stem set + manifest; does not rebuild role taxonomy or stem renderer.
-- Additive project fields only; protected exports sealed; undoable where edits exist.
-- UI reuses Export/RenderMix patterns; registry commands; all themes; qaUi if UI lands.
-- Nothing in exposed-commands.json.
-- Do not confuse with CD `cueSheet` in cdMaster.ts.
-
-# Done when
-Targeted + dmeRoles regression quote real output; typecheck green.
+Wire the already-committed pure modules `src/shared/music/postCueSheet.ts` and `dmeDelivery.ts` (POST-delivery checkpoints 1-2a) into the app.
 
 # Checkpoints
-1. Audit dmeRoles + audioRender dme + POST-contract. Done when extend-not-rebuild plan named.
-2. Implement cue-sheet data/export + DME manifest + UI. Done when fixtures pass.
-3. Typecheck + targeted + dme regression (+ qaUi if UI); commit.
-
-# Manager rules (1.8.9 Audio post-production)
-- Additive only; reuse dmeRoles/stems; no GPL; protected plaintext forbidden.
-- PREP version = next after 1.8.8 (ask manager if unclear); R Depends PREP + R-release-1.8.8.
+1. Model: additive optional `postCueSheet` on MusicSection (validated with `parsePostCueSheet`, absent when empty), op `setPostCueSheet` (one undo), like `setPictureChange`. Done when a model test shows round trip + older project resaves unchanged.
+2. Cue-sheet panel (shared UI components) behind a Labs flag: list/add/edit cues, optional "from markers", export CSV/text. Protected project: write through the sealed export path only; plain write only when unprotected. Held registry command. Done when a component test + qaUi pass.
+3. DME delivery: in the Export mix dialog, DME stems option shows `planDmeDelivery` notes/problems; after the stem job, hash each stem, build and write the manifest (sealed for protected projects; not part of stemsKey/recipeHash). Done when a main-side test shows manifest written next to stems and an unprotected/protected split.
+4. Full `npm test` once before the last commit; report + log.
 
 # Manager decisions
-- Merge cue-sheet-data + cue-sheet-export + DME-map + DME-delivery into one Id; shipped dme stem UI is prerequisite not greenfield.
-
-## Manager notes
-- Apply must-fix items for this feature from planning/reports/POST-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.
+- Pure modules, tests and format are already decided and committed; do not redesign them.
+- Nothing in exposed-commands.json. Commands stay held.
