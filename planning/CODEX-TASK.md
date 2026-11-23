@@ -1,25 +1,48 @@
-﻿# Task
+﻿## STATE (updated 2026-11-23 by claude)
+Last commit: see CODEX-LOG.md MX-racks line
+Done: cp1 audit, cp2 pure model + setRack command + tests (src/shared/music/rack.ts, test/music-racks.test.ts)
+Next action: run planning/queue/2300a11b-MX-racksb-runtime-ui.md (native snapshot wiring, rack UI, proofs)
+Failing: none
+Files in progress (uncommitted): none of mine
+
+# Task
 
 Status: done
-Id: QA-1.8.5b
-Release: 1.8.5
+Id: MX-racks
+Release: 1.8.7
 Lane: A
-Model: sonnet
+Model: opus
 Agents: claude
-Size: small
-Depends: QA-1.8.5
-Owns: scripts/ui-audit/featureReport.ts; src/renderer/src/components/music/Arrangement.tsx (complexity only); planning/reports/QA-1.8.5b.md
-Must-not-touch: scripts/health baseline (never run --update); stable checkout/data; queues
-Tests: npm run typecheck; npm run health:check; tests covering featureReport and Arrangement (node --import ./test/ts-hooks.mjs --test ...)
+Size: large
+Overlap-ok: yes
+Depends: MX-contract
+Owns: src/shared/music/ rack model (new pure: layers, key/velocity splits, macros, voice caps); native SourceHost / instrument rack runtime wiring only as needed; src/renderer Music rack UI only; test/music-racks*.test.ts; docs/MAP.md if regenerated; planning/reports/MX-racks.md
+Must-not-touch: clip-launcher/expression/tempo/effects-editor files owned by other MX-*; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; second instrument host process; RT alloc/lock; committing plugin SDKs
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/music-racks*.test.ts; native via planning/hw.ps1 when host touched; full npm test + build:native before final if last A native commit of stage
+Patent: record in report
 
 # Goal
-Clear the two health:check failures found by QA-1.8.5 so the 1.8.5 gate can close.
+Ship **instrument/FX racks** (MS-6): layers, key/velocity boundary zones, macros, capped voices, persisted undo. Fold drafts 508007â€“508008 + rack half of 508010.
+
+# Acceptance
+- Rack graph undoable; unknown future fields preserved; voice cap enforced under overload (honest freeze/drop policy documented).
+- Preview/export agree; protected projects encrypt rack state; additive format only.
+- Behind `musicStudio`; plugins remain sandboxed/out-of-process; nothing in exposed-commands.json.
+
+# Done when
+Targeted tests quote real output; typecheck green; ledger gaps for racks closed.
 
 # Checkpoints
-1. `commandBucket` in scripts/ui-audit/featureReport.ts (complexity 53, threshold 40): replace the branching with a lookup table or split into helpers, behaviour unchanged. Done when its tests pass and health:check no longer lists it.
-2. `Arrangement` (40 -> 41): remove one branch by extracting a small helper, no behaviour or visual change; clips keep thumbnails/waveforms. Done when health:check reports no growth there.
-3. Run typecheck and `npm run health:check`; it must print no FAIL. Then write the report with `Result: done`.
+1. Audit MX-contract + SourceHost + music model. Done when patch plan written.
+2. Implement model + runtime + UI. Done when acceptance fixtures pass.
+3. Typecheck + tests; MAP; commit.
+
+# Manager rules (1.8.7 Music expansion)
+- Additive only; no RT alloc/lock; no GPL/SDK commits; OWNER-PRESENT for real controllers if MIDI-learn claimed.
+- PREP version = next after 1.8.6 (ask manager if unclear).
 
 # Manager decisions
-- Do not update the health baseline. Reduce complexity instead.
-- No product or UI change; harness paused.
+- Merge racks-model + racks-runtime into one Id; UIREVIEW shared with effects pack (UIREVIEW-MX-effects-racks).
+
+## Manager notes
+- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.

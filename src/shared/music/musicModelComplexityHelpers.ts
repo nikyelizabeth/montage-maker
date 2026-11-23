@@ -78,6 +78,7 @@ export type MusicOpFamily =
   | 'transport'
   | 'pluginSlots'
   | 'spaces'
+  | 'rack'
   | 'vcas'
   | 'modulation'
   | 'mixSnapshots'
@@ -96,6 +97,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'track', ops: MUSIC_OP_TRACK },
   { family: 'routing', ops: MUSIC_OP_ROUTING },
   { family: 'instrumentOutput', ops: ['setInstrumentOutput'] },
+  { family: 'rack', ops: ['setRack'] },
   { family: 'transport', ops: MUSIC_OP_TRANSPORT },
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
   { family: 'spaces', ops: ['setSpaces'] },
