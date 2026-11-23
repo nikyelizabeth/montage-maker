@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
 Last commit: see git log (MX-expression-maps-live cp1)
 Done: cp1 (offline buildInstrumentScore applies planExpression; test/expression-maps-live.test.ts 2/2; typecheck ok)
-Next action: cp2 live: feed compileExpressionSnapshot into src/main/instrumentLive.ts MidiQueue path (keyswitch once per change); unit test only, harness paused.
+Next action: none, task done (live shares buildInstrumentScore).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: MX-expression-maps-live
 Release: 1.8.7
 Lane: A

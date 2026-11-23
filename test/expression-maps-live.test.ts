@@ -44,6 +44,14 @@ test('expression map: score equals hand-placed keyswitch (once) + CC + notes + l
   assert.equal(got.filter((e) => e.kind === 'noteOn' && e.number === 25).length, 1)
 })
 
+test('mid-song start chases the articulation keyswitch to render sample 0; notes still sounding start at 0', () => {
+  const r = buildInstrumentScore(mk(true), at(1200), 480000)
+  assert.equal(r.ok, true)
+  if (!r.ok) return
+  const ons = r.value.score.filter((e) => e.kind === 'noteOn').map((e) => [e.sample, e.number])
+  assert.deepEqual(ons.sort((a, b) => a[0] - b[0] || a[1] - b[1]), [[0, 25], [0, 48], [0, 60], [at(1440) - at(1200), 50], [at(1440) - at(1200), 62]])
+})
+
 test('no map: plain notes only; the stored clip notes are never changed', () => {
   const s = mk(true)
   const before = JSON.stringify(s.midi)

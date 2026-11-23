@@ -88,6 +88,13 @@ export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tem
       const track = wire.get(trackId) as number
       const ch = channelAt.get(trackId) as Map<number, number>
       const first = ch.values().next().value ?? 0
+      // Mid-song start: the articulation in force at the range start is chased (last earlier keyswitch plays at render sample 0).
+      let chase: ExprEvent | null = null
+      for (const e of events) if (e.kind === 'note' && e.keyswitch && map.ticksToSamples(e.tick + e.durTicks) <= startSample) chase = e
+      if (chase && chase.kind === 'note') {
+        push(startSample, track, 'noteOn', first, chase.pitch, chase.velocity, 2)
+        push(startSample + 1, track, 'noteOff', first, chase.pitch, 0, 0)
+      }
       for (const e of events) {
         const channel = ch.get(e.tick) ?? ch.get(e.tick + 1) ?? first
         if (e.kind === 'cc') {
