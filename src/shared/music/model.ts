@@ -36,6 +36,7 @@ import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
 import { midiFxProblem } from './midiFx'
+import { expressionMapProblem } from './expressionMaps'
 import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
@@ -647,6 +648,8 @@ export type MusicCommand =
   | { op: 'setRack'; id: string; rack: unknown | null; label?: string }
   /** MX-midi-fx: sets or (null) removes the track's MIDI FX chain (`midiFx.ts`); a playback transform, never baked into clip notes. */
   | { op: 'setMidiFx'; id: string; midiFx: unknown | null; label?: string }
+  /** MX-expression-maps: sets or (null) removes the track's expression map (`expressionMaps.ts`); a playback transform, never baked into clip notes. */
+  | { op: 'setExpressionMap'; id: string; expressionMap: unknown | null; label?: string }
   /** MX-clip-launcher: sets or (null) removes the optional `launcher` section (`clipLauncher.ts`). Never writes arrangement clips. */
   | { op: 'setLauncher'; launcher: unknown | null; label?: string }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
@@ -824,6 +827,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setInstrumentOutput: 'Link instrument output',
   setRack: 'Change rack',
   setMidiFx: 'Change MIDI FX',
+  setExpressionMap: 'Change expression map',
   setLauncher: 'Change clip launcher',
   setRecordSafe: 'Change record-safe',
   setRecordOnSignal: 'Change record-on-signal',
@@ -1177,6 +1181,22 @@ function runSetMidiFx(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMidi
   if (p) return no(p)
   const midiFx = structuredClone(cmd.midiFx)
   return mapTrack(s, cmd.id, (x) => ({ ...x, midiFx }))
+}
+
+/** MX-expression-maps: the map lives on the track beside (never inside) `instrument`; only note-playing tracks hold one. */
+function runSetExpressionMap(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setExpressionMap' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (cmd.expressionMap === null) {
+    if (t.expressionMap === undefined) return s
+    const { expressionMap: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && t.type !== 'midi') return no(`${t.type} tracks cannot hold an expression map`)
+  const p = expressionMapProblem(cmd.expressionMap)
+  if (p) return no(p)
+  const expressionMap = structuredClone(cmd.expressionMap)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, expressionMap }))
 }
 
 /** MX-clip-launcher: a slot's clip must be a clip of the slot's own track (a dangling id later is silence, but is never created here). */
@@ -1784,6 +1804,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
   if (family === 'rack') return runSetRack(s, cmd as Extract<MusicCommand, { op: 'setRack' }>)
   if (family === 'midiFx') return runSetMidiFx(s, cmd as Extract<MusicCommand, { op: 'setMidiFx' }>)
+  if (family === 'expressionMap') return runSetExpressionMap(s, cmd as Extract<MusicCommand, { op: 'setExpressionMap' }>)
   if (family === 'launcher') return runSetLauncher(s, cmd as Extract<MusicCommand, { op: 'setLauncher' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)

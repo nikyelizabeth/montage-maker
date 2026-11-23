@@ -106,6 +106,9 @@ export function setTrackRack(trackId: string, rack: Rack | null, opts: { coalesc
 }
 
 /** MX-midi-fx-ui: sets (or, with null, removes) the MIDI FX chain of `trackId` as ONE undo step ("Change MIDI FX"). Null on success, else the refusal. */
+export function setTrackExpressionMap(trackId: string, expressionMap: unknown | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setExpressionMap', id: trackId, expressionMap }, opts)
+}
 export function setTrackMidiFx(trackId: string, midiFx: unknown | null, opts: { coalesce?: string } = {}): string | null {
   return musicCommand({ op: 'setMidiFx', id: trackId, midiFx }, opts)
 }
