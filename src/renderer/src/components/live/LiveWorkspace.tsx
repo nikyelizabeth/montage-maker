@@ -52,6 +52,7 @@ import {
 import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
 import { ChatPanel } from './ChatPanel'
+import { LiveCaptionsSection } from './CaptionsPanel'
 import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
@@ -473,6 +474,7 @@ export function LiveWorkspace(): React.JSX.Element {
         </div>
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
+        <LiveCaptionsSection locked={false} />
         <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
         <StreamHealthPanel />
         {setupOpen ? <LiveSetupWizard onClose={() => setSetupOpen(false)} /> : null}

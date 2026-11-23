@@ -97,3 +97,31 @@ export class CaptionService {
     this.d.onChange?.(this.visible())
   }
 }
+
+/**
+ * Chunked audio feed: finished temp chunks are transcribed one at a time; a chunk that arrives while one is running is
+ * dropped (captions favour staying current over completeness). Lock / Stop / Go Live stop call `stop()`, which clears
+ * the overlay and ignores later chunks. Owns no files: the caller deletes each chunk.
+ */
+export class CaptionChunkFeeder {
+  private busy = false
+  private readonly svc: CaptionService
+  constructor(svc: CaptionService) {
+    this.svc = svc
+  }
+
+  async push(file: string, chunkStartMs: number): Promise<boolean> {
+    if (this.busy || !this.svc.active) return false
+    this.busy = true
+    try {
+      await this.svc.feed(file, chunkStartMs)
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  stop(): void {
+    this.svc.stop()
+  }
+}
