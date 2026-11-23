@@ -1,26 +1,36 @@
 ﻿# Task
 
 Status: done
-Id: LP-auto-switchb
+Id: LP-graphics
 Release: 1.8.6
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: large
 Overlap-ok: yes
-Depends: LP-auto-switch
-Owns: src/renderer/src/components/live/LiveWorkspace.tsx (mount only); src/renderer/src/components/live/SwitchRulesPanel.tsx; src/main live focused-app/level feed hooks; test/live-auto-switch*.test.ts; planning/reports/LP-auto-switchb.md
-Must-not-touch: captions/graphics/soundboard/guests/replay UI files; docs/help; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; auto Go Live
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-auto-switch*.test.ts; the qaUi/shortcut/automation/uiSecurity set (AGENT-PROMPT rule 8)
+Depends: LP-contract
+Owns: src/shared/live/ graphics templates (new pure); src/main/ live graphics apply hooks if needed; src/renderer/src/components/live/ graphics panel only; test/live-graphics*.test.ts; docs/MAP.md if regenerated; planning/reports/LP-graphics.md
+Must-not-touch: captions/switch/soundboard/guests/replay UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; OBS/libobs
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-graphics*.test.ts; fixtures: lower-third/timer/ticker templates, brand-kit reuse, undo, protected refuse
+Patent: none
 
 # Goal
-Finish LV-8: wire the pure engine in `src/shared/live/switchRules.ts` (done, 10 tests) into the Live workspace.
+Ship **live graphics panel** (LV-9): lower thirds, names, scoreboards, timers, ticker, optional â€œnow playingâ€ from Music Studio when musicStudio on; templates from effects library + brand kit; operator panel. Fold P-graphics. Reuse TextSpec â€” never a second text engine.
+
+# Acceptance
+- Templates previewable/undoable; protected brand assets stay sealed.
+- Behind `liveStudio`; no GPL fonts without DEPENDENCIES; nothing in exposed-commands.json.
+
+# Done when
+Targeted tests + typecheck green.
 
 # Checkpoints
-1. Mount `SwitchRulesPanel` in LiveWorkspace (config state + undo stack like `undoStack` there). Done when a component test renders it, adds a rule, undoes.
-2. Call `manualOverride` from every manual scene take/cut handler. Done when a test shows a manual Take disarms and Re-arm is required.
-3. Evaluator loop (renderer interval, only while armed and Live is open): levels from the existing audio analysis/VAD, focused app via a main-process read-only hook, `locked` from session state; apply `switch` through the normal scene-take path and `noteProgramScene`. Never starts Go Live/network. Done when a stubbed-input test switches scene and a locked stub refuses.
-4. Docs help page line is lane B; regenerate docs/MAP.md; commit.
+1. Audit LP-contract + TextSpec/brand kit. Done when patch plan written.
+2. Implement panel + templates. Done when fixtures pass.
+3. Typecheck + tests; commit.
+
+# Manager rules (1.8.6 Live Studio pro)
+- Additive only; no purchases; PREP version next after 1.8.5 (ask manager if unclear).
 
 # Manager decisions
-- VAD reuses existing analysis; no second audio engine. Persist rules in the Live scene document only if the format already allows additive keys; otherwise keep session-only and say so.
+- Fold draft P-graphics; colour-parity stays deferred.

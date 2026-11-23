@@ -57,6 +57,7 @@ import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
 import { SwitchRulesPanel } from './SwitchRulesPanel'
+import { GraphicsPanel } from './GraphicsPanel'
 import {
   defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
   type LiveSwitchConfig, type LiveSwitchState
@@ -524,6 +525,12 @@ export function LiveWorkspace(): React.JSX.Element {
           onRearm={() => setSwitchState((st) => rearmSwitch(st, Date.now()))}
           onDisarm={() => setSwitchState((st) => disarmSwitch(st))}
           onUndo={switchCfgUndo.length ? () => { setSwitchCfg(switchCfgUndo[switchCfgUndo.length - 1]!); setSwitchCfgUndo((h) => h.slice(0, -1)) } : undefined}
+        />
+        <GraphicsPanel
+          set={set}
+          locked={curtain.active}
+          musicStudio={false}
+          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) setSceneId(r.sceneId) }}
         />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
