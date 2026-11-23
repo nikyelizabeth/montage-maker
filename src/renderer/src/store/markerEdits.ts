@@ -72,6 +72,25 @@ export function clipNoteRow(m: Pick<Marker, 't' | 'end'>, rows: ReadonlyArray<Re
 /** Is this marker shown as a clip-note tag (a range marker with a note, or one that spans a clip exactly)? */
 export const isClipNoteMarker = (m: Pick<Marker, 'end' | 'note'>, row: number): boolean => m.end !== undefined && (row >= 0 || (typeof m.note === 'string' && m.note.trim() !== ''))
 
+/** What a clip-note tag shows: the note's first line (shortened) when it has one, else the marker name. (UI only; never logged.) */
+export function clipNoteTagText(m: Pick<Marker, 'name' | 'note'>, max = 60): string {
+  const line = (m.note ?? '').split('\n')[0].trim()
+  if (!line) return m.name
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+/** `notes.clipNote`: one range marker named "Note" over [x0, x1] (one undo step). Returns its id, or the refusal text. */
+export function addClipNoteMarker(x0: number, x1: number): { id: string } | { error: string } {
+  const err = addMarkerAt(x0, { name: 'Note', end: round3(x1) })
+  if (err) return { error: err }
+  const at = round3(Math.max(0, x0))
+  const m = markersOf().find((x) => Math.abs(x.t - at) < 0.001)
+  return m ? { id: m.id } : { error: 'Could not add the note.' }
+}
+
+/** Typing in the clip-note editor: one coalesced undo step per marker ("Marker note", same as the Markers list). */
+export const setClipNoteText = (id: string, note: string): string | null => setMarker(id, { note }, 'Marker note', `mk-note-${id}`)
+
 /** Seeks the playhead to the next (1) or previous (-1) marker; false when there is none. */
 export function gotoMarker(dir: -1 | 1, now = playheadNow()): boolean {
   const m = dir === 1 ? nextMarker(markersOf(), now) : previousMarker(markersOf(), now)

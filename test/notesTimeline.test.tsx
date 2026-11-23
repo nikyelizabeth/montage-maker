@@ -29,6 +29,7 @@ const { musicUsesProjectNotes } = await import('../src/shared/music/projectNotes
 const tl = await import('../src/renderer/src/store/timelineNotes')
 const mk = await import('../src/renderer/src/store/markerEdits')
 const { NotesLane } = await import('../src/renderer/src/components/notes/NotesLane')
+const { ClipNoteEditor } = await import('../src/renderer/src/components/notes/ClipNoteEditor')
 const { COMMANDS } = await import('../src/shared/commands')
 const { hiddenReasonFor } = await import('../src/shared/automation/commandMeta')
 const { createRoot } = await import('react-dom/client')
@@ -194,6 +195,43 @@ test('video clip notes: range marker matching a clip span sits on that row; note
   assert.equal(mk.isClipNoteMarker({ end: 9, note: 'reframe' }, -1), true)
   assert.equal(mk.isClipNoteMarker({ end: 9 }, -1), false)
   assert.equal(mk.isClipNoteMarker({ note: 'point marker' }, -1), false)
+})
+
+test('clip-note tag shows the note (first line) or the name; Note on clip opens an inline editor whose typing fills the note', async () => {
+  assert.equal(mk.clipNoteTagText({ name: 'Note', note: 'reframe for lyric\nsecond line' }), 'reframe for lyric')
+  assert.equal(mk.clipNoteTagText({ name: 'Chorus cut' }), 'Chorus cut', 'no note: the name')
+  assert.equal(mk.clipNoteTagText({ name: 'Note', note: '   ' }), 'Note')
+  assert.equal(mk.clipNoteTagText({ name: 'Note', note: 'y'.repeat(90) }).length, 60)
+  await act(async () => { root.render(h('div')) })
+  fresh()
+  const r = mk.addClipNoteMarker(2, 5)
+  assert.ok('id' in r, JSON.stringify(r))
+  const id = (r as { id: string }).id
+  const marker = (): Record<string, unknown> => (store.getState().project.arrangement.markers ?? []).find((m) => m.id === id) as unknown as Record<string, unknown>
+  assert.equal(marker().end, 5)
+  assert.equal(marker().name, 'Note')
+  assert.ok('error' in mk.addClipNoteMarker(2, 5), 'second note at the same place refused')
+  const closed: string[] = []
+  function EditorHarness(): React.JSX.Element | null {
+    const s = store.useProjectState()
+    const m = (s.project.arrangement.markers ?? []).find((x) => x.id === id)
+    return m ? h(ClipNoteEditor, { marker: m, left: 0, top: 0, editable: true, onClose: () => closed.push('close'), onOpenMarkers: () => closed.push('markers') }) : null
+  }
+  await act(async () => { root.render(h(EditorHarness)) })
+  await flush()
+  assert.ok(q('clip-note-editor'))
+  assert.equal(doc.activeElement, q('clip-note-text'), 'the note field has focus, so typing fills the tag')
+  await type(q('clip-note-text') as HTMLTextAreaElement, 'reframe for lyric')
+  assert.equal(marker().note, 'reframe for lyric')
+  assert.equal(mk.clipNoteTagText(marker() as never), 'reframe for lyric')
+  await type(q('clip-note-text') as HTMLTextAreaElement, 'reframe for lyric!')
+  act(() => store.undo())
+  assert.equal(marker().note, undefined, 'typing is one coalesced undo step')
+  await click(q('clip-note-done')!)
+  assert.deepEqual(closed, ['close'])
+  const tv = readFileSync('src/renderer/src/components/TimelineView.tsx', 'utf8')
+  assert.match(tv, /\{clipNoteTagText\(m\)\}/, 'the tag renders the note text helper')
+  assert.match(tv, /else setClipNoteEdit\(r\.id\)/, 'Note on clip opens the inline editor on the new marker')
 })
 
 test('commands are held, have no shortcut and no note text; App / TimelineView bind them; lane is in the arrangement', () => {

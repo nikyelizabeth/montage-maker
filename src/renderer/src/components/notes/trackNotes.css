@@ -149,6 +149,14 @@
   pointer-events: none;
 }
 .notes-lane-anchor > .tn-popover { pointer-events: auto; }
+/* Video: anchor of the inline clip-note editor, at the tag's place. */
+.tl-note-anchor {
+  position: absolute;
+  width: 1px;
+  height: calc(var(--space-6) + var(--space-1, 2px));
+  pointer-events: none;
+}
+.tl-note-anchor > .tn-popover { pointer-events: auto; }
 /* Video: a note tag drawn over the clip a note marker spans (on top of the clip; thumbnails stay visible around it). */
 .ui-btn.tl-note-tag {
   position: absolute;

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) FIX-NOTES-timeline-review cp1
-Done: cp1 (point chips show text)
-Next action: cp2 video clip-note tag shows the marker note; then cp3 sub-bar toggles.
+Last commit: (this commit) FIX-NOTES-timeline-review cp2
+Done: cp1 (point chips show text), cp2 (clip-note tag shows note; inline ClipNoteEditor)
+Next action: cp3 Music sub-bar lane/badge toggle chips (Advanced or Notes panel open).
 Failing: none
 Files in progress (uncommitted): none
 
