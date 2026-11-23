@@ -59,23 +59,17 @@ export function TakeStackFields({ clips, items }: { clips: ClipInstance[]; items
 
   return (
     <div className="inspector-fieldset" data-testid="take-stack">
-      {shown.length === 0 ? (
-        <p className="muted small">No take groups found (same name and similar length{items.length > TAKE_RECOGNITION_LIMIT ? `; only the first ${TAKE_RECOGNITION_LIMIT.toLocaleString()} library items are checked` : ''}).</p>
-      ) : (
-        shown.map((g) => (
-          <div className="row" key={g.stem + g.ids.join()}>
-            <span className="value" title={g.reason}>{`${g.stem} · ${g.ids.length} takes`}</span>
-            <Button onClick={() => stack(g)} title={`${g.reason}. Stacks them behind the clip; the originals stay in the library.`}>
-              Stack
-            </Button>
-          </div>
-        ))
-      )}
       {view && (
         <>
+          {/* Close action and assurance first so they stay in view at small window sizes. */}
           <div className="row">
             <span className="value">{`Showing: ${label(view.active.sourceId)}`}</span>
+            <Button onClick={() => setNote(`Stack closed. ${confirmStackOnSelected() ? 'The other takes stay in the library.' : ''}`)} title="Keep the shown take and close the stack (undo brings it back)">
+              Confirm take
+            </Button>
           </div>
+          <p className="muted small">Originals stay in the library.</p>
+          {note && <p className="muted small" data-testid="take-stack-note">{note}</p>}
           {view.others.map((a) => (
             <div className="row" key={a.id}>
               <span className="value">{label(a.sourceId)}</span>
@@ -91,15 +85,21 @@ export function TakeStackFields({ clips, items }: { clips: ClipInstance[]; items
               </Button>
             </div>
           ))}
-          <div className="row">
-            <Button onClick={() => setNote(`Stack closed. ${confirmStackOnSelected() ? 'The other takes stay in the library.' : ''}`)} title="Keep the shown take and close the stack (undo brings it back)">
-              Confirm take
-            </Button>
-          </div>
-          <p className="muted small">Originals stay in the library.</p>
         </>
       )}
-      {note && <p className="muted small">{note}</p>}
+      {shown.length === 0 ? (
+        <p className="muted small">No take groups found (same name and similar length{items.length > TAKE_RECOGNITION_LIMIT ? `; only the first ${TAKE_RECOGNITION_LIMIT.toLocaleString()} library items are checked` : ''}).</p>
+      ) : (
+        shown.map((g) => (
+          <div className="row" key={g.stem + g.ids.join()}>
+            <span className="value" title={g.reason}>{`${g.stem} · ${g.ids.length} takes`}</span>
+            <Button onClick={() => stack(g)} title={`${g.reason}. Stacks them behind the clip; the originals stay in the library.`}>
+              Stack
+            </Button>
+          </div>
+        ))
+      )}
+      {!view && note && <p className="muted small" data-testid="take-stack-note">{note}</p>}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-22 | FIX-CA-take-stacks-review | claude | (see git log) | done | Agent: claude; Confirm take + originals line moved above alternates, split-refuse/empty/protected shots; typecheck clean, harness ALL PASS 13, qaUi group 113/113
 2026-11-22 | FIX-REVIEW-1.8.2-ml | Claude | 6b5d7950c | done | Agent: Claude; ingest:run bound to picked paths, eject removable-only, conform state tied to library, skipped-folder note; typecheck clean, npm test 7107 pass 0 fail
 2026-11-22 | CA-take-stacks | claude | (see git log) | partial | Agent: claude; takeStacks.ts logic (recognize/stack/swap/split/confirm) + 4 tests, typecheck clean; UI/commands/harness in 2000a13b
 2026-11-22 | CA-podcast | claude | (see git log) | done | Agent: claude; Podcast interview dialog (two speaker slots, -16 LUFS target, chapter markers in one undo); typecheck clean, podcast 5/5, UI gate 118/118, harness ALL PASS 13; help page left to lane B; UIREVIEW queued
