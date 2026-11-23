@@ -73,10 +73,27 @@ test('selected files outside the model folder and traversal URIs are refused', a
   }
 })
 
-test('protected model is read through the media-access path; nothing is written to disk', async () => {
+// Run fn with a private, empty temp root so parallel test files (which share the OS temp dir) cannot
+// create entries that look like a leak. Anything the code under test writes to tmpdir() still shows up.
+async function withPrivateTemp(fn: (root: string) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mm-s3d-root-'))
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR }
+  process.env.TEMP = process.env.TMP = process.env.TMPDIR = root
+  try {
+    assert.equal(path.resolve(os.tmpdir()), path.resolve(root))
+    await fn(root)
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test('protected model is read through the media-access path; nothing is written to disk', () => withPrivateTemp(async (root) => {
   const text = gltf(`data:application/octet-stream;base64,${bin.subarray(0, 60).toString('base64')}`)
   const bytes = Buffer.from(text)
-  const before = new Set(await readdir(os.tmpdir()))
   let reads = 0
   registerProtectedAccess({
     local: async () => {
@@ -91,13 +108,11 @@ test('protected model is read through the media-access path; nothing is written 
   const r = await stageModelImport('mmlib:11111111-1111-4111-8111-111111111111.gltf')
   assert.equal(reads, 1) // read once, both import passes reuse the same in-memory bytes
   assert.equal(r.layers.length, 1)
-  const after = await readdir(os.tmpdir())
-  assert.deepEqual(after.filter((n) => !before.has(n) && /mm|s3d|mmenc/i.test(n)), [])
-})
+  assert.deepEqual(await readdir(root), [])
+}))
 
-test('stageModelAsScene: protected model becomes a threeD scene with notes, no plain file; wrong extension refused', async () => {
+test('stageModelAsScene: protected model becomes a threeD scene with notes, no plain file; wrong extension refused', () => withPrivateTemp(async (root) => {
   const bytes = Buffer.from(gltf(`data:application/octet-stream;base64,${bin.subarray(0, 60).toString('base64')}`))
-  const before = new Set(await readdir(os.tmpdir()))
   registerProtectedAccess({
     local: async () => {
       throw new Error('a decrypted file copy must not be requested')
@@ -110,9 +125,10 @@ test('stageModelAsScene: protected model becomes a threeD scene with notes, no p
   assert.ok(scene.meshes[scene.layers[0].meshId!])
   assert.equal(scene.lights.length, 1)
   assert.ok(Array.isArray(notes))
-  assert.deepEqual((await readdir(os.tmpdir())).filter((n) => !before.has(n) && /mm|s3d|mmenc/i.test(n)), [])
+  assert.deepEqual(await readdir(root), [])
   await assert.rejects(stageModelAsScene('mmlib:22222222-2222-4222-8222-222222222222.fbx'), /not a .glb/)
-})
+  assert.deepEqual(await readdir(root), [])
+}))
 
 test('decodeImageSharp: PNG ok, oversize dimension and non-image refused, limit enforced', async () => {
   const t = await decodeImageSharp(await png(3, 5), 'image/png')
