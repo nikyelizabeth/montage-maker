@@ -1,10 +1,10 @@
-# CODEX-REPORT: FIX-MIX-v3-workspaces-review
+# CODEX-REPORT: UIREVIEW-MIX-v3-sends-inserts
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/FIX-MIX-v3-workspaces-review.md
+Full report: planning/reports/UIREVIEW-MIX-v3-sends-inserts.md
 
-Journey status: Music mix journey unchanged in reach; no stage regressed (layout/view state only; project JSON and undo depth unchanged by switching).
+Journey status: Music mix journey unchanged (review only).
 
-Fixed both medium review findings (Esc leaves mix focus only and stays in Live; one Esc with a VCA spill open closes only the spill) plus lows #3 (channel-list preference restored after Live/Vocal), #4 (overview visible in focus) and #7 (Rec armed ×N). Tests: typecheck clean; mixerV3Workspaces + mixerV3Nav 17/17; rule 8 gate set 130/130; MAP regenerated. Harness paused. Re-review already queued as planning/queue/2160a06c-UIREVIEW-MIX-v3-workspaces-b.md.
+Verdict PASS: no high/medium differences vs MixerV3.png / MixerV3-inspector.png. 10 lows for the manager (locked-strip BYP/drag not disabled like Pre/Post, BYP invisible on touch, dB not mono, 70 px send area unverified at 1366×768, inspector column / send highlight / slot search are other items). Judged from code + boards; harness paused, no app shots. No fix task queued. Next: manager SIGNOFF.
