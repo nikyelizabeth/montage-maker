@@ -11,6 +11,7 @@ import { isProtectedPath, protectedDisplayName } from '../shared/library'
 import { blendGroups, mergeChains, mergeKey, presetClipName, shownAt, spansOf, type Timed } from './overlayMerge'
 import { classify } from './scan'
 import { stageOverlayModel } from './scene3dImport'
+import { FBX_REFUSE_MESSAGE } from '../shared/scene3d/import'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
 import { extraMediaPaths } from '../shared/montage/background'
@@ -67,20 +68,23 @@ export interface OverlayModel {
 }
 
 /** Reads overlay files into library-style items (with transparency and codec). Unreadable files come back in `failed`. */
-export async function probeOverlayFiles(paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: OverlayModel[] }> {
+export async function probeOverlayFiles(paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: OverlayModel[]; problems: string[] }> {
   const items: MediaItem[] = []
   const failed: string[] = []
   const models: OverlayModel[] = []
+  /** Why a 3D model file was refused (FBX, compressed, unreadable), ready to show the user. */
+  const problems: string[] = []
   for (const file of paths) {
     const kind = classify(file)
     const st = await mediaStat(file)
     if (!st?.isFile() || !kind || kind === 'audio') {
+      if (st?.isFile() && path.extname(file).toLowerCase() === '.fbx') problems.push(FBX_REFUSE_MESSAGE)
       failed.push(file)
       continue
     }
     if (kind === 'model3d') {
       // A 3D model becomes a layer's own scene (no media item). Siblings (.bin, textures, .mtl) are only the other files the user picked.
-      const m = await stageOverlayModel(file, paths)
+      const m = await stageOverlayModel(file, paths, (msg) => problems.push(msg))
       if (m) models.push(m)
       else failed.push(file)
       continue
@@ -111,7 +115,7 @@ export async function probeOverlayFiles(paths: string[]): Promise<{ items: Media
       failed.push(file)
     }
   }
-  return { items, failed, models }
+  return { items, failed, models, problems: [...new Set(problems)] }
 }
 
 /**

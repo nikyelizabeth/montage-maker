@@ -1,29 +1,21 @@
 ﻿# Task
 
 Status: done
-Id: FIX-instrument-discoverability-shots
+Id: FIX-3D-UI-review
 Release: 1.8.4b
 Lane: A
 Model: sonnet
 Agents: claude
 Size: small
 Overlap-ok: yes
-Depends: FIX-instrument-discoverability
-Owns: planning/app/ harness check for Arrange instrument/drum tracks + shots planning/app/shots/instrument-button-*; small CSS fixes in the track-header files changed by FIX-instrument-discoverability
-Must-not-touch: native/; project format; stable data; mixer files
+Depends: UIREVIEW-3D-UI
+Owns: 3D UI renderer files from 3D-UI (inspector, model notice, add-model command handler); its harness check + shots
+Must-not-touch: native/; docs/automation/exposed-commands.json; lane B help files; stable data
 
 ## Goal
-FIX-instrument-discoverability shipped code + tests but took no harness shots (report: no existing check creates instrument/drum tracks).
-1. Add one hw.ps1 check (run in the background or on a second desktop) that:
-   - opens Music > Arrange;
-   - adds an instrument track and a Drum / Pads track via the existing commands;
-   - shoots the headers;
-   - opens the Instrument popover and shoots it.
-   Shoot Mirage and Light at 1920x1080 and 1366x768.
-2. Read every shot. It is done when:
-   - the Instrument button is visible on the instrument track and shows the current sound name;
-   - the drum track button is visible;
-   - track names are not truncated worse than before;
-   - the popover shows search, presets and the Sampler / zones entry, and is not clipped at 1366.
-3. Add a component test: clicking the header button opens the picker, and choosing a preset dispatches the same command as the â‹¯ menu path (one undo step).
-Report planning/reports/FIX-instrument-discoverability-shots.md, Status: done.
+Fix H1 + M1-M3 in planning/reports/UIREVIEW-3D-UI.md (one FIX round):
+1. H1 (high): Media > Add 3D model with an unsupported file (.fbx, Draco, meshopt) must show the stated refusal message to the user (stop voiding addModelFromPicker; use the app notice/toast). Harness assert + shot.
+2. M1: be honest about program preview: either the main canvas paints the same CPU 3D frame as the inspector, or show a clear notice that program preview of 3D layers is not wired yet.
+3. M2: shots of empty, error, protected and locked states.
+4. M3: Lights, Material and Model sections visible/usable in at least one theme shot (scroll them into view or open by default where sensible).
+Shoot Mirage + Light (+ High contrast). Shared ui components only; run test/ui/qaUi.test.ts before finishing. On-screen checks in the background or on desktop 2-4 only.

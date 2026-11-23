@@ -317,7 +317,7 @@ const api = {
       duration: number
     }): Promise<{ lufs: number | null } | { error: string }> => ipcRenderer.invoke('audio:measureClip', p),
     /** Reads overlay files (size, length, transparency). */
-    overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: { path: string; name: string; scene: Scene3D; notes: string[] }[] }> => ipcRenderer.invoke('layers:probe', paths),
+    overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[]; models: { path: string; name: string; scene: Scene3D; notes: string[] }[]; problems: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)
   },
   sampler: {

@@ -133,7 +133,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
       </div>
       {failed.length > 0 && (
         <p className="warn-text small">
-          Couldn't read {failed.length === 1 ? failed[0].split(/[\\/]/).pop() : `${failed.length} files`} as a picture or video.
+          Couldn't add {failed.length === 1 ? failed[0].split(/[\\/]/).pop() : `${failed.length} files`} as a layer.
         </p>
       )}
       {layers.length === 0 ? (

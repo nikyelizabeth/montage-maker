@@ -22,6 +22,7 @@ export function Scene3DPanel(p: Scene3DPanelProps): React.JSX.Element {
   return (
     <div className="scene3d-panel" data-testid="scene3d-panel">
       <Scene3DViewport scene={p.scene} time={p.time} locked={p.locked} onScene={p.onScene} />
+      <Notice tone="neutral">This view is the working view. The main preview and export don't draw 3D layers yet.</Notice>
       <CameraSection {...p} />
       <LightsSection {...p} />
       <MaterialSection {...p} />

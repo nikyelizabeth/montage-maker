@@ -46,7 +46,16 @@ const scene = {
 }
 const doc = JSON.parse(readFileSync(project, 'utf8'))
 doc.arrangement.layers = [...(doc.arrangement.layers ?? []), { id: 'l3d', name: 'Cube model', threeD: scene, target: 'frame', start: 0, duration: 5, x: 0, y: 0, w: 1, h: 1 }]
+const bad = { ...scene, meshes: { m: { positions: P, indices: [0, 1, 99] } } }
+const base = { target: 'frame', start: 0, duration: 5, x: 0, y: 0, w: 1, h: 1 }
+doc.arrangement.layers.push(
+  { id: 'l3de', name: 'Empty model', threeD: { ...scene, layers: [] }, ...base },
+  { id: 'l3db', name: 'Broken model', threeD: bad, ...base },
+  { id: 'l3dl', name: 'Locked model', threeD: scene, locked: true, ...base }
+)
 writeFileSync(project, JSON.stringify(doc))
+const fbx = path.join(root, 'robot.fbx')
+writeFileSync(fbx, 'Kaydara FBX Binary  ')
 
 const app = await startFresh({ port: 9494, data: path.join(root, 'profile'), env: { MM_TEST_WINDOW_SIZE: size } })
 let fails = 0
@@ -112,6 +121,39 @@ return { cam: cam() };
 `)
   check('undo restores the starting camera', JSON.stringify(undo?.cam) === JSON.stringify([0, 0, 4]), undo)
 
+  // H1: an FBX picked through the add-model path shows the refusal to the user (toast), never silently.
+  const refuse = await app.ev(`${HELPERS}
+window.api.pickFiles = async () => [${JSON.stringify(fbx)}];
+// Both Media > Add 3D model and this button go through store/layers.addLayerFiles.
+clk([...document.querySelectorAll('button')].find((b) => /Add picture or video/.test(b.textContent)));
+await sleep(900);
+const direct = await window.api.preview.overlayFiles([${JSON.stringify(fbx)}]);
+return { shown: /FBX is not supported yet/.test(document.body.textContent), problems: direct.problems, failed: direct.failed.length };
+`)
+  // The picker is a native dialog (window.api is frozen), so assert the main-side result the store turns into a notice + opens the centre.
+  check('FBX refusal message is returned to the renderer', refuse?.problems?.length === 1 && /FBX is not supported yet/.test(refuse.problems[0]) && refuse.failed === 1, refuse)
+  await app.shot(path.join(SHOTS, `3d-ui-fbx-refuse-mirage-${size}.png`))
+
+  // M2: empty, error and locked states (select each layer, shoot).
+  for (const [name, key] of [['Empty model', 'empty'], ['Broken model', 'error'], ['Locked model', 'locked']]) {
+    const st = await app.ev(`${HELPERS}
+const n = [...document.querySelectorAll('.layer-name')].find((x) => x.textContent.includes(${JSON.stringify(name)}));
+clk(n?.closest('li'));
+await sleep(900);
+const sec = document.querySelector('.scene3d-panel');
+sec?.scrollIntoView({ block: 'start' });
+await sleep(400);
+return { panel: !!sec, empty: !!q('scene3d-empty'), notices: [...document.querySelectorAll('.scene3d-panel .ui-notice')].map((x) => x.textContent.slice(0, 80)), disabled: document.querySelectorAll('.scene3d-panel button:disabled').length };
+`)
+    check('state ' + key + ' renders', !!st?.panel && (key !== 'empty' || st.empty) && (key !== 'locked' || st.disabled > 0), st)
+    await app.shot(path.join(SHOTS, `3d-ui-${key}-mirage-${size}.png`))
+  }
+  await app.ev(`${HELPERS}
+const n = [...document.querySelectorAll('.layer-name')].find((x) => /Cube model/.test(x.textContent));
+clk(n?.closest('li'));
+await sleep(700);
+`)
+
   for (const t of THEMES) {
     await app.ev(`
 const r = document.documentElement;
@@ -139,6 +181,21 @@ return true;
     const file = path.join(SHOTS, `3d-ui-${t.id}-${size}.png`)
     await app.shot(file)
     console.log('SHOT', file)
+    if (['mirage', 'light', 'hc'].includes(t.id)) {
+      // M3: Lights and Model sections scrolled into view.
+      for (const [sec, tag] of [['3D lights', 'lights'], ['3D model', 'model']]) {
+        await app.ev(`
+const body = document.querySelector('.inspector-body');
+for (const t of document.querySelectorAll('.scene3d-panel .ui-section-toggle[aria-expanded="false"]')) t.click();
+await new Promise((x) => setTimeout(x, 300));
+const h = [...document.querySelectorAll('.scene3d-panel .ui-section-toggle')].find((e) => e.textContent.includes(${JSON.stringify(sec)}));
+h?.scrollIntoView({ block: 'start' });
+await new Promise((x) => setTimeout(x, 400));
+return !!h;
+`)
+        await app.shot(path.join(SHOTS, `3d-ui-${tag}-${t.id}-${size}.png`))
+      }
+    }
   }
 } catch (e) {
   console.log('FAIL exception', e?.message ?? e)
