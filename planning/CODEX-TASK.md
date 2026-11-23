@@ -1,34 +1,44 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: 05d57aa21 LP-soundboard-padsd (+ boundary fix commit following)
-Done: checkpoints 1-3; lint:boundaries ratchet fixed (MIDI IPC hook moved to store/useSoundboardMidi.ts)
-Next action: none; task done
+Last commit: 22596dcae LP-guests: pure guests session model
+Done: checkpoint 1 (go/no-go: media plane NO-GO, honest stub), checkpoint 2 (model + 12 tests), checkpoint 3 (typecheck ok; no deps added)
+Next action: follow-up 2250a14b-LP-guests-adapter-panel.md (main service, IPC, GuestsPanel)
 Failing: none
-Files in progress (uncommitted): none of mine (nodeEdit.ts, styles.css are not mine)
+Files in progress (uncommitted): none of mine (worktree was already dirty on entry)
 
 # Task
 
 Status: done
-Id: LP-soundboard-padsd
+Id: LP-guests
 Release: 1.8.6
 Lane: A
-Model: sonnet
+Model: opus
 Agents: claude
-Size: medium
+Size: large
 Overlap-ok: yes
-Depends: LP-soundboard-padsc
-Owns: src/main/ live soundboard player + MIDI input subscription; src/shared/live/soundboardRuntime.ts; src/renderer/src/components/live/SoundboardPanel.tsx and LiveWorkspace.tsx mount lines only; test/live-soundboard*.test.ts; planning/reports/LP-soundboard-padsd.md
-Must-not-touch: captions/switch/graphics/guests UI files; docs/help; stable checkout/data; runner scripts
-Tests: npm run typecheck; targeted live-soundboard tests; UI gate from AGENT-PROMPT item 8
+Depends: LP-contract
+Owns: src/shared/live/ guests session model (new pure); src/main/ guest invite/signalling adapter (no mandatory paid relay); src/renderer/src/components/live/ guests panel only; test/live-guests*.test.ts; docs/MAP.md if regenerated; planning/reports/LP-guests.md; docs/DEPENDENCIES.md if WebRTC stack added
+Must-not-touch: captions/switch/graphics/soundboard/replay UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; OBS/libobs; auto-connect without user start; purchasing relay accounts
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-guests*.test.ts; fixtures: explicit start, visible LIVE/guest indicator, one-click Stop, recording notice, protected refuse, decoy no new channels; real network only OWNER-PRESENT
+Patent: WebRTC/signalling notes â€” record in report
+
+# Goal
+Ship **remote guests** (SF-19): short-lived scoped invitations + signalling without mandatory paid relay; encrypted transport where used; explicit join approval; guest media + recording notice. Fold P-guests-session + P-guests-media. If licence blocks media plane: ship invite UI + honest unavailable (see 90-DEFERRED 1.8.6b).
+
+# Acceptance
+- No guest network until user starts; visible indicator while connected; one-click Stop ends all guest channels.
+- Decoy/hidden profiles reach no new channels; keys never in project files.
+- Behind `liveStudio`; nothing in exposed-commands.json; no GPL.
+
+# Done when
+Targeted tests + typecheck green; licence outcome recorded.
 
 # Checkpoints
-1. Implement `AudioPathFacade` on the existing audio path (off the RT thread) and pass `player` + `profileId` from LiveWorkspace to SoundboardPanel. Done when a test shows a pad press reaches the facade and lock stops it.
-2. Electron main MIDI input subscription calls `createMidiPadInput` (global). Done when a synthetic message through the main handler fires a pad.
-3. Bind `sinksForSession` marker/replay to the live session and `applyDuckPlan` to the mixer insert API. Done when tests show both.
+1. Audit LP-contract + licensing for WebRTC. Done when go/no-go written.
+2. Implement session + media or honest stub. Done when fixtures pass.
+3. Typecheck + tests; DEPENDENCIES; commit.
+
+# Manager rules (1.8.6 Live Studio pro)
+- Explicit user start + visible indicator + Stop; no purchases; OWNER-PRESENT for real calls; PREP asks manager if version unclear.
 
 # Manager decisions
-- Lights stay a stub. Stream Deck SDK stays out. Video-only projects never start the audio service.
-
-
-## Runner automatic check FAILED (2026-11-23T03:55:24)
-After commit(s) 8cfbfc1..05d57aa: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261123-035517.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+- Merge session + media; paid relay stays owner-only deferred.
