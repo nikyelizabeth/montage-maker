@@ -63,11 +63,11 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 44
+export const PROTOCOL_VERSION = 45
 /**
- * Version45 (IMM-objects) adds the graph `objects` list (audioGraph.ts GraphObject) and `object*` automation lanes. Field-level:
- * only a graph with objects needs 45. PROTOCOL_VERSION stays 44 (and the native kProtocolVersion with it) until the native
- * ObjectRenderer lands, so until then a graph with objects is refused by the version gate instead of silently played without them.
+ * Version45 (IMM-objects) adds the graph `objects` list (audioGraph.ts GraphObject; native ObjectRenderer.h). Field-level: only a
+ * graph with objects needs 45 (an older service would refuse the unknown graph field). The `object*` automation lanes are not in
+ * the native engine yet: they stay TS-only until the follow-up checkpoint, so objects play at their base position.
  */
 export const OBJECT_PROTOCOL = 45
 /**

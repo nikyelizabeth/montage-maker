@@ -60,7 +60,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 44; // 44: phaser/auto-filter/transient/imager/bitcrusher inserts (kinds 20..24); 43: amp + cabinet inserts (kinds 18/19); 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 45; // 45: graph `objects` (immersive point sources; ObjectRenderer.h); 44: phaser/auto-filter/transient/imager/bitcrusher inserts (kinds 20..24); 43: amp + cabinet inserts (kinds 18/19); 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -384,7 +384,7 @@ bool parseFollow (const juce::var& fl, std::vector<mmrt::TrackSpec::FollowSpec>&
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo,masterFollow,masterFormat")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo,masterFollow,masterFormat,objects")) { error = "bad graph"; return false; }
     out.chains = true;
     if (g->hasProperty ("masterFormat")) // R12b: surround mix into the master (absent = stereo); unknown names are refused
     {
@@ -560,6 +560,30 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
         }
         if (t->hasProperty ("inserts") && ! parseChain (t->getProperty ("inserts"), ts.inserts, error, true)) return false;
         out.tracks.push_back (std::move (ts));
+    }
+    if (g->hasProperty ("objects")) // IMM-objects (protocol 45): every field required, in range (audioGraph.ts GRAPH_OBJECT_RANGES)
+    {
+        const auto ol = g->getProperty ("objects");
+        if (out.masterFormat == 0) { error = "objects need a master format"; return false; }
+        if (! ol.isArray() || ol.size() == 0 || ol.size() > mmobject::kMaxObjects) { error = "bad or too many objects"; return false; }
+        for (int i = 0; i < ol.size(); ++i)
+        {
+            auto* o = ol[i].getDynamicObject();
+            if (o == nullptr || ! onlyFields (o, "id,track,azimuth,elevation,distance,size,gainDb")) { error = "bad object"; return false; }
+            if (! validId (o->getProperty ("id")) || ! validId (o->getProperty ("track"))) { error = "bad object id"; return false; }
+            mmrt::ObjectSpec os;
+            os.id = o->getProperty ("id").toString().toStdString();
+            os.track = o->getProperty ("track").toString().toStdString();
+            for (auto& other : out.objects)
+                if (other.id == os.id) { error = "duplicate object id"; return false; }
+            bool known = false;
+            for (auto& t : out.tracks) known = known || t.id == os.track;
+            if (! known) { error = "object track is not in the graph"; return false; }
+            if (! numIn (o->getProperty ("azimuth"), -180.0, 180.0, os.object.azimuth) || ! numIn (o->getProperty ("elevation"), 0.0, 90.0, os.object.elevation)
+                || ! numIn (o->getProperty ("distance"), 0.1, 100.0, os.object.distance) || ! numIn (o->getProperty ("size"), 0.0, 1.0, os.object.size)
+                || ! numIn (o->getProperty ("gainDb"), -96.0, 12.0, os.object.gainDb)) { error = "object value out of range"; return false; }
+            out.objects.push_back (std::move (os));
+        }
     }
     return true;
 }

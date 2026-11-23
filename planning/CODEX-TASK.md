@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (this commit) IMM-objects-native-ui-b cp2: graph objects, OBJECT_PROTOCOL 45, immersive-objects stamp
-Done: cp1 (earlier), cp2 (TS side: GraphObject + validation + sectionToGraph gate + field-level requiredVersion 45 + KNOWN_FEATURES/deriveRequires stamp; test/objectGraph.test.ts 6 tests)
-Next action: cp3 native ObjectRenderer.h (twin of objectMatrix) + parse `objects` in Main.cpp setGraph, then bump PROTOCOL_VERSION and native kProtocolVersion to 45 together (test/audioInserts.test.ts pins them equal; test/effectsPack.test.ts pins PROTOCOL_VERSION == 44, update it then); fixtures via hw.ps1.
+Last commit: (this commit) IMM-objects-native-ui-b cp3: native ObjectRenderer.h + graph objects, protocol 45
+Done: cp1, cp2 (TS), cp3 (native ObjectRenderer.h, GraphSpec/TrackSpec objects, Main.cpp parse, PROTOCOL_VERSION + kProtocolVersion = 45, testObjects in rt_test.cpp: ALL PASSED via build:native + hw.ps1 test-rt; object automation lanes are NOT in native yet, objects play at base position)
+Next action: cp4 UI ObjectPanner*.tsx (top + side views, numeric XYZ, keyboard nudge, automation write), commands in src/shared/commands.ts, Labs/surround flag, all themes; then cp5 full npm test + MAP check + help page. Optional cp3b: native object* automation lanes (AutoKind) with grid-knot gains like surround lanes.
 Failing: none
 Files in progress (uncommitted): none of mine (tree already had unrelated dirty baselines/styles.css/nodeEdit.ts)
 

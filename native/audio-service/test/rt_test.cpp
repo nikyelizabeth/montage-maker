@@ -3050,6 +3050,59 @@ static void testSurroundMaster()
     { GraphSpec g; g.masterFormat = 5; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown master format refused"); }
 }
 
+// ---- IMM-objects: a track feeding an object reaches the wide master only through the object's matrix (kernel = surround law x level) ----
+static void testObjects()
+{
+    std::printf ("IMM-objects: object matrix = surround law x distance/gain; replaces the track's own pan term; refusals; no alloc\n");
+    const float post = 0.5f * 0.70710678f;
+    { // kernel: constant power per source column scales exactly by the level
+        mmobject::Object o; o.azimuth = 50.0; o.elevation = 0.0; o.distance = 2.0; o.size = 0.25; o.gainDb = -6.0;
+        double g[mmsurround::kMaxGains];
+        CHECK (mmobject::matrixOf (mmsurround::Format::S51, o, 2, g) == 6, "5.1 matrix has 6 destinations");
+        double p0 = 0.0; for (int d = 0; d < 6; ++d) p0 += g[d * 2] * g[d * 2];
+        const double k = mmobject::level (o);
+        CHECK (std::fabs (k - 0.5 * std::pow (10.0, -6.0 / 20.0)) < 1e-12, "level = 1/distance * gain");
+        CHECK (std::fabs (p0 - k * k) < 1e-9, "constant power: column power equals level squared");
+        CHECK (mmobject::matrixOf (mmsurround::Format::Stereo, o, 2, g) == 0, "stereo master: no object matrix");
+        o.distance = 0.1;
+        CHECK (std::fabs (mmobject::level (o) - std::pow (10.0, -6.0 / 20.0)) < 1e-12, "distance under 1 never raises the level");
+    }
+    auto render = [&] (const ObjectSpec* os, double probe[6])
+    {
+        GraphSpec g; g.masterFormat = 2;
+        TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) });
+        t.surroundPan.azimuth = -90.0; // would put the signal on the right if the track's own term were not replaced
+        g.tracks.push_back (t);
+        if (os != nullptr) g.objects.push_back (*os);
+        Engine e; e.setSampleRate (48000.0);
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "graph with objects accepted");
+        c.play (0);
+        const long a0 = gAllocs.load();
+        const Out out = renderAll (e, 2048, 128);
+        CHECK (gAllocs.load() == a0, "no allocation while rendering objects");
+        (void) out;
+        for (int ch = 0; ch < 6; ++ch) probe[ch] = e.wideProbe (ch, 127);
+    };
+    ObjectSpec os; os.id = "o1"; os.track = "a"; os.object.azimuth = 30.0; os.object.distance = 2.0; os.object.size = 0.0; os.object.gainDb = 0.0;
+    double g[mmsurround::kMaxGains];
+    mmobject::matrixOf (mmsurround::Format::S51, os.object, 2, g);
+    double p[6] {};
+    render (&os, p);
+    for (int ch = 0; ch < 6; ++ch) CHECK (std::fabs (p[ch] - post * (g[ch * 2] + g[ch * 2 + 1])) < 1e-6, "wide master = object matrix applied to the post-fader pair");
+    ObjectSpec distant = os; distant.object.distance = 100.0;
+    double q[6] {};
+    render (&distant, q);
+    double sp = 0.0, sq = 0.0; for (int ch = 0; ch < 6; ++ch) { sp += p[ch] * p[ch]; sq += q[ch] * q[ch]; }
+    CHECK (sq > 0.0 && std::fabs (std::sqrt (sq / sp) - 0.01 / 0.5) < 1e-6, "distance 100 vs 2: level ratio 0.02");
+    { GraphSpec bad; bad.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100, 0.5f) })); bad.objects.push_back (os);
+      Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (bad).empty(), "objects need a wide master"); }
+    { GraphSpec bad; bad.masterFormat = 2; bad.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100, 0.5f) })); ObjectSpec o2 = os; o2.track = "nope"; bad.objects.push_back (o2);
+      Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (bad).empty(), "object track must exist"); }
+    { GraphSpec bad; bad.masterFormat = 2; bad.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100, 0.5f) })); ObjectSpec o2 = os; o2.object.elevation = 91.0; bad.objects.push_back (o2);
+      Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (bad).empty(), "object value out of range refused"); }
+}
+
 // ---- R12b surround lanes: an azimuth lane moves a 5.1 source from L to R; live == offline; no allocation; refusals ----
 static void testSurroundLanes()
 {
@@ -3916,6 +3969,7 @@ int main (int argc, char** argv)
     testNullTests();
     testPanLaws();
     testSurroundMaster();
+    testObjects();
     testSurroundLanes();
     testTrackMeters();
     testPreFaderMeters();

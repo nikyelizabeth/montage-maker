@@ -13,7 +13,7 @@ const NEW_TYPES: readonly InsertType[] = ['phaser', 'autoFilter', 'transient', '
 test('effects pack: ids 20..24, valid defaults, grow the saved format, protocol 44 only for them', () => {
   NEW_TYPES.forEach((t, i) => assert.equal(INSERT_TYPE_ID[t], 20 + i, t))
   assert.equal(MAX_INSERT_KIND, 24)
-  assert.equal(PROTOCOL_VERSION, CREATIVE_FX_PROTOCOL)
+  assert.ok(PROTOCOL_VERSION >= CREATIVE_FX_PROTOCOL)
   for (const t of NEW_TYPES) {
     const ins = newInsert('x', t)
     assert.equal(insertProblem(ins), null, t)
