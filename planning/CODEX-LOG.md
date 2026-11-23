@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | LP-soundboard-pads | claude | see git log | partial | Agent: claude; pure soundboard/macro-pads/lights module + SoundboardPanel in LiveWorkspace; 7 tests + 120 UI-gate pass, typecheck ok; playback/MIDI/HID/lights adapters deferred to 2250a13b; harness paused
 2026-11-23 | LP-auto-switch | claude | 66ff6e43e | partial | Agent: claude; pure switch engine (speaker/app/timer/idle, priority, debounce, manual wins) + rules panel + 10 tests, typecheck ok, 33 tests pass; LiveWorkspace mount + evaluator loop in queue/2250a11b; harness paused
 2026-11-23 | LP-captions | claude | (see git log) | partial | Agent: claude; captions core (shared/live/captions.ts, main/live/captionService.ts) + 7 tests pass, typecheck ok; UI overlay/inspector in queue/2250a10b; harness paused
 2026-11-23 | AU-creative-fx | claude | (see git log) | done | Agent: claude; amp (18) + cabinet (19) native inserts (protocol 43), 7 factory presets + bank files, vocal chains (podcast/rap/singing/voice-over) applied as one undo step from Chains & presets; test:dsp + test:rt ALL PASSED, test:native 127/0, full npm test 7303 pass/0 fail, typecheck/build ok; harness paused

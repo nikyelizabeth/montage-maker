@@ -58,6 +58,7 @@ import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
 import { SwitchRulesPanel } from './SwitchRulesPanel'
 import { GraphicsPanel } from './GraphicsPanel'
+import { SoundboardPanel } from './SoundboardPanel'
 import {
   defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
   type LiveSwitchConfig, type LiveSwitchState
@@ -531,6 +532,11 @@ export function LiveWorkspace(): React.JSX.Element {
           locked={curtain.active}
           musicStudio={false}
           onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) setSceneId(r.sceneId) }}
+        />
+        <SoundboardPanel
+          locked={curtain.active}
+          armed
+          onEffect={(e) => { if (e.type === 'scene') setSceneId(e.sceneId) }}
         />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
