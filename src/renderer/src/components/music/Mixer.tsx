@@ -124,7 +124,7 @@ function ValueEntry({ text, label, hint, onApply, testId }: { text: string; labe
       className={`mx-value-edit${bad ? ' bad' : ''}`}
       data-testid={`${testId}-input`}
       autoFocus
-      defaultValue={text.replace(/ dB$/, '')}
+      defaultValue={text.replace(/^Trim /, '').replace(/ dB$/, '')}
       aria-label={`Type ${label}`}
       aria-invalid={bad}
       title={hint}
@@ -207,7 +207,7 @@ const FADER_STRIP_TYPES: readonly string[] = ['audio', 'bus', 'aux', ...INSTRUME
  * DAW-CARRY-2b: routing of one strip: where it plays to (master, a group or a return), polarity, and sends to returns.
  * Each change is one `setOutput` / `setTrack` / `setSend` / `removeSend` command (one undo step); a refusal (a loop) is shown.
  */
-function RoutingControls({ section, track }: { section: MusicSection; track: MusicSection['tracks'][number] }): React.JSX.Element {
+function RoutingControls({ section, track, invert }: { section: MusicSection; track: MusicSection['tracks'][number]; invert?: React.ReactNode }): React.JSX.Element {
   const [why, setWhy] = useState<string | null>(null)
   const run = (cmd: Parameters<typeof musicCommand>[0]): void => setWhy(musicCommand(cmd))
   const targets = section.tracks.filter((x) => x.id !== track.id && OUTPUT_TARGET_TYPES.includes(x.type))
@@ -227,7 +227,9 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
           ))}
         </select>
       </label>
-      {/* MIX-v3: polarity (Ø) moved to the strip face (StripInputRow); one control per command. */}
+      {/* MIX-v3: polarity (Ø) is on the strip face (StripInputRow) on wide strips; FIX-MIX-v3 M2: narrow / docked strips have no
+          face row, so their one Ø is here. Never both. */}
+      {invert}
       {/* MX-5: send levels, pre/post and adding a send live in the strip's effects dialog (one editor for sends). */}
       {canSend ? (
         <Button data-testid="mixer-open-sends" title={returns.length ? `Send levels of ${track.name}` : 'Add a return first (Add return under the mixer)'} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].id } : null)}>
@@ -394,15 +396,21 @@ const TYPE_TAG: Record<string, string> = { bus: 'G', aux: 'R', midi: 'M', instru
  * pinning, icons and freezing keep their own controls (strip menu, piano roll); the row is hidden from readers, the strip's
  * accessible name and the name button carry the same facts.
  */
-function StripMeta({ track, number, pinned }: { track: MixTrack; number: number; pinned: boolean }): React.JSX.Element {
+function StripMeta({ track, number, pinned, inputMarks = false }: { track: MixTrack; number: number; pinned: boolean; inputMarks?: boolean }): React.JSX.Element {
   const glyph = trackIconGlyph(track.icon)
   const tag = TYPE_TAG[track.type]
+  // FIX-MIX-v3 M2: narrow / docked strips have no trim/Ø face row, so a set trim or inverted polarity is marked here (never hidden).
+  const trimDb = track.type === 'audio' ? (track.inputTrimDb ?? 0) : 0
+  const showTrim = inputMarks && trimDb !== 0
+  const showInvert = inputMarks && track.invert === true && hasInvertField(track)
   return (
     <div className="mx-meta" data-testid="mixer-meta" aria-hidden="true">
       <span className="mx-num" data-testid="mixer-num" title={`Track ${number}`}>{number}</span>
       {glyph ? <span className="mx-meta-icon" data-testid="mixer-meta-icon">{glyph}</span> : null}
       {tag ? <span className="mx-meta-tag" data-testid="mixer-meta-tag" title={TYPE_LABEL[track.type]}>{tag}</span> : null}
       {track.frozen ? <span className="mx-meta-tag mx-meta-frozen" data-testid="mixer-meta-frozen" title="Frozen">❄</span> : null}
+      {showInvert ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-invert" title="Polarity inverted">Ø</span> : null}
+      {showTrim ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-trim" title={`Input trim ${trimDb > 0 ? '+' : ''}${trimDb.toFixed(1)} dB`}>T</span> : null}
       {pinned ? (
         <svg className="mx-meta-pin" data-testid="mixer-meta-pin" viewBox="0 0 12 12" width="10" height="10" focusable="false"><title>Pinned</title><path d="M4 1h4l-.6 3.2L9.5 6v1H6.6L6 11l-.6-4H2.5V6l2.1-1.8z" fill="currentColor" /></svg>
       ) : null}
@@ -618,17 +626,30 @@ function SoloButton({ track, setWhy }: { track: MusicSection['tracks'][number]; 
  * (click to type -24..+24 dB; the drag knob stays in the strip menu), Ø inverts polarity. Both are the existing `setTrack` fields,
  * one command and one undo step each; a refusal (a locked strip) shows its reason. Strips without the field show nothing.
  */
+/** Strips whose polarity can be inverted (audio, group, return); instrument hosts have no `invert` field. */
+const hasInvertField = (track: MixTrack): boolean => !INSTRUMENT_HOST_TRACK_TYPES.includes(track.type)
+
+/** The one Ø control of a strip: on the face (wide) or in the strip menu's routing block (narrow / docked). One `setTrack` command. */
+function InvertButton({ track, setWhy }: { track: MixTrack; setWhy: (w: string | null) => void }): React.JSX.Element {
+  return (
+    <Button className="mu-toggle mx-invert" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title={track.invert ? 'Polarity inverted. Click to restore.' : 'Invert polarity'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, invert: !track.invert }))}>
+      Ø
+    </Button>
+  )
+}
+
 function StripInputRow({ track, trim, setWhy }: { track: MixTrack; trim: number; setWhy: (w: string | null) => void }): React.JSX.Element | null {
   const hasTrim = track.type === 'audio'
-  const hasInvert = !INSTRUMENT_HOST_TRACK_TYPES.includes(track.type)
+  const hasInvert = hasInvertField(track)
   if (!hasTrim && !hasInvert) return <div className="mx-input mx-input-empty" data-testid="mixer-input-row" aria-hidden="true" />
   return (
     <div className="mx-input" data-testid="mixer-input-row" role="group" aria-label={`${track.name} input`}>
       {hasTrim ? (
+        // FIX-MIX-v3 M1: the chip names itself ("Trim -6.0", board dock style) so it is not read as the fader volume.
         <ValueEntry
-          testId="mixer-trim-value" label={`${track.name} input trim`} text={`${trim > 0 ? '+' : ''}${trim.toFixed(1)} dB`} hint="dB from -24 to +24, such as -6 or +3"
+          testId="mixer-trim-value" label={`${track.name} input trim`} text={`Trim ${trim > 0 ? '+' : ''}${trim.toFixed(1)}`} hint="dB from -24 to +24, such as -6 or +3"
           onApply={(raw) => {
-            const v = parseDbInput(raw)
+            const v = parseDbInput(raw.replace(/^\s*trim\s*/i, ''))
             if (v === null || !Number.isFinite(v)) return false
             const db = Math.round(Math.max(-24, Math.min(24, v)) * 10) / 10
             if (db !== (track.inputTrimDb ?? 0)) setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: db }))
@@ -636,11 +657,7 @@ function StripInputRow({ track, trim, setWhy }: { track: MixTrack; trim: number;
           }}
         />
       ) : <span className="mx-input-gap" aria-hidden="true" />}
-      {hasInvert ? (
-        <Button className="mu-toggle mx-invert" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title={track.invert ? 'Polarity inverted. Click to restore.' : 'Invert polarity'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, invert: !track.invert }))}>
-          Ø
-        </Button>
-      ) : null}
+      {hasInvert ? <InvertButton track={track} setWhy={setWhy} /> : null}
     </div>
   )
 }
@@ -693,10 +710,14 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
   const nameOf = (id: string): string => section.tracks.find((x) => x.id === id)?.name ?? id
   const sends = sendBars(track, nameOf)
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
+  // FIX-MIX-v3 M2: a 64 px strip cannot fit a readable trim chip plus Ø, so narrow (and docked) strips draw no trim/Ø face row:
+  // trim stays on the strip menu's drag knob, Ø moves into the strip menu's routing block, and the meta row marks a set state.
+  const faceInput = !narrow && !docked
+  const menuInvert = !faceInput && hasInvertField(track) ? <InvertButton track={track} setWhy={setWhy} /> : null
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
-      <StripMeta track={track} number={number} pinned={pinIndex >= 0} />
+      <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} />
       <StripName track={track} selected={selected} number={number} />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
           window (editor window only: plugin hosting is not reachable from pop-outs).
@@ -707,7 +728,7 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
       ) : (
         <>
           <StripSectionBlock section="inserts" compact={narrow} count={chipSrc.length} stripName={track.name}>
-            <StripInputRow track={track} trim={trim} setWhy={setWhy} />
+            {faceInput ? <StripInputRow track={track} trim={trim} setWhy={setWhy} /> : null}
             <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
               pluginsOn={musicPluginsOn && !isViewWindow()} onPlugins={() => setPluginsOpen(true)} onWhy={setWhy} />
           </StripSectionBlock>
@@ -767,7 +788,7 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
         />
         {arm && !folded && !isViewWindow() ? <StripRecord track={track} arm={arm} /> : null}
         {/* DAW-D18b: instrument strips have fader, pan, M/S and lock; output and sends stay audio-side for now. */}
-        {folded || INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : <RoutingControls section={section} track={track} />}
+        {INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : folded ? menuInvert : <RoutingControls section={section} track={track} invert={menuInvert} />}
         {pdc !== undefined ? <StripPerfDetail trackId={track.id} pdc={pdc} loads={perfLoads} sampleRate={section.sampleRate} /> : null}
       </StripTools>
       {pdc !== undefined ? <StripPerfLine trackId={track.id} name={track.name} pdc={pdc} loads={perfLoads} sampleRate={section.sampleRate} /> : null}

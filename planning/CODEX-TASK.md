@@ -1,58 +1,40 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-sections-eq-gate
-Done: cp1 sections collapse (per profile, compact default collapsed), cp2 mini EQ + BYP (one undo), cp3 GATE row + band markers (real readings only), cp4 commands held + gate tests, cp5 report (harness paused)
-Next action: none — UIREVIEW 2160a02a (queue-hold) reviews it
-Failing: none (rtEngine timing failed once under parallel build load; passed alone)
-Files in progress (uncommitted): none of this task's
+Last commit: (this commit) FIX-MIX-v3-names-fader-trim-review
+Done: 1 (M1 trim label), 2 (M2 narrow strips), 3 (DESIGN-DECISIONS + report, harness paused), 4 (re-review already queued as queue/2160a01b-UIREVIEW-MIX-v3-names-fader-trim-b.md; no duplicate written)
+Next action: none; task done
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Kind: fix
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-sections-eq-gate
+Id: FIX-MIX-v3-names-fader-trim-review
 Release: mixer-v3
 Lane: A
-Size: medium
-Depends: MIX-v3-names-fader-trim
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-sections-eq-gate.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
+Size: small
+Depends: UIREVIEW-MIX-v3-names-fader-trim
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/mixer.css, test/mixerV3Strip.test.tsx, planning/design/DESIGN-DECISIONS.md, planning/reports/FIX-MIX-v3-names-fader-trim-review.md, planning/queue-hold/2160a01b-UIREVIEW-MIX-v3-names-fader-trim-fix.md
+Must-not-touch: native/, src/shared/ (no command or model changes), test/ui/baselines, planning/reports/fidelity/SIGNOFF.md
+Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/mixerV3Strip.test.tsx; before the final commit the AGENT-PROMPT rule 8 UI gate set (test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts); full npm test once (CSS change, manager rule 2026-11-10 00:50)
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **2, 3, 28**: Section expand/collapse remembered; mini EQ + BYP; gate meter + EQ band markers.
-Boards: MixerV3.png, MixerV3-inspector.png, MixerV3-compact.png.
-Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
-Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
+Fix the two medium findings of planning/reports/UIREVIEW-MIX-v3-names-fader-trim.md on the Mixer strip face. Targets: MixerV3.png, MixerV3-light.png, MixerV3-compact.png.
 
 ## Checkpoints
-1. Strip sections expand/collapse; state remembered per profile/project layout. Compact beginner default collapsed per MixerV3-compact. Done when: harness compact + Mixing shots.
-2. Mini EQ curve + BYP on strip match board; edits undoable. Done when: shot + test.
-3. Gate meter + EQ band markers visible when relevant. Done when: inspector/Mixing shot vs board; no fake dynamics.
-4. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-5. Report planning/reports/MIX-v3-sections-eq-gate.md with fidelity table vs boards; git add -f shots.
+1. **M1 Trim chip label.** The input-trim chip (`StripInputRow` â†’ `ValueEntry testId="mixer-trim-value"`) shows a visible label so it can't be mistaken for the fader volume. Display text is `Trim -6.0` (board dock style, no "dB"). The click-to-type input still accepts `-6`, `+3` and `-6 dB` (the `defaultValue` strip must handle the new prefix). aria-label/title stay.
+   Done when: test/mixerV3Strip.test.tsx asserts the Kick trim chip text is `Trim -6.0` and that typing `+3` applies `inputTrimDb: 3` (one command).
+2. **M2 Compact (narrow) strips.** In `.mixer.narrow` (1366x768 compact) the trim/Ã˜ row is not drawn. Trim stays reachable through the strip menu's drag knob. Ã˜ is added back to the strip menu's routing block, **only in narrow mode**, so there is still exactly one Ã˜ per strip at any width. State is never hidden: when trim â‰  0 or polarity is inverted, the meta row shows a small mark (`Ã˜` and/or `T`, titled "Input trim -6.0 dB" / "Polarity inverted"). Wide strips keep the face row unchanged.
+   Done when: a jsdom test renders the mixer narrow and asserts there is no `mixer-input-row` in strips, exactly one `mixer-invert` per audio/group strip (inside the strip menu), and the meta mark on an inverted / trimmed strip; the wide test still passes.
+3. Record both decisions in planning/design/DESIGN-DECISIONS.md. Write planning/reports/FIX-MIX-v3-names-fader-trim-review.md with a difference table for M1/M2 (element | board | app | fixed) and real test output. If NO-APP-HARNESS is gone, take the Mixer shots (Mirage 1920 wide, Light, compact 1366x768) and compare them with the three boards. Otherwise write "harness paused".
+4. Write planning/queue-hold/2160a01b-UIREVIEW-MIX-v3-names-fader-trim-fix.md (copy the structure of the parent UIREVIEW task: Kind uireview, Model opus, Depends FIX-MIX-v3-names-fader-trim-review, Owns its own report + planning/reports/fidelity/ review images). Re-review only; review-loop cap reached, so no further FIX task, and anything left goes to queue-hold polish.
 
-## Platform fit
-- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
-- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
-- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
-- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
-- New shared pattern?: no
-- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
-- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
-- Map: update ui inventory if new commands/panels
-- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
+## Manager decisions (already made by the reviewer)
+- The trim label reads "Trim -6.0", matching the board's dock chip, rather than an icon.
+- Compact moves trim/Ã˜ off the face instead of shrinking them: a 64 px strip can't fit a readable trim chip plus Ã˜. The face row's purpose (visible state) is kept by the meta mark.
+- Low items L1-L6 of the review need no change (L5 note line is MIX-v3.1-nav-pin).
 
-# Manager decisions
-- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
-- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a02a-UIREVIEW-MIX-v3-sections-eq-gate (queued in hold). Review-loop cap applies.
-
-# Done when
-All checkpoints green; Status done; UIREVIEW can run.
-
-## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
-- video clips keep their filmstrip thumbnails;
-- audio clips keep their waveforms (readable at every track height, scaled with zoom);
-- MIDI clips keep their note previews;
-- drum clips keep their step/hit previews.
-A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
+## Clip content must stay visible (owner 2026-11-23 02:52)
+Mixer-only task; it doesn't touch clip rendering. Never remove thumbnails/waveforms/note/step previews.

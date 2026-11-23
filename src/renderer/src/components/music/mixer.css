@@ -300,6 +300,8 @@
 .mixer .mx-meta-icon { font-size: var(--font-xs); }
 .mixer .mx-meta-tag { padding: 0 2px; border: 1px solid var(--border); border-radius: 3px; font-size: var(--font-xs); line-height: 1.1; }
 .mixer .mx-meta-frozen { color: var(--accent); border-color: currentColor; }
+/* FIX-MIX-v3 M2: narrow strips mark a set input trim (T) or inverted polarity (Ø) in the meta row; the controls are in the strip menu */
+.mixer .mx-meta-input { color: var(--accent); border-color: currentColor; }
 .mixer .mx-meta-pin { margin-left: auto; color: var(--accent); flex: none; }
 .mixer .mx-name,
 .mixer.narrow .mx-name { white-space: normal; text-overflow: clip; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }

@@ -28,6 +28,9 @@ const { Mixer, shortStripName, STRIP_NAME_CHARS } = await import('../src/rendere
 const { Fader, onThumb } = await import('../src/renderer/src/components/music/Strip')
 const { resetFadersCommand, invertPolarityCommand } = await import('../src/renderer/src/components/music/mixerStripCommands')
 const { COMMANDS } = await import('../src/shared/commands')
+const store = await import('../src/renderer/src/store/project')
+const { DEFAULT_RENDER_SETTINGS } = await import('../src/shared/types')
+const { setMixerWide } = await import('../src/renderer/src/store/mixerView')
 const doc = dom.window.document
 const host = doc.createElement('div')
 doc.body.appendChild(host)
@@ -63,7 +66,8 @@ test('head: track number (position in the song), type tag, frozen mark; the name
 })
 
 test('input row: trim value on audio strips, polarity on audio + group strips, none on instrument strips; Ø only on the face', () => {
-  assert.equal(strip('Kick').querySelector('[data-testid="mixer-trim-value"]')?.textContent, '-6.0 dB')
+  assert.equal(strip('Kick').querySelector('[data-testid="mixer-trim-value"]')?.textContent, 'Trim -6.0', 'M1: the chip names itself')
+  assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta-trim"]'), null, 'wide strips show trim on the face, no meta mark')
   const inv = strip('Vox double take').querySelector('[data-testid="mixer-invert"]') as HTMLElement
   assert.equal(inv.getAttribute('aria-pressed'), 'true')
   assert.ok(strip('Drum bus').querySelector('[data-testid="mixer-input-row"] [data-testid="mixer-invert"]'))
@@ -71,6 +75,43 @@ test('input row: trim value on audio strips, polarity on audio + group strips, n
   assert.equal(strip('Prophet').querySelector('[data-testid="mixer-invert"], [data-testid="mixer-trim-value"]'), null)
   assert.equal(strip('Prophet').querySelector('[data-testid="mixer-input-row"]')?.getAttribute('aria-hidden'), 'true', 'empty row keeps alignment')
   for (const n of ['Kick', 'Vox double take', 'Drum bus']) assert.equal(strip(n).querySelectorAll('[data-testid="mixer-invert"]').length, 1, `${n}: one Ø`)
+})
+
+test('M1: typing into the trim chip (no "Trim" prefix in the box) applies one setTrack command', async () => {
+  const p = store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 1 })
+  await act(async () => { store.load({ ...p, music: { ...emptyMusicSection(48000), tracks } } as never, null) })
+  const music = (): { tracks: { id: string; inputTrimDb?: number }[] } => (store.getState().project as unknown as { music: { tracks: { id: string; inputTrimDb?: number }[] } }).music
+  await act(async () => { root.render(h(Mixer, { section: music() as never })) })
+  await flush()
+  const before = store.getHistory().undo.length
+  await act(async () => { (strip('Kick').querySelector('[data-testid="mixer-trim-value"]') as HTMLElement).click() })
+  const box = strip('Kick').querySelector('[data-testid="mixer-trim-value-input"]') as HTMLInputElement
+  assert.equal(box.defaultValue, '-6.0', 'the box holds the number only')
+  box.value = '+3'
+  await act(async () => { box.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  assert.equal(music().tracks.find((t) => t.id === 'k')?.inputTrimDb, 3)
+  assert.equal(store.getHistory().undo.length, before + 1, 'one undo step')
+})
+
+test('M2: narrow strips draw no trim/Ø face row; one Ø per strip in the strip menu; meta marks keep the state visible', async () => {
+  await act(async () => { setMixerWide(false) })
+  await act(async () => { root.render(h(Mixer, { section: { ...emptyMusicSection(48000), tracks } as never })) })
+  await flush()
+  assert.equal(doc.querySelector('[data-testid="mixer"]')?.classList.contains('narrow'), true)
+  for (const n of ['Kick', 'Vox double take', 'Prophet', 'Drum bus']) assert.equal(strip(n).querySelector('[data-testid="mixer-input-row"]'), null, `${n}: no face row`)
+  for (const n of ['Kick', 'Vox double take', 'Drum bus']) {
+    const all = strip(n).querySelectorAll('[data-testid="mixer-invert"]')
+    assert.equal(all.length, 1, `${n}: one Ø`)
+    assert.ok(all[0].closest('[data-testid="mixer-menu"]'), `${n}: Ø is in the strip menu`)
+  }
+  assert.equal(strip('Prophet').querySelector('[data-testid="mixer-invert"]'), null)
+  assert.ok(strip('Kick').querySelector('[data-testid="mixer-trim"]'), 'trim knob stays in the strip menu')
+  assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta-trim"]')?.getAttribute('title'), 'Input trim -6.0 dB')
+  assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta-invert"]'), null)
+  assert.equal(strip('Vox double take').querySelector('[data-testid="mixer-meta-invert"]')?.getAttribute('title'), 'Polarity inverted')
+  assert.equal(strip('Vox double take').querySelector('[data-testid="mixer-meta-trim"]'), null)
+  assert.equal(strip('Drum bus').querySelector('[data-testid="mixer-meta-invert"], [data-testid="mixer-meta-trim"]'), null)
+  await act(async () => { setMixerWide(true) })
 })
 
 test('fader: double-click resets to 0 dB and ends the gesture at once (one commit); thumb press does not jump', async () => {

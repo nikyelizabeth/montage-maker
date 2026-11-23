@@ -2,6 +2,14 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 trim chip label + compact input row (FIX-MIX-v3-names-fader-trim-review)
+- Task: FIX-MIX-v3-names-fader-trim-review (UIREVIEW-MIX-v3-names-fader-trim M1, M2; MixerV3.png / -light / -compact)
+- Decision (M1): the face trim chip reads "Trim -6.0" (board dock style, no "dB") so it cannot be taken for the fader volume. The type-in box holds the number only; "-6", "+3", "-6 dB" and "Trim -6" are accepted. aria-label/title unchanged.
+- Decision (M2): narrow (1366 compact) strips draw no trim/Ø face row: a 64 px strip cannot fit a readable chip plus Ø. Trim stays on the strip menu's drag knob; Ø moves into the strip menu's routing block (narrow only), so each strip still has exactly one Ø at any width. A set trim (T) or inverted polarity (Ø) is marked in the meta row, titled "Input trim -6.0 dB" / "Polarity inverted", so the state is never hidden. Wide strips unchanged.
+- Decision (Claude): the docked mixer (MainV3) is treated like narrow: it already drew no face row, which left it with no Ø at all; it now gets the strip-menu Ø and the meta marks too (safest: no control lost).
+- Tier: Primary (wide: trim chip, Ø; narrow: meta marks) / Secondary (narrow: Ø and trim knob in the strip menu)
+- Evidence: test/mixerV3Strip.test.tsx; planning/reports/FIX-MIX-v3-names-fader-trim-review.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 strip sections, mini EQ + BYP, GATE row (MIX-v3-sections-eq-gate)
 - Task: MIX-v3-sections-eq-gate (MixerV3.png / -inspector / -compact, Top-30 items 2, 3, 28)
 - Decision: section open/closed is ONE state for the whole console (not per strip) so every strip and Master keep the same rows and the faders line up; kept per profile in localStorage (`mm.mixerStripSections`), never project data. The compact board's Master shows inserts/EQ open while the other strips are closed — not reproduced (would break the fader row alignment).
