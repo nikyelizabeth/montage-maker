@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
 Last commit: 96eaae0b2 MX-racksd2 app wiring (fix commit follows)
 Done: cp1-cp3 (slot mapping, prepare/render rack, rackSet); autocheck typecheck fix (test/music-racks-app.test.ts implicit any)
-Next action: cp4 export-vs-preview agreement on a fixture, then full npm test, MAP regenerate, report planning/reports/MX-racksd2.md
-Failing: none (typecheck exit 0, music-racks-app 5/5)
+Next action: none, task done (report planning/reports/MX-racksd2.md)
+Failing: none (typecheck exit 0, full npm test 7432 cases 0 fail)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Id: MX-racksd2
 Release: 1.8.7
 Lane: A
