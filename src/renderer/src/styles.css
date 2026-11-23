@@ -627,6 +627,16 @@ h3:first-child {
 .adr-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adr-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
 .adr-rec { font-weight: 600; }
+.sfx-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.sfx-toolbar, .sfx-search, .sfx-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.sfx-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.sfx-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sfx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 28px; padding: 4px 8px; font-size: 13px; cursor: pointer; }
+.sfx-row.is-selected { background: var(--accent-soft); }
+.sfx-tc, .sfx-license { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sfx-name { flex: 1 1 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfx-placed { display: inline-flex; gap: 8px; align-items: center; }
+.sfx-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
 @media (prefers-reduced-motion: no-preference) { .adr-rec { animation: adr-pulse 1.2s ease-in-out infinite; } }
 @keyframes adr-pulse { 50% { opacity: 0.55; } }
 /* UX-music-layout-proportions: status is a slim bottom bar; arrangement + editor left, mixer docked right (Main.png). */

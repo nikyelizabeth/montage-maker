@@ -11,6 +11,7 @@
  *  - a sealed (protected) asset is only placed when its area is unlocked.
  */
 import type { Marker } from '../montage/markers'
+import type { CreditsRow, CreditsSpec } from '../montage/credits'
 
 export class SfxSpottingError extends Error {}
 
@@ -148,4 +149,19 @@ export const pruneSfxLinks = (links: readonly SfxLink[], markers: readonly Pick<
 /** Credit lines for placed sounds that carry attribution (de-duplicated). */
 export function sfxCredits(links: readonly SfxLink[]): string[] {
   return [...new Set(links.filter((l) => l.attribution).map((l) => l.attribution as string))]
+}
+
+/** Credits rows for the attributions above (empty when none), ready to append to a credits generator. */
+export function sfxCreditRows(links: readonly SfxLink[]): CreditsRow[] {
+  const lines = sfxCredits(links)
+  if (!lines.length) return []
+  return [{ kind: 'spacer', lines: 1 }, { kind: 'title', text: 'Sound effects' }, ...lines.map((text): CreditsRow => ({ kind: 'name', text }))]
+}
+
+/** The credits spec with the attribution rows added once (rows already present are not repeated). Returns the same spec when nothing to add. */
+export function withSfxCredits(spec: CreditsSpec, links: readonly SfxLink[]): CreditsSpec {
+  const have = new Set(spec.rows.filter((r) => r.kind === 'name').map((r) => (r as { text: string }).text))
+  const extra = sfxCreditRows(links).filter((r) => r.kind !== 'name' || !have.has(r.text))
+  if (!extra.some((r) => r.kind === 'name')) return spec
+  return { ...spec, rows: [...spec.rows, ...extra] }
 }

@@ -192,6 +192,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.sfxSpotting',
+    name: 'SFX spotting',
+    description:
+      '1.8.9 work-ahead: place Library sounds that have a permissive or user-owned licence at timeline markers, keep credit text for the credits roll. Ctrl K › Spot sound effects. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.objectAudio',
     name: 'Object audio',
     description:

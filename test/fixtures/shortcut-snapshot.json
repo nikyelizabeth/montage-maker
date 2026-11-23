@@ -2449,6 +2449,13 @@
       "File > Export"
     ]
   },
+  "music.sfxSpotting": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.showKeyboard": {
     "shortcut": null,
     "also": [],

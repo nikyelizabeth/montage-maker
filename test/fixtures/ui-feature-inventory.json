@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 585,
+    "commands": 586,
     "menuEntries": 260,
     "withShortcut": 138,
     "localShortcuts": 159,
-    "commandSearchOnly": 333,
+    "commandSearchOnly": 334,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -9077,6 +9077,51 @@
           "kind": "panel",
           "where": "Ctrl K › ADR cues… (Labs: ADR cues)",
           "label": "ADR cues…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.sfxSpotting",
+      "label": "Spot sound effects…",
+      "shortLabel": "SFX",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SfxSpottingHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K › Spot sound effects… (Labs: SFX spotting)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Spot sound effects…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Ctrl K › Spot sound effects… (Labs: SFX spotting)",
+          "label": "Spot sound effects…",
           "via": "registry"
         }
       ],

@@ -48,6 +48,7 @@ import {
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import '../colour/lookPaste'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
+import { placeSfx, pruneSfxLinks, removeSfx, SfxSpottingError, type SfxLink } from '../music/sfxSpotting'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import { applyLyricOp, lyricTime, type LyricEvent, type LyricWord } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
@@ -1827,6 +1828,7 @@ const defs: OpDef[] = [
   ...kenBurnsDefs(),
   ...panelMotionDefs(),
   ...markerDefs(),
+  ...sfxDefs(),
   ...lyricDefs(),
   ...subclipDefs(),
   ...sceneApplyDefs(),
@@ -2719,7 +2721,65 @@ function markerDefs(): OpDef[] {
         const a2 = arr(d)
         a2.markers = a2.markers!.filter((m) => m.id !== a.id)
         if (!a2.markers.length) delete a2.markers
+        // POST-SFXb: a spotted sound follows its marker, so deleting the marker drops the link in the same undo step.
+        if (a2.sfxLinks) {
+          const kept = pruneSfxLinks(a2.sfxLinks, a2.markers ?? [])
+          if (kept.length) a2.sfxLinks = kept
+          else delete a2.sfxLinks
+        }
         return fx(0, 1, 0, 'Removes a marker')
+      }
+    }
+  ]
+}
+
+/**
+ * POST-SFXb: spot a Library sound at a marker. The op re-checks the licence gate (`checkSfxLicense`) and the marker; the sealed-asset /
+ * locked-area refusal needs the Library and so lives in `placeSfxFromLibrary` (renderer store) which runs `placeSfx` first.
+ * Placement is data only: no media is read or written here.
+ */
+function sfxDefs(): OpDef[] {
+  const list = (p: Project | Draft<Project>): SfxLink[] => arr(p).sfxLinks ?? []
+  return [
+    {
+      name: 'sfx.place',
+      destructive: false,
+      description: 'Spot a Library sound at a marker: `markerId`, `assetId`, `license` (user-owned, public-domain, cc0, cc-by, mit, bsd, apache-2.0) and `attribution` (needed for cc-by, mit, bsd, apache-2.0); optional `t` seconds (default the marker start). Unknown or commercial licences are refused.',
+      target: 'project',
+      params: { markerId: ID, assetId: ID, license: { t: 'str', max: 40 }, attribution: { t: 'str', max: 500, optional: true, empty: true }, t: { t: 'num', min: 0, max: 86_400, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        try {
+          placeSfx(list(p), { markers: arr(p).markers ?? [], asset: { id: a.assetId as string, provenance: { license: a.license as string, attribution: a.attribution as string | undefined } }, areaUnlocked: true }, a.markerId as string, a.t as number | undefined)
+          return null
+        } catch (e) {
+          return e instanceof SfxSpottingError ? e.message : 'The sound cannot be placed.'
+        }
+      },
+      apply: (d, a) => {
+        const a2 = arr(d)
+        const edit = placeSfx(list(d), { markers: a2.markers ?? [], asset: { id: a.assetId as string, provenance: { license: a.license as string, attribution: a.attribution as string | undefined } }, areaUnlocked: true }, a.markerId as string, a.t as number | undefined)
+        a2.sfxLinks = edit.links
+        const marker = (a2.markers ?? []).find((m) => m.id === a.markerId)
+        if (marker) marker.sfx = edit.links[edit.links.length - 1].id
+        return fx(1, 0, 0, 'Spots a sound at a marker')
+      }
+    },
+    {
+      name: 'sfx.remove',
+      destructive: false,
+      description: 'Remove a spotted sound placement (the Library sound and the marker stay).',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => (list(p).some((l) => l.id === a.id) ? null : 'That placement is not there.'),
+      apply: (d, a) => {
+        const a2 = arr(d)
+        const next = removeSfx(list(d), a.id as string).links
+        if (next.length) a2.sfxLinks = next
+        else delete a2.sfxLinks
+        for (const m of a2.markers ?? []) if (m.sfx === a.id) delete m.sfx
+        return fx(0, 1, 0, 'Removes a spotted sound')
       }
     }
   ]

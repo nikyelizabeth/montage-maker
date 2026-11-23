@@ -4,6 +4,7 @@ import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
 import type { KeyframeMap } from './keyframes'
 import type { Marker } from './markers'
+import type { SfxLink } from '../music/sfxSpotting'
 import type { LyricEvent } from './lyrics'
 import type { PanelMotionDefaults } from './panelMotion'
 
@@ -414,6 +415,8 @@ export interface Arrangement {
   stretchFill?: StretchFill
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
+  /** POST-SFXb: sounds spotted from markers (licence + attribution copied at placement). Additive; the marker list stays the authority. */
+  sfxLinks?: SfxLink[]
   /** Multicam groups (MC-model): angle references + switch events; the clips stay ordinary. Kept when the arrangement is regenerated. */
   multicam?: MulticamGroup[]
   /**

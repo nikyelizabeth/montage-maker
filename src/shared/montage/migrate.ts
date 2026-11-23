@@ -29,6 +29,7 @@ import { arrangementUsesAdjustmentLayers, ADJUSTMENT_LAYER_FEATURE } from './adj
 import { arrangementUsesLumaKey, LUMA_KEY_FEATURE } from './keyOps'
 import { arrangementUsesVectorMasks, VECTOR_MASK_FEATURE } from './maskOps'
 import { cleanMarkers } from './markers'
+import { cleanSfxLinks } from '../music/sfxSpotting'
 import { arrangementUsesAspectReframe, ASPECT_REFRAME_FEATURE } from './aspectReframe'
 import { arrangementUsesCredits, CREDITS_FEATURE } from './credits'
 import { arrangementUsesGenerators, GENERATORS_FEATURE } from './generators'
@@ -56,6 +57,7 @@ export const PROJECT_VERSION = 4
 export const KNOWN_FEATURES: readonly string[] = [
   'notes',
   'markers',
+  'sfx-spotting',
   LYRICS_FEATURE,
   LYRIC_WORDS_FEATURE,
   'keyframes',
@@ -113,6 +115,7 @@ export function deriveRequires(p: {
   if (usesVariations(cleanVariations(p.variations))) out.push(VARIATIONS_FEATURE)
   if (documentsFeatureUsed(p.documents)) out.push(DOCUMENTS_FEATURE)
   if (a.markers?.length) out.push('markers')
+  if (a.sfxLinks?.length) out.push('sfx-spotting')
   if (a.lyrics?.length) out.push(LYRICS_FEATURE)
   if (projectUsesLyricWords(a.lyrics)) out.push(LYRIC_WORDS_FEATURE)
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
@@ -338,6 +341,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     arrangement = { ...arrangement }
     if (markers) arrangement.markers = markers
     else delete arrangement.markers
+  }
+  if (arrangement.sfxLinks !== undefined) {
+    const links = cleanSfxLinks(arrangement.sfxLinks)
+    arrangement = { ...arrangement }
+    if (links.length) arrangement.sfxLinks = links
+    else delete arrangement.sfxLinks
   }
   if (arrangement.lyrics !== undefined) {
     const lyrics = cleanLyricEvents(arrangement.lyrics)

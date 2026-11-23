@@ -13,7 +13,7 @@ import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
 import type { SmartCollection } from './smart'
 import type { GameMetadata } from './gameMetadata'
-import { sfxMatchesFilter, type SfxFilter, type SfxProvenance } from './music/sfxSpotting'
+import { SFX_CAPS, sfxMatchesFilter, type SfxFilter, type SfxProvenance } from './music/sfxSpotting'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -755,6 +755,8 @@ export type LibraryOp =
   | { op: 'setColorLabel'; ids: string[]; colorLabel: AssetColorLabel }
   /** Edits (or, with an empty page, removes) where a download came from; the address is cleaned like any other source. */
   | { op: 'setSource'; ids: string[]; page: string; title: string }
+  /** POST-SFXb: records (or, with an empty licence, clears) the licence + attribution of a sound effect (`Asset.sfx`). */
+  | { op: 'setSfx'; ids: string[]; license: string; attribution?: string; sourceUrl?: string }
   | { op: 'addTags'; ids: string[]; tags: string[] }
   | { op: 'removeTags'; ids: string[]; tags: string[] }
   | { op: 'moveAssets'; ids: string[]; folderId: string | null }
@@ -911,6 +913,20 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       for (const { ix, a } of found) {
         if (next) a.source = { ...next, at: a.source?.at ?? next.at }
         else delete a.source
+        changed.add(ix.domain)
+      }
+      return res()
+    }
+    case 'setSfx': {
+      const found = assetsById(op.ids)
+      if (!found.length) return res({ error: 'That item is locked or no longer in the Library. Unlock its folder first.' })
+      const clean = (s: unknown, max: number): string => String(s ?? '').replace(new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g'), ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+      const license = clean(op.license, 40).toLowerCase()
+      const attribution = clean(op.attribution, SFX_CAPS.attribution)
+      const sourceUrl = clean(op.sourceUrl, SFX_CAPS.url)
+      for (const { ix, a } of found) {
+        if (license) a.sfx = { license, ...(attribution ? { attribution } : {}), ...(sourceUrl ? { sourceUrl } : {}) }
+        else delete a.sfx
         changed.add(ix.domain)
       }
       return res()
