@@ -1,12 +1,22 @@
-# CODEX-REPORT: MIX-v3-suite-gaps
+# CODEX-REPORT: UIREVIEW-MIX-v3-suite-gaps
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/MIX-v3-suite-gaps.md
+Full report: planning/reports/UIREVIEW-MIX-v3-suite-gaps.md
 
-Journey status: Music mix journey — no regression (full suite green).
+Journey status: Music mix journey: no change (review only, no product code touched).
 
-Summary: Inventory of the SuiteUI mixer items 61–70, 161–190, 351–380, 511–550 and 741–780: most are Duplicate-of earlier MIX-v3 slices, automation 181–190 belong to the timeline slices, and engine- or Phase-2-gated items are deferred to queue-hold/2160a15b. Built two true gaps. (1) More ▾ **Reset clip indicators** plus the held `music.mixerResetClips`: clears every strip's clip latch, count, max peak and peak hold; view only. (2) The group/return strip meta row shows **←N**, the tracks routed straight into the bus (screen-reader line included; ←0 dimmed). Results: typecheck ok; mixerV3SuiteGaps 4/4; mixerV3Strip 7/7; UI gate set 130/130; full suite 7566 tests, 7554 pass, 0 fail; build ok; ui:inventory and MAP regenerated. The harness is paused, so there are no shots.
+Summary: The verdict is **PASS**, with 0 high, 0 medium and 6 low. I read the MixerV3, MixerV3-light and MixerV3-compact boards. There are no app shots because the harness is paused, so I judged from the code of d961489c7. Reset clip indicators sits in More ▾ (Advanced tier, shared Button, held registry command), which is fine. The ←N feeder tag is an addition that is not on the board.
 
-Manager: UIREVIEW 2160a15a already queued.
+Lows:
+- L1: ←N can clip the badges and pin mark on narrow, badged bus strips (the meta row hides overflow).
+- L2: the meaning of ←N is only in a hover tooltip.
+- L3: stale `feederText` comment.
+- L4: themes, 1366 and scale are unverified.
+- L5: inventory row 543 wording: the monitor button is in Record inputs, not on the strip.
+- L6: queue-hold/2160a15b is missing rows 169 and 178.
+
+No fix task was written.
+
+Manager: SIGNOFF; consider adding rows 169/178 to 2160a15b.
