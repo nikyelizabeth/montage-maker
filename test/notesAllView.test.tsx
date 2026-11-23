@@ -66,7 +66,7 @@ const fresh = (): void => {
 const section = () => {
   const r = readMusic(store.getState().project.music)
   assert.equal(r.status, 'ok')
-  return (r as { section: Parameters<typeof all.allNoteRows>[0] }).section
+  return (r as { section: NonNullable<Parameters<typeof all.allNoteRows>[0]> }).section
 }
 
 test('rows: track notes (incl. legacy strip note), timeline notes, video clip notes (range markers with a note only)', () => {

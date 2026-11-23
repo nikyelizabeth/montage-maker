@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) NOTES-all-view cp1-cp3
-Done: cp1, cp2, cp3
+Last commit: (this commit) NOTES-all-view autocheck fix: typecheck null narrowing in test/notesAllView.test.tsx (after 0a10aed cp1-cp3)
+Done: cp1, cp2, cp3, autocheck typecheck fix
 Next action: none — task done; UIREVIEW 2170a06a (queue-hold) reviews it.
 Failing: none
 Files in progress (uncommitted): none
@@ -47,3 +47,8 @@ Notes never in logs/errors/automation descriptors.
 
 # Done when
 Checkpoints green; Status done.
+
+
+## Runner automatic check FAILED (2026-11-23T12:16:11)
+After commit(s) 4850b91..0a10aed: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-121609.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

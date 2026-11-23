@@ -3,6 +3,11 @@
 Agent: claude-opus
 Result: done
 
+## Runner autocheck fix (2026-11-23)
+The runner's typecheck after 0a10aed failed: `test/notesAllView.test.tsx(126,16)/(133,17): TS2531 Object is possibly 'null'`.
+Fix (test only): the `section()` helper casts to `NonNullable<…>` after asserting `status === 'ok'`. After the fix:
+`npm run typecheck` exit 0 (no output from tsc); `test/notesAllView.test.tsx` tests 5 pass 5 fail 0.
+
 ## Journey status
 Notes while composing: open Notes → All notes → filter by track / type / status → tick done → Jump. Complete in code and
 component tests; no journey stage regressed (notesPanel, notesTimeline, notesTrackV2, notesLyricsFollow all green).
