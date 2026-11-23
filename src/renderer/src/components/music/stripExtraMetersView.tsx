@@ -38,7 +38,7 @@ function MiniBar({ fill, testId }: { fill: number | null; testId: string }): Rea
  * MIX-v3-sections-eq-gate (item 28): the GATE row. `has` = the strip has a gate insert; `db` = that insert's live gain
  * reduction from the engine (null while no reading arrives). No gate or no reading shows "—", never an invented value.
  */
-export interface GateReading { has: boolean; db: number | null }
+export interface GateReading { has: boolean; db: number | null; noLiveTitle?: string }
 
 function ExtraRows({ reading, tip, gate }: { reading: StripExtraReading; tip: boolean; gate?: GateReading }): React.JSX.Element {
   const gr = formatGr(reading.grDb)
@@ -55,7 +55,7 @@ function ExtraRows({ reading, tip, gate }: { reading: StripExtraReading; tip: bo
       </div>
       {gate ? (
         <div className="mx-xmeter mx-xmeter-gate" data-testid="mixer-extra-gate" data-has-gate={gate.has} data-gate={gateText}
-          title={!gate.has ? 'No gate insert on this strip' : gateDb === null ? 'Gate: no live reading from the engine' : `Gate reduction ${gateText} dB`}>
+          title={gate.noLiveTitle ?? (!gate.has ? 'No gate insert on this strip' : gateDb === null ? 'Gate: no live reading from the engine' : `Gate reduction ${gateText} dB`)}>
           <span className="mx-xmeter-lab">GATE</span>
           <MiniBar fill={grFill(gateDb)} testId="mixer-extra-gate-bar" />
           <span className="mx-xmeter-val" data-testid="mixer-extra-gate-val">{gateText === '—' ? '—' : `${gateText} dB`}</span>
@@ -89,8 +89,14 @@ export function StripExtraMeters({ id, gatePos }: { id: string; gatePos?: number
   return <ExtraRows reading={{ grDb, width: null, phase: null }} tip={false} gate={gate} />
 }
 
-/** Extra meters for Master: phase from scopes when live. The master has no per-insert gate reading yet: GATE shows —. */
-export function MasterExtraMeters({ gate = false }: { gate?: boolean }): React.JSX.Element {
+/**
+ * Extra meters for Master: phase from scopes when live. The master has no per-insert gate reading yet: GATE shows —.
+ * `hasGate` = the master chain has a gate insert; the title then says no live reading exists yet (never "No gate insert").
+ */
+export function MasterExtraMeters({ gate = false, hasGate = false }: { gate?: boolean; hasGate?: boolean }): React.JSX.Element {
   const phase = useMasterPhase()
-  return <ExtraRows reading={{ grDb: null, width: null, phase }} tip gate={gate ? { has: false, db: null } : undefined} />
+  const reading: GateReading = hasGate
+    ? { has: false, db: null, noLiveTitle: 'Master gate: no live reading from the engine yet' }
+    : { has: false, db: null }
+  return <ExtraRows reading={{ grDb: null, width: null, phase }} tip gate={gate ? reading : undefined} />
 }

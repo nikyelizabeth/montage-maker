@@ -1,58 +1,40 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-pin-search-nav: channel search, overview navigator, channel list + bookmarks/history, 3 held commands
+Last commit: (this commit) FIX-MIX-v3-sections-eq-gate-review
 Done: 1, 2, 3, 4, 5
-Next action: none — UIREVIEW 2160a03a-UIREVIEW-MIX-v3-pin-search-nav can run.
-Failing: none (automationWire engine-session timing flake under full-gate load; passes alone)
+Next action: none; re-review queue-hold/2160a02b runs next.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Kind: fix
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-pin-search-nav
+Id: FIX-MIX-v3-sections-eq-gate-review
 Release: mixer-v3
 Lane: A
-Size: medium
-Depends: MIX-v3-sections-eq-gate
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-pin-search-nav.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
-Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
+Size: small
+Depends: UIREVIEW-MIX-v3-sections-eq-gate
+Owns: src/renderer/src/components/music/stripSections.tsx, src/renderer/src/components/music/Mixer.tsx (MasterStrip only), src/renderer/src/components/music/stripExtraMetersView.tsx, test/mixerV3Sections.test.tsx, planning/reports/FIX-MIX-v3-sections-eq-gate-review.md, planning/queue-hold/2160a02b-UIREVIEW-MIX-v3-sections-eq-gate-fix.md
+Must-not-touch: native/, src/shared/commands.ts, baselines, planning/reports/fidelity/SIGNOFF.md
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/mixerV3Sections.test.tsx test/mixerStripSections.test.ts; AGENT-PROMPT rule 8 UI gate set
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **4, 5, 17**: Pin + overview navigator; channel search/type filter; nav sidebar + bookmarks.
-Boards: MixerV3.png, MixerV3-inspector.png, MixerV3-vocal.png.
-Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
-Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
+Fix the findings of `planning/reports/UIREVIEW-MIX-v3-sections-eq-gate.md` (boards MixerV3.png, MixerV3-compact.png).
 
 ## Checkpoints
-1. Pin channels + overview navigator scroll/select. Done when: Mixing harness shot.
-2. Channel search + type filter in header/More menu (board: no truncated Customâ€¦). Done when: filter hides non-matches; shot.
-3. Channel nav sidebar + bookmarks; OFF by default on beginner Mixing; ON available in Vocal/inspector. Done when: Vocal + Mixing shots; unfinished items not clickable.
-4. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-5. Report planning/reports/MIX-v3-pin-search-nav.md with fidelity table vs boards; git add -f shots.
+1. **M1 (medium) Master BYP does nothing.** `MasterStrip` (Mixer.tsx ~853) renders `StripEqSection` without `onWhy`. In `stripSections.tsx` the handler `if (cmd) onWhy?.(musicCommand(cmd))` therefore never runs `musicCommand`, because the optional call skips its argument. Fix: always run `musicCommand(cmd)`, then pass the result to `onWhy` if present (`const why = musicCommand(cmd); onWhy?.(why)`), and give MasterStrip the strip's why/notice handler if it has one.
+   Done when: a DOM test clicks `[data-testid="mixer-master"] [data-testid="mixer-eq-byp"]` on a master with an EQ insert, and the master EQ insert becomes `bypass: true` in one undo step. A second click turns it back on.
+2. **L4 (low) Master GATE tooltip.** `MasterExtraMeters` always reports `has: false`, so the title says "No gate insert on this strip" even when the master has a gate. Make the master GATE title say the master has no live gate reading yet (keep "â€”", invent nothing).
+   Done when: a test asserts that the master GATE title does not claim "No gate insert" when the master has a gate insert.
+3. Run typecheck, the Tests line, and the AGENT-PROMPT rule 8 gate set. Quote the counts. While planning/NO-APP-HARNESS exists, write "harness paused" instead of shots.
+4. Write the re-review `planning/queue-hold/2160a02b-UIREVIEW-MIX-v3-sections-eq-gate-fix.md` (Status: queued, Kind: uireview, Model: opus, Agents: claude-opus, Lane: A, Size: small, Depends: FIX-MIX-v3-sections-eq-gate-review, Owns: its own report). It re-checks M1 and L4 only, and it is the last round (review-loop cap: one UIREVIEW, one FIX, one re-review).
+5. Report `planning/reports/FIX-MIX-v3-sections-eq-gate-review.md`. Commit with `git add -f` for the planning files.
 
-## Platform fit
-- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
-- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
-- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
-- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
-- New shared pattern?: no
-- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
-- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
-- Map: update ui inventory if new commands/panels
-- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
+## Manager decisions (already made by the reviewer)
+- L1 (standard default keeps inserts + sends open), L2 (Master follows the console-wide state), L3 (count chip) and L5 (dot ellipses on narrow strips) stay as they are. They are recorded or low, and are checked in pixels when the harness returns.
+- No behaviour change for track strips: their BYP already works and is tested.
 
-# Manager decisions
-- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
-- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a03a-UIREVIEW-MIX-v3-pin-search-nav (queued in hold). Review-loop cap applies.
-
-# Done when
-All checkpoints green; Status done; UIREVIEW can run.
-
-## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
-- video clips keep their filmstrip thumbnails;
-- audio clips keep their waveforms (readable at every track height, scaled with zoom);
-- MIDI clips keep their note previews;
-- drum clips keep their step/hit previews.
-A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
+## Clip content must stay visible (owner 2026-11-23)
+Not affected (mixer only). Never remove thumbnails, waveforms or note/step previews.

@@ -115,6 +115,35 @@ test('compact strips: a remembered choice wins over the compact default (default
   await act(async () => { setMixerWide(true) })
 })
 
+test('FIX M1: Master BYP bypasses the master EQ insert in one undo step; a second click turns it back on', async () => {
+  const store = await import('../src/renderer/src/store/project')
+  const { DEFAULT_RENDER_SETTINGS } = await import('../src/shared/types')
+  const sec = emptyMusicSection(48000)
+  const music = { ...sec, tracks, master: { ...sec.master, inserts: [newInsert('meq', 'eq'), newInsert('mg', 'gate')] } }
+  const p = store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 1 })
+  await act(async () => { store.load({ ...p, music } as never, null) })
+  type M = { master: { inserts?: { id: string; bypass?: boolean }[] } }
+  const cur = (): M => (store.getState().project as unknown as { music: M }).music
+  const draw = async (): Promise<void> => { await act(async () => { root.render(h(Mixer, { section: cur() as never })) }); await flush() }
+  await draw()
+  const byp = (): HTMLButtonElement => doc.querySelector('[data-testid="mixer-master"] [data-testid="mixer-eq-byp"]') as HTMLButtonElement
+  assert.equal(byp().disabled, false)
+  const before = store.getHistory().undo.length
+  await act(async () => { byp().click() })
+  assert.equal(cur().master.inserts?.find((i) => i.id === 'meq')?.bypass, true)
+  assert.equal(store.getHistory().undo.length, before + 1, 'one undo step')
+  await draw()
+  await act(async () => { byp().click() })
+  assert.equal(cur().master.inserts?.find((i) => i.id === 'meq')?.bypass ?? false, false)
+  assert.equal(store.getHistory().undo.length, before + 2)
+  // FIX L4: the master has a gate insert, so its GATE title must not claim there is none (still —, nothing invented)
+  const mGate = doc.querySelector('[data-testid="mixer-master"] [data-testid="mixer-extra-gate"]') as HTMLElement
+  assert.ok(mGate)
+  assert.doesNotMatch(mGate.title, /No gate insert/)
+  assert.match(mGate.title, /no live reading/)
+  assert.equal(mGate.getAttribute('data-gate'), '—')
+})
+
 test('held commands: registered, no shortcut, not exposed to automation', async () => {
   for (const id of ['music.mixerExpandSections', 'music.mixerCollapseSections', 'music.mixerEqBypass']) {
     const c = COMMANDS.find((x) => x.id === id)

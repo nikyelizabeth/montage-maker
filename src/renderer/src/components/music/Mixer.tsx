@@ -859,7 +859,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate, docked, narro
         </>
       )}
       <div className="mx-knob-space" aria-hidden="true" />
-      <MasterExtraMeters gate={!docked} />
+      <MasterExtraMeters gate={!docked} hasGate={gatePosition(inserts) >= 0} />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />

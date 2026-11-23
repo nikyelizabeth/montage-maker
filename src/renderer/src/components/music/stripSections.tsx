@@ -105,7 +105,10 @@ export function StripEqSection({ target, stripName, inserts, locked, sampleRate,
           title={bypTitle}
           onClick={() => {
             const cmd = eqBypassCommand(target, inserts, locked)
-            if (cmd) onWhy?.(musicCommand(cmd))
+            if (!cmd) return
+            // Run the command first: `onWhy?.(musicCommand(cmd))` skipped it when no onWhy was given (Master BYP).
+            const why = musicCommand(cmd)
+            onWhy?.(why)
           }}
         >
           BYP
