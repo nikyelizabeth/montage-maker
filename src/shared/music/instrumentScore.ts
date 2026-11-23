@@ -7,6 +7,7 @@
 import type { MidiWireEvent } from '../audioMidi'
 import { MAX_INSTRUMENT_TRACKS, MAX_OFFLINE_SCORE, type WireInstrumentTrack } from '../audioProtocol'
 import { builtinPreset } from './instrumentPresets'
+import { EXPRESSION_CAPS, planExpression, readExpressionMap, type ExprEvent, type ExprNote } from './expressionMaps'
 import { TempoMap } from './timebase'
 import type { MidiClip, MidiData } from './midi'
 import type { MusicSection } from './model'
@@ -62,10 +63,49 @@ export function buildInstrumentScore(section: Pick<MusicSection, 'tracks' | 'tem
     rows.push({ e: { sample: Math.max(0, at - startSample), track, eventId: 0, kind, channel, number, value }, order, at })
   }
   try {
+    // MX-expression-maps-live: a track's expression map is a playback transform over ALL its clips (keyswitch once per change),
+    // never baked into clip notes. Tracks without a valid map take the plain path below, unchanged.
+    const planned = new Map<string, ExprEvent[]>()
+    const channelAt = new Map<string, Map<number, number>>()
+    for (const t of tracks) {
+      const em = wire.has(t.id) ? readExpressionMap(t.expressionMap) : null
+      if (!em) continue
+      const src: ExprNote[] = []
+      const ch = new Map<number, number>()
+      for (const c of midi.clips as MidiClip[]) {
+        if (c.trackId !== t.id) continue
+        for (const n of c.notes) {
+          src.push({ tick: c.startTick + n.tick, durTicks: n.duration, pitch: n.pitch, velocity: n.velocity })
+          if (!ch.has(c.startTick + n.tick)) ch.set(c.startTick + n.tick, n.channel)
+        }
+      }
+      const events = planExpression(src, em)
+      if (events.length >= EXPRESSION_CAPS.outputEvents) return { ok: false, reason: `expression map output exceeds ${EXPRESSION_CAPS.outputEvents} events` }
+      planned.set(t.id, events)
+      channelAt.set(t.id, ch)
+    }
+    for (const [trackId, events] of planned) {
+      const track = wire.get(trackId) as number
+      const ch = channelAt.get(trackId) as Map<number, number>
+      const first = ch.values().next().value ?? 0
+      for (const e of events) {
+        const channel = ch.get(e.tick) ?? ch.get(e.tick + 1) ?? first
+        if (e.kind === 'cc') {
+          if (map.ticksToSamples(e.tick) < end) push(map.ticksToSamples(e.tick), track, 'cc', channel, e.cc, e.value, 1)
+          continue
+        }
+        const on = map.ticksToSamples(e.tick)
+        const off = map.ticksToSamples(e.tick + e.durTicks)
+        if (off <= startSample || on >= end) continue
+        push(on, track, 'noteOn', channel, e.pitch, e.velocity, 2)
+        if (off < end) push(off, track, 'noteOff', channel, e.pitch, 0, 0)
+      }
+    }
     for (const c of midi.clips as MidiClip[]) {
       const track = wire.get(c.trackId)
       if (track === undefined) continue
-      for (const n of c.notes) {
+      const mapped = planned.has(c.trackId)
+      if (!mapped) for (const n of c.notes) {
         const on = map.ticksToSamples(c.startTick + n.tick)
         const off = map.ticksToSamples(c.startTick + n.tick + n.duration)
         if (off <= startSample || on >= end) continue
