@@ -42,3 +42,4 @@ PLACEHOLDER
 2026-11-22 | REVIEW-1.8.3 | claude | (see git log) | done | Agent: claude; 0 critical/high/medium; exposed-commands untouched, protected transcripts fail closed, no false advertising; typecheck clean, 100+48 gate tests pass
 2026-11-22 | QA-1.8.3 | claude | 3b884a088 | done | Agent: claude; journeys 77/77 pass; fixed command-map doc (commands.test 29/29); health:check 3 complexity regressions -> queued 2000z2b; qa:ui 1 fail env-caused (File-menu click hit ChatGPT window), needs clear-desktop rerun
 2026-11-22 | FIX-health-complexity-1.8.3 | claude | (see git log) | done | Agent: claude; split validateScene, applyMindMapOp, renderCpu; health:check OK, typecheck clean, 62 scene3d/documents tests pass
+2026-11-22 | PREP-1.8.3 | claude | (see git log) | done | Agent: claude; version 1.8.2 -> 1.8.3 in package.json + lock; static checks only, no dep changes

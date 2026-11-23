@@ -1,29 +1,39 @@
 ﻿# Task
 
 Status: done
-Id: FIX-health-complexity-1.8.3
+Id: PREP-1.8.3
 Release: 1.8.3
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: small
 Overlap-ok: yes
-Depends: QA-1.8.3
-Owns: src/shared/scene3d/validate.ts; src/shared/scene3d/cpu/rasterize.ts; src/shared/documents/ops.ts; their tests; docs/HEALTH.md baseline only if the functions are split; planning/reports/FIX-health-complexity-1.8.3.md
-Must-not-touch: stable checkout/data; publishing; docs/automation/exposed-commands.json; weakening or quarantining any test; health thresholds
-Tests: npm run typecheck; the tests covering scene3d and documents ops; npm run health:check
-Patent: none
+Depends: R-release-1.8.2, QA-1.8.3
+Owns: package.json; package-lock.json (version bump to **1.8.3** required); planning/reports/PREP-1.8.3.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if whisper/fonts/translation deps changed)
+Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json
+Tests: static installer checks only; typecheck if docs/version touched; no live install
+Patent: distribution notices only
 
 # Goal
-`npm run health:check` fails on develop with 3 NEW high-complexity functions (threshold 40):
-- src/shared/scene3d/validate.ts::validateScene#1 = 83
-- src/shared/documents/ops.ts::applyMindMapOp#1 = 48
-- src/shared/scene3d/cpu/rasterize.ts::renderCpu#1 = 46
-Split each into smaller pure helpers with identical behaviour (no logic change), so health:check passes without running `--update`.
+Prep milestone 1.8.3: **MUST bump package.json and package-lock.json version to 1.8.3 itself.** Static installer checks only (NO live install/uninstall). Confirm notices/DEPENDENCIES cover whisper/fonts; no GPL/paid/cloud translation advertised if deferred; protected STT honesty.
 
 # Acceptance
-- health:check passes (no new serious regression); behaviour tests for scene3d validation, CPU raster output and mind map ops unchanged and green.
+- `package.json` / `package-lock.json` version field is **1.8.3** (not left at prior release).
+- Static checklist complete in report; no live install by agents.
+- QA-1.8.3 is Result: done with no critical/high open.
+
+# Done when
+Version bump committed; PREP report committed; static checks listed; ready for runner R-release.
+
+# Manager rules (1.8.3 Captions / text / podcast / takes)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
+- User opt-in before network/model/font download; keys only in secure storage; no paid/GPL/AGPL deps.
+- Real-time audio thread never waits; DAW RT safety tests unchanged.
+- Nothing added to docs/automation/exposed-commands.json.
+- PREP task MUST bump package.json/package-lock.json to 1.8.3.
 
 # Manager decisions
-- Refactor, do not raise the baseline or threshold (that would weaken a gate).
-- Not a 1.8.3 caption/podcast change: origin is earlier scene3d / documents work.
+- Prep = static only **plus mandatory version bump to 1.8.3**.
+
+## Manager notes
+- Depends on the previous release so develop's version is never bumped past a release that has not published yet (release-auto reads the version from develop).
