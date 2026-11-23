@@ -1,39 +1,54 @@
-﻿# Task
+﻿## STATE (updated 2026-11-22 by claude)
+Last commit: (this commit) BRANCH-core: branch store + selective three-way merge (Claude)
+Done: CP1 model+diff+store, CP2 merge plan/apply/undo + variations interplay, CP3 typecheck + commit
+Next action: none for this task; BRANCH-UI is the downstream Id.
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: PREP-1.8.3
-Release: 1.8.3
+Id: BRANCH-core
+Release: 1.8.4
 Lane: A
 Model: sonnet
 Agents: claude
-Size: small
+Size: large
 Overlap-ok: yes
-Depends: R-release-1.8.2, QA-1.8.3
-Owns: package.json; package-lock.json (version bump to **1.8.3** required); planning/reports/PREP-1.8.3.md; static installer/check notes only (version strings, notices, CODEC-LICENSING / DEPENDENCIES if whisper/fonts/translation deps changed)
-Must-not-touch: stable checkout/data; live install/uninstall; publishing; queues; docs/automation/exposed-commands.json
-Tests: static installer checks only; typecheck if docs/version touched; no live install
-Patent: distribution notices only
+Depends: VAR-contract, VAR-core
+Owns: src/shared/branches/ (new: model.ts, diff.ts, merge.ts, README.md); src/main/branches.ts (new â€” uses storage.ts snapshot APIs; no second snapshot store); test/branches*.test.ts test/branchesMerge.test.ts; docs/MAP.md if regenerated; planning/reports/BRANCH-core.md
+Must-not-touch: renderer BRANCH/VAR UI; docs/help; docs/automation/exposed-commands.json; stable checkout/data; crypto/keyring internals; native/; rewriting history; deleting media on branch delete; destructive migrations
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/branches*.test.ts (+ existing snapshot tests if storage touch surface); full suite before final if last A feature of stage
+Patent: none
 
 # Goal
-Prep milestone 1.8.3: **MUST bump package.json and package-lock.json version to 1.8.3 itself.** Static installer checks only (NO live install/uninstall). Confirm notices/DEPENDENCIES cover whisper/fonts; no GPL/paid/cloud translation advertised if deferred; protected STT honesty.
+Ship **branch store + selective three-way merge**: create/list/switch/rename/delete/history on existing sealed snapshots; per-item diff; merge plan/apply with shared conflict model from VAR-core; media by reference never duplicated. Fold old 4980 + 4982. Never delete or overwrite the live project outside atomic sealed save; â€œmainâ€ undeletable.
 
 # Acceptance
-- `package.json` / `package-lock.json` version field is **1.8.3** (not left at prior release).
-- Static checklist complete in report; no live install by agents.
-- QA-1.8.3 is Result: done with no critical/high open.
+- Diff kinds: added/removed/changed/moved for tracks/clips/mix/instrument choice (fixtures).
+- Create/switch/delete round-trip; 200-clip branch size bound documented; media files untouched; kill mid-switch leaves project loadable.
+- Protected sealed-at-rest; lock mid-switch/merge leaves project unchanged.
+- `planMerge` / apply: dependency refusal with reason; conflicts via shared model; apply then undo â†’ byte-identical JSON; injected mid-apply failure rolls back; rolling backup + before-operation snapshot first.
+- Merging changes that affect master items re-resolves variations and raises conflicts per VAR-core.
+- Delete branch never deletes media/sources/keys; never history-rewrites.
 
 # Done when
-Version bump committed; PREP report committed; static checks listed; ready for runner R-release.
+Targeted tests quote real output; typecheck green; MAP/README updated.
 
-# Manager rules (1.8.3 Captions / text / podcast / takes)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- User opt-in before network/model/font download; keys only in secure storage; no paid/GPL/AGPL deps.
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
-- Nothing added to docs/automation/exposed-commands.json.
-- PREP task MUST bump package.json/package-lock.json to 1.8.3.
+# Checkpoints
+1. Model + diff + store on snapshots. Done when round-trip + protected + kill tests pass.
+2. Merge plan/apply/undo + variations interplay. Done when fixtures pass.
+3. Typecheck + commit.
+
+# Manager rules (1.8.4 Linked variations + branching)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; never delete/overwrite existing project, version, or key; protected projects never write plaintext.
+- No network calls or paid services; no GPL/AGPL deps.
+- Real-time audio thread never waits; video-only projects never start the audio service; DAW RT safety tests unchanged.
+- Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
+- PREP task MUST bump package.json/package-lock.json to 1.8.4.
 
 # Manager decisions
-- Prep = static only **plus mandatory version bump to 1.8.3**.
+- Merge 4980+4982; reuse snapshots; never auto-resolve conflicts; variations follow active branch per VAR-contract.
 
 ## Manager notes
-- Depends on the previous release so develop's version is never bumped past a release that has not published yet (release-auto reads the version from develop).
+- Apply the VAR-contract must-fix items for branches: branch heads not in the snapshot folder; no plaintext branch names in .label; protected branch names stay inside the encrypted envelope; no generic three-way merge over opaque music this cut. Never delete or overwrite an existing project, version or key.

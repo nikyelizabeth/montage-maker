@@ -795,6 +795,12 @@ export interface Project {
    * Absent until the user creates a variation; stamps `requires: linked-variations`. Sealed with the project file.
    */
   variations?: import('./variations/model').VariationsBlock
+  /**
+   * Project branches (BRANCH-core; `shared/branches/`): named whole-document alternatives. The active branch is this
+   * project itself; other branches keep their head here, inside the sealed file. Absent until a branch is created;
+   * stamps `requires: project-branches`.
+   */
+  branches?: import('./branches/model').BranchesBlock
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */

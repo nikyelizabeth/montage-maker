@@ -43,6 +43,7 @@ import { arrangementUsesMulticam, cleanMulticam, MULTICAM_FEATURE } from '../opl
 import { DOCUMENTS_FEATURE, documentsFeatureUsed, type ProjectDocumentsBlock } from '../documents/projectDocuments'
 import { arrangementUsesThreeD, COMPOSITING_3D_FEATURE } from '../scene3d/project'
 import { cleanVariations, usesVariations, VARIATIONS_FEATURE } from '../variations/model'
+import { BRANCHES_FEATURE, cleanBranches, usesBranches } from '../branches/model'
 
 export const PROJECT_VERSION = 4
 
@@ -81,6 +82,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   'documents-workspace',
   MULTICAM_FEATURE,
   VARIATIONS_FEATURE,
+  BRANCHES_FEATURE,
   COMPOSITING_3D_FEATURE
 ]
 
@@ -99,10 +101,12 @@ export function deriveRequires(p: {
   audio?: Array<{ game?: unknown }>
   music?: unknown
   variations?: unknown
+  branches?: unknown
 }): string[] {
   const a = p.arrangement
   const out: string[] = []
   if (p.notes) out.push('notes')
+  if (usesBranches(cleanBranches(p.branches))) out.push(BRANCHES_FEATURE)
   if (usesVariations(cleanVariations(p.variations))) out.push(VARIATIONS_FEATURE)
   if (documentsFeatureUsed(p.documents)) out.push(DOCUMENTS_FEATURE)
   if (a.markers?.length) out.push('markers')
@@ -178,6 +182,7 @@ export function withRequires<T extends {
   audio?: Array<{ game?: unknown }>
   music?: unknown
   variations?: unknown
+  branches?: unknown
 }>(p: T): T {
   const { requires: _old, ...rest } = p
   const r = deriveRequires(p)
@@ -350,6 +355,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const gameAudio = cleanGameAudioProject((raw as Partial<Project>).gameAudio)
   // Explicit copy (this function rebuilds a fixed object and would otherwise drop it). Never written into a file that lacks it.
   const variations = cleanVariations((raw as Partial<Project>).variations)
+  const branches = cleanBranches((raw as Partial<Project>).branches)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
@@ -365,7 +371,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {}),
     ...(notes ? { notes } : {}),
     ...(gameAudio ? { gameAudio } : {}),
-    ...(variations ? { variations } : {})
+    ...(variations ? { variations } : {}),
+    ...(branches ? { branches } : {})
   }
 }
 
