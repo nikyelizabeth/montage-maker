@@ -11,18 +11,9 @@ const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 const vecOk = (v: unknown, n: number): boolean => Array.isArray(v) && v.length === n && v.every(finite)
 const transformOk = (t: Transform3D | undefined): boolean => !!t && vecOk(t.position, 3) && vecOk(t.rotation, 3) && vecOk(t.scale, 3)
 
-export function validateScene(scene: Scene3D): ValidationResult {
-  const errors: string[] = []
-  const err = (m: string): void => {
-    if (errors.length < 50) errors.push(m)
-  }
-  if (!Array.isArray(scene.layers)) return { ok: false, errors: ['layers must be an array'] }
-  if (scene.layers.length > L.maxLayers) err(`too many 3D layers (${scene.layers.length} > ${L.maxLayers})`)
-  const lights = Array.isArray(scene.lights) ? scene.lights : []
-  if (lights.length > L.maxLights) err(`too many lights (${lights.length} > ${L.maxLights})`)
-  const meshNames = Object.keys(scene.meshes ?? {})
-  if (meshNames.length > L.maxMeshes) err(`too many meshes (${meshNames.length} > ${L.maxMeshes})`)
+type Err = (m: string) => void
 
+function checkMeshes(scene: Scene3D, meshNames: string[], err: Err): void {
   let verts = 0
   let tris = 0
   for (const name of meshNames) {
@@ -46,7 +37,19 @@ export function validateScene(scene: Scene3D): ValidationResult {
   }
   if (verts > L.maxVerticesTotal) err(`too many vertices (${verts} > ${L.maxVerticesTotal})`)
   if (tris > L.maxTrianglesTotal) err(`too many triangles (${tris} > ${L.maxTrianglesTotal})`)
+}
 
+function checkLayerMaterial(l: Scene3D['layers'][number], err: Err): void {
+  const m = l.material
+  if (!m) return
+  if (!vecOk(m.baseColor, 4) || !vecOk(m.emissive, 3) || !finite(m.metallic) || !finite(m.roughness) || !finite(m.occlusion)) err(`layer ${l.id}: material values must be finite`)
+  for (const t of [m.baseColorTexture, m.normalTexture]) {
+    if (!t) continue
+    if (!(t.width > 0 && t.height > 0) || t.width > L.maxTextureDim || t.height > L.maxTextureDim || t.data.length !== t.width * t.height * 4) err(`layer ${l.id}: bad texture size`)
+  }
+}
+
+function checkLayers(scene: Scene3D, err: Err): void {
   const ids = new Set<string>()
   for (const l of scene.layers) {
     if (typeof l.id !== 'string' || !l.id) err('layer without id')
@@ -54,14 +57,7 @@ export function validateScene(scene: Scene3D): ValidationResult {
     ids.add(l.id)
     if (!transformOk(l.transform)) err(`layer ${l.id}: transform must be finite`)
     if (l.meshId !== undefined && !scene.meshes?.[l.meshId]) err(`layer ${l.id}: unknown mesh ${l.meshId}`)
-    if (l.material) {
-      const m = l.material
-      if (!vecOk(m.baseColor, 4) || !vecOk(m.emissive, 3) || !finite(m.metallic) || !finite(m.roughness) || !finite(m.occlusion)) err(`layer ${l.id}: material values must be finite`)
-      for (const t of [m.baseColorTexture, m.normalTexture]) {
-        if (!t) continue
-        if (!(t.width > 0 && t.height > 0) || t.width > L.maxTextureDim || t.height > L.maxTextureDim || t.data.length !== t.width * t.height * 4) err(`layer ${l.id}: bad texture size`)
-      }
-    }
+    checkLayerMaterial(l, err)
   }
   for (const l of scene.layers) {
     if (l.parent !== undefined && !ids.has(l.parent)) err(`layer ${l.id}: unknown parent ${l.parent}`)
@@ -80,16 +76,21 @@ export function validateScene(scene: Scene3D): ValidationResult {
       cur = byId.get(cur)?.parent
     }
   }
+}
 
-  const c = scene.camera
-  if (!c || !transformOk(c.transform)) err('camera transform must be finite')
-  else {
-    if (!(finite(c.fovDeg) && c.fovDeg > 0 && c.fovDeg < 180)) err('camera fovDeg must be between 0 and 180')
-    if (c.focalLengthMm !== undefined && !(finite(c.focalLengthMm) && c.focalLengthMm > 0)) err('camera focalLengthMm must be positive')
-    if (!(finite(c.sensorHeightMm) && c.sensorHeightMm > 0)) err('camera sensorHeightMm must be positive')
-    if (!(finite(c.near) && c.near > 0 && finite(c.far) && c.far > c.near)) err('camera needs 0 < near < far')
-    if (c.dof && !(finite(c.dof.focusDistance) && c.dof.focusDistance > 0 && finite(c.dof.fStop) && c.dof.fStop > 0)) err('camera dof needs positive focusDistance and fStop')
+function checkCamera(c: Scene3D['camera'], err: Err): void {
+  if (!c || !transformOk(c.transform)) {
+    err('camera transform must be finite')
+    return
   }
+  if (!(finite(c.fovDeg) && c.fovDeg > 0 && c.fovDeg < 180)) err('camera fovDeg must be between 0 and 180')
+  if (c.focalLengthMm !== undefined && !(finite(c.focalLengthMm) && c.focalLengthMm > 0)) err('camera focalLengthMm must be positive')
+  if (!(finite(c.sensorHeightMm) && c.sensorHeightMm > 0)) err('camera sensorHeightMm must be positive')
+  if (!(finite(c.near) && c.near > 0 && finite(c.far) && c.far > c.near)) err('camera needs 0 < near < far')
+  if (c.dof && !(finite(c.dof.focusDistance) && c.dof.focusDistance > 0 && finite(c.dof.fStop) && c.dof.fStop > 0)) err('camera dof needs positive focusDistance and fStop')
+}
+
+function checkLights(lights: NonNullable<Scene3D['lights']>, err: Err): void {
   const lightIds = new Set<string>()
   for (const li of lights) {
     if (lightIds.has(li.id)) err(`duplicate light id ${li.id}`)
@@ -98,6 +99,23 @@ export function validateScene(scene: Scene3D): ValidationResult {
     if (!vecOk(li.color, 3) || !finite(li.intensity) || li.intensity < 0 || !transformOk(li.transform)) err(`light ${li.id}: values must be finite, intensity >= 0`)
     if (li.kind === 'spot' && !(li.spotAngleDeg > 0 && li.spotAngleDeg <= 180)) err(`light ${li.id}: spot angle must be in (0, 180]`)
   }
+}
+
+export function validateScene(scene: Scene3D): ValidationResult {
+  const errors: string[] = []
+  const err: Err = (m) => {
+    if (errors.length < 50) errors.push(m)
+  }
+  if (!Array.isArray(scene.layers)) return { ok: false, errors: ['layers must be an array'] }
+  if (scene.layers.length > L.maxLayers) err(`too many 3D layers (${scene.layers.length} > ${L.maxLayers})`)
+  const lights = Array.isArray(scene.lights) ? scene.lights : []
+  if (lights.length > L.maxLights) err(`too many lights (${lights.length} > ${L.maxLights})`)
+  const meshNames = Object.keys(scene.meshes ?? {})
+  if (meshNames.length > L.maxMeshes) err(`too many meshes (${meshNames.length} > ${L.maxMeshes})`)
+  checkMeshes(scene, meshNames, err)
+  checkLayers(scene, err)
+  checkCamera(scene.camera, err)
+  checkLights(lights, err)
   for (const [path, keys] of Object.entries(scene.tracks ?? {})) {
     if (!Array.isArray(keys) || keys.length > L.maxTrackKeys || !keys.every((k) => finite(k.t) && finite(k.v))) err(`track ${path}: invalid or more than ${L.maxTrackKeys} keys`)
   }

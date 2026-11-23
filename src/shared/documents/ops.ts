@@ -508,12 +508,20 @@ function applyLifecycleOp(block: ProjectDocumentsBlock, op: LifecycleOp): OpOutc
   }
 }
 
+type MindMapBoardOf = NonNullable<ProjectDocumentsBlock['boards']>[string]
+
+/** The board of a mind-map document, or undefined when the board or document is missing / not a mind map. */
+function mindMapBoard(block: ProjectDocumentsBlock, id: string): MindMapBoardOf | undefined {
+  const board = (block.boards ?? {})[id]
+  const doc = block.set.documents.find((d) => d.id === id)
+  return board && doc && doc.kind === 'mind-map' ? board : undefined
+}
+
 function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome {
   switch (op.type) {
     case 'documents.mindMap.addCard': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const r = addCard(board, op.card)
       if ('refused' in r) return r
       return {
@@ -523,9 +531,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.moveCard': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const prev = board.cards.find((c) => c.id === op.cardId)
       if (!prev) return { refused: 'missing-card' }
       const r = moveCard(board, op.cardId, { x: op.x, y: op.y, w: op.w, h: op.h })
@@ -545,9 +552,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.removeCard': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const prev = board.cards.find((c) => c.id === op.cardId)
       if (!prev) return { refused: 'missing-card' }
       // Linked edges drop with the card (board invariant). Undo restores the card only;
@@ -561,9 +567,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.addLink': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const r = addBoardLink(board, op.link)
       if ('refused' in r) return r
       return {
@@ -573,9 +578,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.removeLink': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const prev = board.links.find((l) => l.id === op.linkId)
       if (!prev) return { refused: 'missing-link' }
       const r = removeBoardLink(board, op.linkId)
@@ -587,9 +591,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.reorder': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const r = reorderCards(board, op.order)
       if ('refused' in r) return r
       return {
@@ -599,9 +602,8 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
       }
     }
     case 'documents.mindMap.retitleCard': {
-      const board = (block.boards ?? {})[op.id]
-      const doc = block.set.documents.find((d) => d.id === op.id)
-      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const board = mindMapBoard(block, op.id)
+      if (!board) return { refused: 'missing-document' }
       const prev = board.cards.find((c) => c.id === op.cardId)
       if (!prev) return { refused: 'missing-card' }
       const r = retitleCard(board, op.cardId, op.title)

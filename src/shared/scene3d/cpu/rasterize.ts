@@ -130,16 +130,9 @@ function clipNear(poly: number[][], nearZ: number): number[][] {
   return out
 }
 
-export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
-  const ro = validateRenderOptions(opts)
-  if (!ro.ok) throw new Scene3DError(ro.errors)
-  const W = opts.width
-  const H = opts.height
-  const notes: string[] = []
-
-  // ---- gather world-space triangles
+/** Gather world-space triangles of every visible layer; notes collects unsupported-material notices. */
+function gatherWorldTris(ev: EvaluatedScene, notes: string[]): WorldTri[] {
   const tris: WorldTri[] = []
-  const view = ev.view
   for (const el of ev.layers) {
     const meshId = el.layer.meshId
     if (!el.visible || !meshId) continue
@@ -176,6 +169,19 @@ export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
       })
     }
   }
+  return tris
+}
+
+export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
+  const ro = validateRenderOptions(opts)
+  if (!ro.ok) throw new Scene3DError(ro.errors)
+  const W = opts.width
+  const H = opts.height
+  const notes: string[] = []
+  const view = ev.view
+
+  // ---- gather world-space triangles
+  const tris = gatherWorldTris(ev, notes)
 
   const anyShadow = ev.lights.some((l) => l.light.castShadow && l.light.kind !== 'ambient')
   if (anyShadow && tris.length > L.maxShadowTriangles) {
