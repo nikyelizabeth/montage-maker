@@ -75,6 +75,22 @@ export function feedersOf(tracks: readonly T[], target: string | null): Set<stri
   return out
 }
 
+/**
+ * MIX-v3-suite-gaps (Suite 537): how many tracks connect straight into group or return `busId` (its output or one of its sends
+ * goes there). Null for any other track type, so only bus and return strips get a count. A track that both outputs and sends
+ * to the bus counts once.
+ */
+export function directFeederCount(tracks: readonly T[], busId: string): number | null {
+  const bus = tracks.find((x) => x.id === busId)
+  if (!bus || (bus.type !== 'bus' && bus.type !== 'aux')) return null
+  let n = 0
+  for (const x of tracks) {
+    if (x.id === busId) continue
+    if (x.output?.to === busId || (x.sends ?? []).some((s) => s.to === busId)) n++
+  }
+  return n
+}
+
 /** Edges on a highlighted path: into the target, or between two of its feeders. */
 export function edgeHighlighted(e: RouteEdge, target: string | null, feeders: ReadonlySet<string>): boolean {
   if (!target) return false

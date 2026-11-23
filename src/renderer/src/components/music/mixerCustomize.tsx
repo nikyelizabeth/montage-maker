@@ -16,6 +16,7 @@ import { DetailsMenu } from '../../ui/DetailsMenu'
 import { registerCommands } from '../../store/commands'
 import { musicCommand } from '../../store/musicEdits'
 import { pickedStrips, useMixerSelection } from '../../store/mixerSelection'
+import { resetAllStripClips } from '../../store/trackMeters'
 import { setMixerWide, useMixerView } from '../../store/mixerView'
 import { setMeterBridge, useMeterBridge } from './meterOptions'
 import { setMixerConsole, useMixerConsole } from './mixerConsole'
@@ -91,7 +92,14 @@ function useClipboardCommands(sectionRef: { current: MusicSection }): void {
     'music.mixerCopySettings': { run: () => { copySelectedStrip(sectionRef.current) } },
     'music.mixerPasteSettings': { run: () => { pasteToSelected(sectionRef.current) } },
     'music.mixerPasteSpecial': { run: () => set({ specialOpen: true }) },
+    'music.mixerResetClips': { run: resetClipsWithNote },
   }), [sectionRef])
+}
+
+/** MIX-v3-suite-gaps (Suite 528): reset every strip's clip indicator and peak hold (view only), with the result beside More ▾. */
+export function resetClipsWithNote(): void {
+  const n = resetAllStripClips()
+  set({ note: n === 0 ? 'Clip indicators and peak holds reset' : `Cleared clipping on ${n} strip${n === 1 ? '' : 's'}; peak holds reset` })
 }
 
 // ---- header More ▾ ------------------------------------------------------------------------------------------------------
@@ -121,6 +129,9 @@ export function MixerMoreMenu({ section }: { section: MusicSection }): React.JSX
           </Button>
           <Button data-testid="mixer-paste-special" disabled={pasteWhy !== null} title={pasteWhy ?? 'Choose which settings to paste'} onClick={() => set({ specialOpen: true })}>
             Paste special…
+          </Button>
+          <Button data-testid="mixer-reset-clips" title="Reset the clip indicators, clip counts, max peaks and peak holds of every strip (view only; metering keeps running)" onClick={resetClipsWithNote}>
+            Reset clip indicators
           </Button>
         </div>
       </DetailsMenu>

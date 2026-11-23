@@ -32,6 +32,8 @@ Under the rows, a small line draws the short-term loudness (**S**) of the last t
 
 Under the meters of each wide strip, a small row shows **Pk** (the peak hold, in dBFS) and **RMS** (the average level of the louder channel). Clicking the red clip bar above resets the peak hold too. The Master strip shows **Pk** only; its **RMS** shows **—** because the engine does not report a master RMS (use the LUFS card for the master). On a strip too slim for one line, **RMS** moves under **Pk**. Narrow strips and the docked mixer leave the row out.
 
+To clear every strip at once, open **More ▾ › Reset clip indicators** in the Mix page header (or **Ctrl K › Reset clip indicators**). It resets each strip's clip bar, clip count, max peak and peak hold; a short line beside **More ▾** says how many strips had clipped. It is view only: metering keeps running and nothing goes into Undo.
+
 Measuring runs outside the audio engine's playback thread and never changes the sound or an export.
 
 ### Choose the target
@@ -146,6 +148,8 @@ A paste is one undo step: **Ctrl Z** puts every strip back. Pasted sends replace
 Open **More tools…** under the strips (or **Ctrl K › Show routing overview**). The **Routing overview** draws where every track plays: tracks on the left, groups and returns in the middle, **Master** on the right. Solid lines are outputs (to a group, a return or Master); dashed lines are sends to returns. Only routes that really exist in the project are drawn; a track whose output names a deleted group draws no line. Change a route on its strip (**Output**, **Sends…**) — the overview itself is read-only.
 
 Under the graph, **Highlight** lists every group, return and folder. Click one to make it and every channel that feeds it glow on the strips and in the graph (also channels that reach it through another group); for a folder, its member tracks glow. Click it again or **Clear** (Ctrl K: **Clear bus highlight**) to stop. The highlight is view only: it is not saved, not in Undo, and never changes the sound. On an ultrawide screen the overview takes a wider part of the Tools dock with larger labels.
+
+Each group and return strip also shows a small **←N** tag in its top row: the number of tracks routed straight into it (their output or a send goes there; a track that does both counts once). Tracks that reach it only through another group are not counted — use **Highlight** to see the whole path. An empty group shows **←0** in a dimmer colour.
 
 ## Mixer folders
 

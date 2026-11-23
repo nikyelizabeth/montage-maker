@@ -57,6 +57,11 @@ test('head: track number (position in the song), type tag, frozen mark; the name
   assert.equal(strip('Kick').querySelector('[data-testid="mixer-num"]')?.textContent, '1')
   assert.equal(strip('Drum bus').querySelector('[data-testid="mixer-num"]')?.textContent, '4')
   assert.equal(strip('Drum bus').querySelector('[data-testid="mixer-meta-tag"]')?.textContent, 'G')
+  // MIX-v3-suite-gaps (Suite 537): nothing routes into the bus here: ←0 (dimmed), also read out; audio strips carry no count
+  assert.equal(strip('Drum bus').querySelector('[data-testid="mixer-meta-feeders"]')?.textContent, '←0')
+  assert.ok(strip('Drum bus').querySelector('[data-testid="mixer-meta-feeders"]')?.classList.contains('is-empty'))
+  assert.equal(strip('Drum bus').querySelector('[data-testid="mixer-feeders-sr"]')?.textContent, 'Drum bus: no tracks feed it')
+  assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta-feeders"]'), null)
   assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta-tag"]'), null, 'audio strips carry no tag')
   assert.equal(strip('Kick').querySelector('[data-testid="mixer-meta"]')?.getAttribute('aria-hidden'), 'true')
   assert.ok(strip('Prophet').querySelector('[data-testid="mixer-meta-frozen"]'), 'frozen mark in the head')

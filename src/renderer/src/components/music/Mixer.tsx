@@ -43,6 +43,7 @@ import { pickStrip, revealStrip, useMixerSelection } from '../../store/mixerSele
 import { MixerChannelSearch, MixerNavSidebar, MixerOverview, focusChannelSearch, mixerNavState, pruneMixerNav, setChannelNavOpen, setChannelQuery, useChannelHistory, useMixerNav, type NavChannel } from './mixerNav'
 import { channelMatches } from './mixerNavModel'
 import { resetStripClip, useStripGr, useStripLevel } from '../../store/trackMeters'
+import { directFeederCount } from './routingGraphModel'
 import { MasterExtraMeters, StripExtraMeters } from './stripExtraMetersView'
 import { RecordInputs } from './RecordInputs'
 import { MidiLearnDialog } from './MidiLearnDialog'
@@ -445,7 +446,10 @@ const TYPE_TAG: Record<string, string> = { bus: 'G', aux: 'R', midi: 'M', instru
  * pinning, icons and freezing keep their own controls (strip menu, piano roll); the row is hidden from readers, the strip's
  * accessible name and the name button carry the same facts.
  */
-function StripMeta({ track, number, pinned, inputMarks = false, badges }: { track: MixTrack; number: number; pinned: boolean; inputMarks?: boolean; badges?: React.ReactNode }): React.JSX.Element {
+/** MIX-v3-suite-gaps (Suite 537): "3 tracks feed it" — the strip's accessible name and the count tag's tooltip. */
+export const feederText = (n: number): string => (n === 0 ? 'no tracks feed it' : `${n} track${n === 1 ? '' : 's'} feed${n === 1 ? 's' : ''} it`)
+
+function StripMeta({ track, number, pinned, inputMarks = false, feeders = null, badges }: { track: MixTrack; number: number; pinned: boolean; inputMarks?: boolean; feeders?: number | null; badges?: React.ReactNode }): React.JSX.Element {
   const glyph = trackIconGlyph(track.icon)
   const tag = TYPE_TAG[track.type]
   // FIX-MIX-v3 M2: narrow / docked strips have no trim/Ø face row, so a set trim or inverted polarity is marked here (never hidden).
@@ -457,6 +461,7 @@ function StripMeta({ track, number, pinned, inputMarks = false, badges }: { trac
       <span className="mx-num" data-testid="mixer-num" title={`Track ${number}`}>{number}</span>
       {glyph ? <span className="mx-meta-icon" data-testid="mixer-meta-icon">{glyph}</span> : null}
       {tag ? <span className="mx-meta-tag" data-testid="mixer-meta-tag" title={TYPE_LABEL[track.type]}>{tag}</span> : null}
+      {feeders !== null ? <span className={`mx-meta-tag mx-meta-feeders${feeders === 0 ? ' is-empty' : ''}`} data-testid="mixer-meta-feeders" title={`${TYPE_LABEL[track.type] ?? 'Bus'}: ${feederText(feeders)}`}>←{feeders}</span> : null}
       {track.frozen ? <span className="mx-meta-tag mx-meta-frozen" data-testid="mixer-meta-frozen" title="Frozen">❄</span> : null}
       {showInvert ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-invert" title="Polarity inverted">Ø</span> : null}
       {showTrim ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-trim" title={`Input trim ${trimDb > 0 ? '+' : ''}${trimDb.toFixed(1)} dB`}>T</span> : null}
@@ -779,10 +784,13 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
   const menuInvert = !faceInput && hasInvertField(track) ? <InvertButton track={track} setWhy={setWhy} /> : null
   // MIX-v3-routing-dock: Tools › Routing overview highlight (view only): the highlighted bus and the channels feeding it glow.
   const routeRole = useStripRouteRole(section, track.id)
+  // MIX-v3-suite-gaps (Suite 537): group and return strips count the tracks routed straight into them (outputs or sends).
+  const feeders = directFeederCount(section.tracks, track.id)
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}${routeRole ? ` is-route-${routeRole}` : ''}`} style={stripStyle} data-testid="mixer-strip" data-route-hl={routeRole ?? undefined} data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
-      <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} badges={<GroupBadges section={section} vcas={readVcas(section)} trackId={track.id} />} />
+      <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} feeders={feeders} badges={<GroupBadges section={section} vcas={readVcas(section)} trackId={track.id} />} />
+      {feeders !== null ? <span className="sr-only" data-testid="mixer-feeders-sr">{`${track.name}: ${feederText(feeders)}`}</span> : null}
       <StripName track={track} selected={selected} number={number} />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
           window (editor window only: plugin hosting is not reachable from pop-outs).

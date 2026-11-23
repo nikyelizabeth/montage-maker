@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 570,
+    "commands": 571,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 319,
+    "commandSearchOnly": 320,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -10799,6 +10799,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "mixerCustomize.pasteSpecial",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.mixerResetClips",
+      "label": "Reset clip indicators",
+      "shortLabel": "Reset clips",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerCustomize.resetClips",
       "owner": "music",
       "tiers": {
         "music": "secondary",

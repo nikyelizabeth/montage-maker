@@ -173,6 +173,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.consoleMixing', 'music.consoleRecording', 'music.consoleMastering', 'music.consoleLive', 'music.consoleVocal',
     // MIX-v3-customize-clipboard: Customize panel + strip settings clipboard (mixerCustomize.tsx registers them on the Mix page).
     'music.mixerCustomize', 'music.mixerCopySettings', 'music.mixerPasteSettings', 'music.mixerPasteSpecial',
+    // MIX-v3-suite-gaps: reset every strip's clip indicator + peak hold (view only; mixerCustomize.tsx registers it with More ▾).
+    'music.mixerResetClips',
     // MIX-v3-sends-inserts: move the effect being edited earlier / later (InsertStrip.tsx registers them with the strips).
     'music.fxMoveEarlier', 'music.fxMoveLater',
     // MIX-v3-meters-loudness: clear the drawn master loudness history (view only; mixerViews.tsx registers it with the loudness card).

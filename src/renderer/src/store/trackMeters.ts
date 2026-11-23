@@ -77,3 +77,22 @@ export function resetStripClip(id: string): void {
   levels = new Map(levels).set(id, resetStripLevel(cur))
   for (const l of listeners) l()
 }
+
+/**
+ * MIX-v3-suite-gaps (Suite 528 / 353): clear every strip's clip latch, clip count, max peak and peak hold at once (view only;
+ * the engine keeps metering). Returns how many strips had clipped, for the status line.
+ */
+export function resetAllStripClips(): number {
+  let clipped = 0
+  const next = new Map<string, StripLevel>()
+  for (const [id, cur] of levels) {
+    if (cur.clip || cur.clips > 0) clipped++
+    next.set(id, resetStripLevel(cur))
+  }
+  levels = next
+  for (const l of listeners) l()
+  return clipped
+}
+
+/** Tests: feed one meter report through the same path the audio service uses. */
+export const ingestTrackMetersForTest = (m: unknown): void => ingest(m)

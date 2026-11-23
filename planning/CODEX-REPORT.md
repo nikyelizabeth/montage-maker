@@ -1,12 +1,12 @@
-# CODEX-REPORT: UIREVIEW-MIX-v3-ref-sidechain
+# CODEX-REPORT: MIX-v3-suite-gaps
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/UIREVIEW-MIX-v3-ref-sidechain.md
+Full report: planning/reports/MIX-v3-suite-gaps.md
 
-Journey status: Music mix journey — no regression seen in code.
+Journey status: Music mix journey — no regression (full suite green).
 
-Summary: PASS, no high/medium. Boards MixerV3-mastering.png and MixerV3-inspector.png read; no app shots (harness paused), judged from commit ea5dd9710 code. 8 lows for the manager: Match LUFS/Width/Tone all only open Reference match; disabled reasons not keyboard-reachable; card stacked instead of third column; A/B instead of A/B/C (disabled, truthful); sidechain entry in the Music Inspector (board's mix channel inspector not built); 1366x768 dock height, all-themes look and Ref A truncation at scale unverified. No FIX task queued.
+Summary: Inventory of the SuiteUI mixer items 61–70, 161–190, 351–380, 511–550 and 741–780: most are Duplicate-of earlier MIX-v3 slices, automation 181–190 belong to the timeline slices, and engine- or Phase-2-gated items are deferred to queue-hold/2160a15b. Built two true gaps. (1) More ▾ **Reset clip indicators** plus the held `music.mixerResetClips`: clears every strip's clip latch, count, max peak and peak hold; view only. (2) The group/return strip meta row shows **←N**, the tracks routed straight into the bus (screen-reader line included; ←0 dimmed). Results: typecheck ok; mixerV3SuiteGaps 4/4; mixerV3Strip 7/7; UI gate set 130/130; full suite 7566 tests, 7554 pass, 0 fail; build ok; ui:inventory and MAP regenerated. The harness is paused, so there are no shots.
 
-Manager: SIGNOFF requested.
+Manager: UIREVIEW 2160a15a already queued.
