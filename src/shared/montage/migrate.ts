@@ -71,6 +71,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   JL_FEATURE,
   TRACK_STATE_FEATURE,
   'surround-master',
+  'immersive-objects',
   ASPECT_REFRAME_FEATURE,
   'visual-modulation',
   'crossfade-shape',
@@ -158,6 +159,9 @@ export function deriveRequires(p: {
   if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
   // R12b: an older build would play (and save) a surround-master project as stereo.
   if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
+  // IMM-objects: an older build would drop the objects when it resaves (and play the bus without them).
+  const oa = (p.music as { objectAudio?: { objects?: unknown; beds?: unknown } } | null | undefined)?.objectAudio
+  if (oa && ((Array.isArray(oa.objects) && oa.objects.length > 0) || (Array.isArray(oa.beds) && oa.beds.length > 0))) out.push('immersive-objects')
   // FIX-REVIEW-1.6.16 L11: an older build would render the picture unmodulated / the Fit crossfade linear, and save that.
   const vm = (p.music as { visualModulation?: unknown } | null | undefined)?.visualModulation
   if (Array.isArray(vm) && vm.length) out.push(VISUAL_MODULATION_FEATURE)

@@ -20,6 +20,7 @@ import { convIrState, sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 import { parseSurroundPan, planSpatialProcessing } from './music/surroundPan'
+import { planObjectRender } from './music/objectAudio'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -144,9 +145,15 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   const spatial = planSpatialProcessing(section.master.format, ordered.map((t) => ({ id: t.id, channels: 2, surroundPan: t.surroundPan })))
   const panOf = (t: MusicTrack): { surroundPan: ReturnType<typeof parseSurroundPan> } | Record<string, never> =>
     spatial.spatial && t.surroundPan !== undefined && OUTPUT_TRACK_TYPES.includes(t.type) && !spatial.invalid.includes(t.id) ? { surroundPan: parseSurroundPan(t.surroundPan) } : {}
+  // IMM-objects: only a wide master with at least one object fed by a graph output track loads the object stage; otherwise the
+  // graph text is exactly as before. Objects whose track is missing / not an output track are skipped (they play nothing).
+  const outputIds = new Set(ordered.filter((t) => OUTPUT_TRACK_TYPES.includes(t.type)).map((t) => t.id))
+  const objectPlan = planObjectRender(section.master.format, section.objectAudio, (id) => (outputIds.has(id) ? 2 : undefined))
+  const objects = spatial.spatial && objectPlan.active ? (section.objectAudio?.objects ?? []).filter((o) => objectPlan.matrices.has(o.id)).map((o) => ({ id: o.id, track: o.trackId, azimuth: o.azimuth, elevation: o.elevation, distance: o.distance, size: o.size, gainDb: o.gainDb })) : []
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(objects.length > 0 ? { objects } : {}),
     ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts, irOf) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),

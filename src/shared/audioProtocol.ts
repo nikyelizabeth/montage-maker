@@ -65,6 +65,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  */
 export const PROTOCOL_VERSION = 44
 /**
+ * Version45 (IMM-objects) adds the graph `objects` list (audioGraph.ts GraphObject) and `object*` automation lanes. Field-level:
+ * only a graph with objects needs 45. PROTOCOL_VERSION stays 44 (and the native kProtocolVersion with it) until the native
+ * ObjectRenderer lands, so until then a graph with objects is refused by the version gate instead of silently played without them.
+ */
+export const OBJECT_PROTOCOL = 45
+/**
  * Version44 (MX-effects-pack) adds the phaser (kind 20), auto-filter (21), transient shaper (22), stereo imager (23) and bitcrusher
  * (24) inserts. Field-level: only a chain holding a kind 20..24 needs 44 (an older service would refuse the unknown processor type).
  * No new request type.
@@ -647,6 +653,7 @@ function fieldLevelVersion(type: string, msg: Record<string, unknown>): number {
   if (anyInsert(type, msg, (x) => x['kind'] === AMP_KIND || x['kind'] === CABINET_KIND)) return AMP_CAB_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL
   if (type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
+  if (usesObjects(type, msg)) return OBJECT_PROTOCOL
   if (usesSurround(type, msg)) return SURROUND_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL
   if (usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL
@@ -702,6 +709,11 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
   const chains: unknown[] = [g['masterInserts']]
   if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
   return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** IMM-objects: a `setGraph` with an `objects` list, or a `setAutomation` part with an `object*` lane. */
+function usesObjects(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setAutomation') return Array.isArray(msg['lanes']) && msg['lanes'].some((l) => isPlain(l) && typeof l['kind'] === 'string' && l['kind'].startsWith('object'))
+  return type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['objects'] !== undefined
 }
 /** A `setGraph` with a non-empty `follow` list on any track. */
 /** R12b: a `setGraph` with a `masterFormat` or a track `surroundPan`, or a `setAutomation` part with a surround lane. */

@@ -147,10 +147,22 @@ export const MAX_GRAPH_TEMPO_SEGS = 4096
 export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5, 20: 6, 21: 6 }
 /** True when a chain position follows the tempo map (a synced delay / chorus / flanger, bypassed or not). */
 export const insertUsesTempo = (x: GraphInsert): boolean => TEMPO_SYNC_PARAM[x.kind] !== undefined && x.params[TEMPO_SYNC_PARAM[x.kind]] === 1
+/**
+ * IMM-objects (protocol 45): a point source fed by the graph track `track` (post-fader), panned into the wide master by the
+ * shared constant-power law (music/objectAudio.ts objectMatrix; units are the same, `gainDb` in dB). Every field required.
+ */
+export interface GraphObject { id: string; track: string; azimuth: number; elevation: number; distance: number; size: number; gainDb: number }
+/** Mirrors music/objectAudio.ts OBJECT_RANGES (a test keeps them equal); native mmobject::sanitize will mirror them too. */
+export const GRAPH_OBJECT_RANGES: Readonly<Record<'azimuth' | 'elevation' | 'distance' | 'size' | 'gainDb', readonly [number, number]>> = {
+  azimuth: [-180, 180], elevation: [0, 90], distance: [0.1, 100], size: [0, 1], gainDb: [-96, 12]
+}
+export const MAX_GRAPH_OBJECTS = 128
 export interface GraphDescription {
   master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[]; tempo?: GraphTempoSeg[]; masterFollow?: GraphFollow[]
   /** R12b: the mix into the master is this surround format, folded to stereo before the master gain. Absent = stereo. */
   masterFormat?: GraphMasterFormat
+  /** IMM-objects: only with a `masterFormat` (an object has nowhere to go in a stereo master). Absent = none; the graph is then byte-equal to before. */
+  objects?: GraphObject[]
 }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -342,7 +354,7 @@ function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heav
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo', 'masterFollow', 'masterFormat'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo', 'masterFollow', 'masterFormat', 'objects'])) return bad('bad graph')
   if (v['masterFormat'] !== undefined && !(GRAPH_MASTER_FORMATS as readonly unknown[]).includes(v['masterFormat'])) return bad('unknown master format')
   if (v['tempo'] !== undefined) {
     const te = validateTempo(v['tempo'])
@@ -373,8 +385,30 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
     const fe = validateFollow(v['masterFollow'], null, follow, tracks.length)
     if (fe) return bad(fe)
   }
+  if (v['objects'] !== undefined) {
+    const oe = validateObjects(v['objects'], v['masterFormat'] !== undefined, seen)
+    if (oe) return bad(oe)
+  }
   if (heavy.n > MAX_HEAVY_INSERTS) return bad(`more than ${MAX_HEAVY_INSERTS} delay or reverb inserts`)
   return { ok: true, value: v as unknown as GraphDescription }
+}
+
+/** IMM-objects: the `objects` list. `tracks` = the graph's track ids; an object must name one of them and have a wide master. */
+function validateObjects(list: unknown, wide: boolean, tracks: ReadonlySet<string>): string | null {
+  if (!wide) return 'objects need a master format'
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_GRAPH_OBJECTS) return 'bad or too many objects'
+  const keys = ['id', 'track', 'azimuth', 'elevation', 'distance', 'size', 'gainDb']
+  const ids = new Set<string>()
+  for (const o of list) {
+    if (!isPlain(o) || !onlyKeys(o, keys)) return 'bad object'
+    if (!isValidId(o['id']) || ids.has(o['id'])) return 'bad or duplicate object id'
+    ids.add(o['id'])
+    if (!isValidId(o['track']) || !tracks.has(o['track'])) return 'object track is not in the graph'
+    for (const k of Object.keys(GRAPH_OBJECT_RANGES) as (keyof typeof GRAPH_OBJECT_RANGES)[]) {
+      if (!inRange(o[k], GRAPH_OBJECT_RANGES[k][0], GRAPH_OBJECT_RANGES[k][1])) return `object ${k} out of range`
+    }
+  }
+  return null
 }
 
 // ---- building from a project's music section ----
@@ -424,6 +458,8 @@ export interface MusicSectionInput {
   tempo?: GraphTempoSeg[]
   /** R12b: surround master format; absent = stereo (no surround field is written, the graph stays byte-equal). */
   masterFormat?: GraphMasterFormat
+  /** IMM-objects: written only with a `masterFormat` and a non-empty list (the caller gates it with planObjectRender). */
+  objects?: GraphObject[]
 }
 
 /**
@@ -458,6 +494,7 @@ const followTail = (f: GraphFollow): Partial<GraphFollow> => ({
   ...(f.param !== undefined ? { param: f.param, min: f.min, max: f.max, log: f.log } : {})
 })
 const copySurround = (s: GraphSurroundPan): GraphSurroundPan => ({ azimuth: r6(s.azimuth), elevation: r6(s.elevation), spread: r6(s.spread), width: r6(s.width), lfe: r6(s.lfe) })
+const copyObject = (o: GraphObject): GraphObject => ({ id: o.id, track: o.track, azimuth: r6(o.azimuth), elevation: r6(o.elevation), distance: r6(o.distance), size: r6(o.size), gainDb: r6(o.gainDb) })
 const copyFollow = (f: GraphFollow): GraphFollow => ({ from: f.from, prop: f.prop, attack: r6(f.attack), release: r6(f.release), bipolar: f.bipolar, depth: r6(f.depth), curve: f.curve, lo: r6(f.lo), hi: r6(f.hi), ...followTail(f) })
 
 /**
@@ -512,7 +549,8 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
   const tempo = synced && section.tempo && section.tempo.length > 0 ? { tempo: section.tempo.map((s): GraphTempoSeg => [s[0], s[1]]) } : {}
   const mf = section.masterFollow && section.masterFollow.length > 0 ? { masterFollow: section.masterFollow.map(copyFollow) } : {}
   const wide = section.masterFormat !== undefined ? { masterFormat: section.masterFormat } : {}
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, ...mf, ...wide, tracks })
+  const objs = section.masterFormat !== undefined && section.objects && section.objects.length > 0 ? { objects: section.objects.map(copyObject) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, ...mf, ...wide, ...objs, tracks })
 }
 
 /** One chain position to send with `setInsert` (`track` = graph track id or "@master"; `insert` null = empty position). */
@@ -577,6 +615,7 @@ export function serializeGraph(g: GraphDescription): string {
     ...(g.tempo !== undefined && g.tempo.length > 0 ? { tempo: g.tempo } : {}),
     ...(g.masterFollow !== undefined && g.masterFollow.length > 0 ? { masterFollow: g.masterFollow.map(fol) } : {}),
     ...(g.masterFormat !== undefined ? { masterFormat: g.masterFormat } : {}),
+    ...(g.objects !== undefined && g.objects.length > 0 ? { objects: g.objects.map(copyObject) } : {}),
     tracks: g.tracks.map(track)
   })
 }

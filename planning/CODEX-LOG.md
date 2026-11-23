@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | IMM-objects-native-ui-b | claude | see git log | partial | Agent: claude; cp2 TS graph objects + OBJECT_PROTOCOL 45 (PROTOCOL_VERSION stays 44 until native) + immersive-objects stamp; objectGraph 6/6 + 47 related pass, typecheck ok; cp3-5 native/UI remain
 2026-11-23 | NOTES-timeline | claude-opus | see git log | done | Agent: claude-opus; Music NOTES lane (point/region, click jumps, edit popover, one undo step each, hidden until notes), video clip notes as range markers with a tag on the clip row; 4 held commands; notesTimeline 6/6, npm test 7624/7612 pass 0 fail 12 skipped, build ok, typecheck ok, MAP current; harness paused
 2026-11-23 | UIREVIEW-NOTES-lyrics-follow-b | claude | see git log | done | Agent: claude; PASS from code+tests+boards, medium+low fixed, no open high/medium; harness paused
 2026-11-23 | MX-expression-maps-live | claude | see git log | done | Agent: claude; buildInstrumentScore applies expressionMap (offline + live share it), keyswitch once, mid-song chase; expression-maps-live 4/4, typecheck ok; harness paused

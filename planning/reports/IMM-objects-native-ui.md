@@ -25,5 +25,11 @@ No new DSP in this commit; the law is the shared constant-power pairwise panner 
 ## Not done
 Checkpoints 2-5 (protocol/graph, native ObjectRenderer.h, ObjectPanner UI, full QA). Follow-up: planning/queue/2350a10c-IMM-objects-native-ui-b.md.
 
+## IMM-objects-native-ui-b (Agent: Claude) Result: partial
+Checkpoint 2 (TS side) done. `audioGraph.ts`: `GraphObject`, `GRAPH_OBJECT_RANGES` (test keeps them equal to the model), `objects?` on the graph and section input, validation (needs a wide master, 1..128, unique ids, track must be in the graph, every field in range, no extra keys), serialised after `masterFormat`. `audioPlayback.ts sectionToGraph` writes objects only when `planObjectRender(...).active` and the master is wide, so stereo/unset/object-free graphs are byte-identical (golden test). `audioProtocol.ts`: `OBJECT_PROTOCOL = 45`, field-level `usesObjects` (graph `objects`, `object*` lanes). `migrate.ts`: `immersive-objects` known and stamped when objects or beds exist.
+Codex decisions: PROTOCOL_VERSION and native kProtocolVersion stay 44 until cp3 so a graph with objects is refused by the version gate rather than played silently without them; both bump together in cp3. Object lanes still not on the wire.
+Tests: `node --import ./test/ts-hooks.mjs --test test/objectGraph.test.ts test/surroundGraph.test.ts test/objectAudio.test.ts test/objectAudioLanes.test.ts test/audioGraph.test.ts test/audioProtocol.test.ts test/audioProtocolV2.test.ts test/migrate.test.ts`: tests 47, pass 47, fail 0. `npm run typecheck` clean. Not run: full npm test, build:native, hw.ps1, qaUi suite (no UI/command change); harness paused.
+Not done: cp3 native ObjectRenderer.h + Main.cpp parse + version bump, cp4 ObjectPanner UI + commands, cp5 full QA. Task stays `Status: ready`.
+
 ## Manager: delete
 None.
