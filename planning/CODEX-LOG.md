@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-22 | FIX-REVIEW-1.8.2-ml | Claude | 6b5d7950c | done | Agent: Claude; ingest:run bound to picked paths, eject removable-only, conform state tied to library, skipped-folder note; typecheck clean, npm test 7107 pass 0 fail
 2026-11-22 | CA-take-stacks | claude | (see git log) | partial | Agent: claude; takeStacks.ts logic (recognize/stack/swap/split/confirm) + 4 tests, typecheck clean; UI/commands/harness in 2000a13b
 2026-11-22 | CA-podcast | claude | (see git log) | done | Agent: claude; Podcast interview dialog (two speaker slots, -16 LUFS target, chapter markers in one undo); typecheck clean, podcast 5/5, UI gate 118/118, harness ALL PASS 13; help page left to lane B; UIREVIEW queued
 2026-11-22 | UIREVIEW-CA-text-edit-fix | claude | (see git log) | done | Agent: claude; PASS: H1, M1-M5 fixed, lows L1/L3/L4/L5 remain in queue-hold; transcriptTextCut 8/8
@@ -24,4 +25,5 @@ PLACEHOLDER
 2026-11-22 | FIX-QA-1.8.1-health-map | Claude | b132a46e7 | done | Agent: Claude; joinFades/pushSharedPieces extracted from audioEvents clip callback, health:check OK, MAP regenerated and current, typecheck clean, npm test 7104 pass 0 fail
 2026-11-22 | REVIEW-1.8.2 | Claude | (see git log) | done | Agent: Claude; offload/eject/sync/proxies/conform/AAF-deferral reviewed, 66 related tests pass; no critical/high; 2 medium (renderer-supplied offload paths) + 3 low, suggested FIX-REVIEW-1.8.2-ml
 2026-11-22 | QA-1.8.2 | Claude | e426ffc82 | waiting | Agent: Claude; Depends FIX-REVIEW-1.8.2-ml not placed/done (no queue file or report); no checks run
+2026-11-22 | QA-1.8.2 | Claude | (see git log) | done | Agent: Claude; typecheck clean, npm test 7107 pass 0 fail, build/health/audit:release/bench:budgets/journeys 58/58/docs:map green, 69 ingest/interchange/conform + 113 qaUi tests pass; no critical/high
 2026-11-22 | FIX-CA-podcast-review | Claude | (see git log) | done | Agent: Claude; M1 levels note behind "?", M2 chapter actions pinned in footer; typecheck clean, qaUi tests 23/23, ca-podcast harness ALL PASS 14
