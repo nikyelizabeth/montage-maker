@@ -10,6 +10,8 @@ import {
   moveCard,
   removeBoardLink,
   removeCard,
+  reorderCards,
+  retitleCard,
   type Board,
   type BoardCard,
   type BoardLink
@@ -108,6 +110,8 @@ export type DocumentOp =
   | { type: 'documents.mindMap.removeCard'; id: string; cardId: string }
   | { type: 'documents.mindMap.addLink'; id: string; link: BoardLink }
   | { type: 'documents.mindMap.removeLink'; id: string; linkId: string }
+  | { type: 'documents.mindMap.reorder'; id: string; order: string[] }
+  | { type: 'documents.mindMap.retitleCard'; id: string; cardId: string; title: string }
   | { type: 'documents.saveVersion'; id: string; at?: number }
   | { type: 'documents.restoreVersion'; id: string; version: number; at?: number }
   | { type: 'documents.syncWikiLinks'; id: string }
@@ -137,6 +141,8 @@ type MindMapOp = OpOf<
   | 'documents.mindMap.removeCard'
   | 'documents.mindMap.addLink'
   | 'documents.mindMap.removeLink'
+  | 'documents.mindMap.reorder'
+  | 'documents.mindMap.retitleCard'
 >
 type LinkOp = OpOf<
   | 'documents.saveVersion'
@@ -173,6 +179,8 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): O
     case 'documents.mindMap.removeCard':
     case 'documents.mindMap.addLink':
     case 'documents.mindMap.removeLink':
+    case 'documents.mindMap.reorder':
+    case 'documents.mindMap.retitleCard':
       return applyMindMapOp(block, op)
     case 'documents.saveVersion':
     case 'documents.restoreVersion':
@@ -576,6 +584,32 @@ function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome 
         block: withBoard(block, op.id, r.board),
         undoLabel: 'Unlink mind-map nodes',
         undo: { type: 'documents.mindMap.addLink', id: op.id, link: prev }
+      }
+    }
+    case 'documents.mindMap.reorder': {
+      const board = (block.boards ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const r = reorderCards(board, op.order)
+      if ('refused' in r) return r
+      return {
+        block: withBoard(block, op.id, r.board),
+        undoLabel: 'Reorder board cards',
+        undo: { type: 'documents.mindMap.reorder', id: op.id, order: [...board.order] }
+      }
+    }
+    case 'documents.mindMap.retitleCard': {
+      const board = (block.boards ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!board || !doc || doc.kind !== 'mind-map') return { refused: 'missing-document' }
+      const prev = board.cards.find((c) => c.id === op.cardId)
+      if (!prev) return { refused: 'missing-card' }
+      const r = retitleCard(board, op.cardId, op.title)
+      if ('refused' in r) return r
+      return {
+        block: withBoard(block, op.id, r.board),
+        undoLabel: 'Rename board card',
+        undo: { type: 'documents.mindMap.retitleCard', id: op.id, cardId: op.cardId, title: prev.title ?? '' }
       }
     }
     default:

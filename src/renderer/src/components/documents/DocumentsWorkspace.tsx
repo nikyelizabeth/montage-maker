@@ -34,6 +34,7 @@ import {
   documentsOf,
   newMathDocument,
   newMindMapDocument,
+  newStoryboardDocument,
   newPdfDocument,
   newTextDocument,
   recoverDocument,
@@ -43,6 +44,8 @@ import {
 } from '../../store/documentsEdits'
 import { MathEditor } from './MathEditor'
 import { MindMapEditor } from './MindMapEditor'
+import { StoryboardBoardEditor } from './StoryboardBoardEditor'
+import { boardLayout } from '../../../../shared/documents/board'
 import { PdfEditor } from './PdfEditor'
 
 function scriptPreviewLines(body: { format: string; text: string } | undefined): ReturnType<typeof splitScript> {
@@ -315,6 +318,16 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     setStatus('Created mind map.')
   }
 
+  const createStoryboard = (): void => {
+    const id = newStoryboardDocument()
+    if (!id) {
+      setStatus('Could not create the storyboard.')
+      return
+    }
+    setWs((s) => openTab(s, id))
+    setStatus('Created storyboard.')
+  }
+
   const createMath = (): void => {
     const id = newMathDocument()
     if (!id) {
@@ -369,6 +382,9 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
             <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="New mind map">
               New mind map
             </Button>
+            <Button disabled={readOnly} data-testid="documents-new-storyboard" onClick={createStoryboard} title="New storyboard of ordered shot cards (separate from the timeline Storyboard view)">
+              New storyboard
+            </Button>
             <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
               New math
             </Button>
@@ -397,6 +413,9 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
             </Button>
             <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="Create a mind map">
               New mind map
+            </Button>
+            <Button disabled={readOnly} data-testid="documents-new-storyboard" onClick={createStoryboard} title="Create a storyboard of ordered shot cards">
+              New storyboard
             </Button>
             <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="Create a math document">
               New math
@@ -496,7 +515,11 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                 )}
 
                 {doc.kind === 'mind-map' && board && (
-                  <MindMapEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+                  boardLayout(board) === 'storyboard' ? (
+                    <StoryboardBoardEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+                  ) : (
+                    <MindMapEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+                  )
                 )}
 
                 {doc.kind === 'math-document' && math && (

@@ -64,6 +64,23 @@ export function emptyBoard(id: string, profileId: string, isProtected = false): 
   return { formatVersion: BOARD_FORMAT_VERSION, id, profileId, protected: isProtected || undefined, version: 1, order: [], cards: [], links: [] }
 }
 
+/** How a board is shown (CA-boards): free-form brainstorm map, or an ordered storyboard strip. Optional extra field, so older boards read as brainstorm. */
+export type BoardLayout = 'brainstorm' | 'storyboard'
+
+export function boardLayout(b: Board): BoardLayout {
+  return b.layout === 'storyboard' ? 'storyboard' : 'brainstorm'
+}
+
+export function emptyStoryboard(id: string, profileId: string, isProtected = false): Board {
+  return { ...emptyBoard(id, profileId, isProtected), layout: 'storyboard' }
+}
+
+/** Title only: id, asset id, position and order are untouched. */
+export function retitleCard(b: Board, id: string, title: string): BoardResult {
+  if (!b.cards.some((c) => c.id === id)) return { refused: 'missing-card' }
+  return { board: { ...b, cards: b.cards.map((c) => (c.id === id ? { ...c, title } : c)) } }
+}
+
 /** Dangling links, duplicate ids, order mismatches and (protected boards) any thumbnail that is not sealed. */
 export function validateBoard(b: Board): BoardIssue[] {
   const issues: BoardIssue[] = []

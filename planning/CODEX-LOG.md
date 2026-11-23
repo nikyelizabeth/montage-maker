@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-22 | CA-boards | Claude | (see git log) | done | Agent: Claude; storyboard board editor + reorder/retitle ops + layout field on the existing mind-map doc kind; typecheck clean, npm test 7124 tests 0 fail, qaUi group 118/118, ca-boards harness ALL PASS 12
 2026-11-22 | FIX-CA-take-stacks-review | claude | (see git log) | done | Agent: claude; Confirm take + originals line moved above alternates, split-refuse/empty/protected shots; typecheck clean, harness ALL PASS 13, qaUi group 113/113
 2026-11-22 | FIX-REVIEW-1.8.2-ml | Claude | 6b5d7950c | done | Agent: Claude; ingest:run bound to picked paths, eject removable-only, conform state tied to library, skipped-folder note; typecheck clean, npm test 7107 pass 0 fail
 2026-11-22 | CA-take-stacks | claude | (see git log) | partial | Agent: claude; takeStacks.ts logic (recognize/stack/swap/split/confirm) + 4 tests, typecheck clean; UI/commands/harness in 2000a13b
