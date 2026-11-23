@@ -2680,6 +2680,20 @@
     "local": false,
     "menu": []
   },
+  "takeStack.confirm": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "takeStack.stackSuggested": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "text.cutTranscriptSelection": {
     "shortcut": "Delete",
     "also": [],

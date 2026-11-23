@@ -23,6 +23,7 @@ import {
 import { keyActive } from '../../../shared/montage/keyOps'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
+import { TakeStackFields, useTakeStackCommands } from './TakeStackFields'
 import { Select, Slider, TextField } from '../ui/Fields'
 import { Checkbox } from '../ui/Toggle'
 import { LumaKeyFields } from '../ui/LumaKeyFields'
@@ -216,6 +217,7 @@ export function ClipInspector({
     [scope, project.arrangement, selection]
   )
   const clips = useMemo(() => located.map((l) => l.clip), [located])
+  useTakeStackCommands(clips, project.media)
   const cards = useMemo(
     () => ({
       filter: clipCard<FilterRule>(located, project.render, 'filter'),
@@ -566,6 +568,10 @@ export function ClipInspector({
 
       <InspectorGroup title="Alternates" hint="Other shots or takes stacked on this clip; Alt+] / Alt+[ cycle them" openFor={NONE_OPEN}>
         <AlternatesFields clips={clips} items={project.media} />
+      </InspectorGroup>
+
+      <InspectorGroup title="Take stacks" hint="Takes of one moment grouped behind a clip; swap, split or confirm one" openFor={NONE_OPEN}>
+        <TakeStackFields clips={clips} items={project.media} />
       </InspectorGroup>
 
       {clips.some((c) => !c.sourceId && c.generator) && (
