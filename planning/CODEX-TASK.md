@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) NOTES-lyrics-follow cp1-cp3
-Done: cp1 (playhead -> cueAt highlight, no focus steal), cp2 (Insert current time, own undo step), cp3 (command notes.insertCurrentTime held, shared ui, UI gate green)
-Next action: cp4 report planning/reports/NOTES-lyrics-follow.md with fidelity table, full npm test + build, final commit.
+Last commit: 50b7a16e6 NOTES-lyrics-follow cp1-cp3 (+ final report/MAP commit)
+Done: cp1, cp2, cp3, cp4 (report planning/reports/NOTES-lyrics-follow.md; npm test 7611/7599 pass 0 fail; build ok)
+Next action: none; UIREVIEW 2170a03a in hold per manager decision.
 Failing: none
-Files in progress (uncommitted): none of this task (unrelated pre-existing dirty files left alone: styles.css, nodeEdit.ts, docs/HEALTH.md, baselines, planning/*)
+Files in progress (uncommitted): planning/CODEX-LOG.md (my line appended, left uncommitted because it also holds another agent's uncommitted line); unrelated pre-existing dirty files left alone (styles.css, nodeEdit.ts, docs/HEALTH.md, test/ui/baselines, planning/*)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: NOTES-lyrics-follow
