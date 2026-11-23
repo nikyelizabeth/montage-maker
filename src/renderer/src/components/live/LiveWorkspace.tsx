@@ -59,6 +59,8 @@ import { SchedulePanel } from './SchedulePanel'
 import { SwitchRulesPanel } from './SwitchRulesPanel'
 import { GraphicsPanel } from './GraphicsPanel'
 import { SoundboardPanel } from './SoundboardPanel'
+import { createFacadePlayer, createMediaElementFacade, type PadAudioElement } from '../../../../shared/live/soundboardRuntime'
+import { mediaUrl } from '../../util'
 import {
   defaultSwitchConfig, disarmSwitch, initialSwitchState, manualOverride, rearmSwitch,
   type LiveSwitchConfig, type LiveSwitchState
@@ -138,6 +140,8 @@ export function LiveWorkspace(): React.JSX.Element {
     () => (faceModel === 'installed' ? createRendererLiveTracker({ track: (f) => api().track(f) }) : null),
     [faceModel]
   )
+  // Pad playback: media elements (browser pipeline, off the RT audio thread; never starts the audio service).
+  const padPlayer = useMemo(() => createFacadePlayer(createMediaElementFacade(() => new Audio() as PadAudioElement, mediaUrl)), [])
   const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: liveTracker }), [liveTracker])
   const sourceKindsRef = useRef<Map<string, string>>(new Map())
   // A Library image source is never sent to the tracker (protected media never leaves the protected paths).
@@ -535,13 +539,18 @@ export function LiveWorkspace(): React.JSX.Element {
         />
         <SoundboardPanel
           locked={curtain.active}
+          profileId="main"
+          player={padPlayer}
           armed
           onEffect={(e) => {
             if (e.type === 'scene') setSceneId(e.sceneId)
             else if (e.type === 'mute' && set) {
               const src = set.sources.find((s) => s.id === e.sourceId)
               if (src) edit(setSourceAudio(set, src.id, { muted: !src.muted }), set)
+            } else if (e.type === 'marker') {
+              void liveService.marker({ name: e.label, profileId: 'main' }, true)
             }
+            // 'replay': no replay-save API exists in the live service yet; the pad stays a no-op (see report).
           }}
         />
         <BroadcastPanel getCanvas={() => canvasRef.current} />

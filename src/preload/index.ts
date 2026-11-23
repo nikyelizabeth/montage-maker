@@ -1112,6 +1112,11 @@ const api = {
     /** R12b Capture MIDI: `{ action: 'state' | 'capture', ... }`; main validates the strict union. */
     midiRetro: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:retro', request),
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
+    /** Live soundboard MIDI pads (LP-soundboard-padsd): subscribe while the panel is mounted; main forwards raw note/CC bytes. */
+    liveSoundboardMidi: {
+      subscribe: (on: boolean): Promise<unknown> => ipcRenderer.invoke('liveSoundboard:midi:subscribe', on),
+      onMidi: (cb: (bytes: unknown) => void): (() => void) => listen<unknown>('liveSoundboard:midi', cb)
+    },
     midiControl: {
       get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
       set: (map: unknown): Promise<unknown> => ipcRenderer.invoke('midiControl:set', map),

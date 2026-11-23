@@ -188,6 +188,64 @@ export function applyDuckPlan(
   return true
 }
 
+// ---------- media-element facade (renderer, off the RT audio thread) ----------
+
+/** The slice of HTMLAudioElement the facade needs; tests pass a fake. */
+export interface PadAudioElement {
+  src: string
+  loop: boolean
+  volume: number
+  onended: (() => void) | null
+  play(): Promise<void> | void
+  pause(): void
+}
+
+/**
+ * AudioPathFacade over media elements. Playback is decoded by the browser media pipeline, never the RT audio thread, and
+ * never starts the audio service (video-only sessions stay service-free). `toUrl` maps a validated local path to a media URL.
+ */
+export function createMediaElementFacade(make: () => PadAudioElement, toUrl: (path: string) => string): AudioPathFacade {
+  const live = new Map<string, PadAudioElement>()
+  let n = 0
+  return {
+    play(path, opts, onEnded) {
+      const el = make()
+      const handle = `h${++n}`
+      el.src = toUrl(path)
+      el.loop = opts.loop
+      el.volume = Math.min(1, Math.max(0, opts.gain))
+      const done = (): void => { if (live.delete(handle)) onEnded() }
+      el.onended = done
+      live.set(handle, el)
+      try { void Promise.resolve(el.play()).catch(done) } catch { done() }
+      return handle
+    },
+    stop(handle) {
+      const el = live.get(handle)
+      if (!el) return
+      live.delete(handle)
+      el.onended = null
+      el.pause()
+    }
+  }
+}
+
+// ---------- session binding (marker/replay + duck) ----------
+
+export interface SessionBindingPorts extends LiveSessionPorts {
+  /** Mixer insert API; absent in a Live-only session, where the duck plan is simply not applied. */
+  mixer?: { addInsert(trackId: string, insert: DuckInsertPlan['insert']): void }
+  trackIdForPad?: (padId: string) => string | null
+}
+
+/** Sinks for the live session plus a duck apply that returns false without a mixer. */
+export function bindSoundboardSession(ports: SessionBindingPorts): { sinks: PadSinks; applyDuck(set: PadSet): boolean } {
+  return {
+    sinks: sinksForSession(ports),
+    applyDuck: (set) => (ports.mixer && ports.trackIdForPad ? applyDuckPlan(duckInsertPlan(set, ports.trackIdForPad), ports.mixer) : false)
+  }
+}
+
 // ---------- lights ----------
 
 /** Sends the configured cue for an event through the adapter; failures never reach the live session. */
