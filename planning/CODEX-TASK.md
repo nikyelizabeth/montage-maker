@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: POST-spectral-render cp1-3 (see git log)
+Last commit: POST-spectral-render boundary fix (see git log); lint:boundaries ratchet ok, typecheck ok
 Done: cp1 design (spec), cp2 job + panel button + stale refusal, cp3 protected test, typecheck, qaUi gate, MAP
 Next action: none; follow-up idea (Jobs list entry + Cancel) is in planning/reports/POST-spectral-render.md
 Failing: none
@@ -7,7 +7,7 @@ Files in progress (uncommitted): none of mine (baselines/HEALTH/nodeEdit.ts were
 
 # Task
 
-Status: done
+Status: ready
 Id: POST-spectral-render
 Release: 1.8.9
 Lane: A
@@ -32,3 +32,8 @@ Finish spectral repair: apply a saved recipe as an offline main-process job that
 # Manager decisions
 - Render never replaces the source; the repaired copy is a new Library/music source with the recipe + source hash kept.
 - Region samples are at the project sample rate (as in cp1).
+
+
+## Runner automatic check FAILED (2026-11-23T15:58:25)
+After commit(s) 1d71d37..8ae05a9: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261123-155807.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

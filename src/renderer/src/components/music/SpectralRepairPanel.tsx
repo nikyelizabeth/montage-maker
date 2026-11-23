@@ -4,8 +4,8 @@ import { applyRegions, regionFromSelection, spectrogram, SpectralRepairError, pa
 import { registerCommands } from '../../store/commands'
 import { musicCommand } from '../../store/musicEdits'
 import { getDocumentSerial, getState, useProjectState } from '../../store/project'
-import { sectionRefs } from '../../../../shared/audioPlayback'
-import { spectralRenderCommands, type RepairedAudio } from '../../../../shared/music/spectralCommands'
+import { requestSpectralRender } from '../../store/spectralRenderCall'
+import { spectralRenderCommands } from '../../../../shared/music/spectralCommands'
 import { Button, Dialog, Select, TextField } from '../../ui'
 import { InfoTip } from '../InfoTip'
 import { labsFlagEnabled } from '../LabsSettingsSection'
@@ -173,7 +173,7 @@ export function SpectralRepairPanel({ onClose }: { onClose: () => void }): React
     setBusy(true); setNote('Making the repaired copy…')
     try {
       const serial = getDocumentSerial()
-      const reply = (await window.api.audio.spectralRender(section, trackId!, clipId!, sectionRefs(section))) as { ok?: boolean; error?: string; stale?: boolean; made?: RepairedAudio } | undefined
+      const reply = await requestSpectralRender(section, trackId!, clipId!)
       if (!reply?.ok || !reply.made) { setNote(reply?.error ?? 'The repaired copy could not be made.'); return }
       const after = readMusic(getState().project.music)
       if (serial !== getDocumentSerial() || after.status !== 'ok') { setNote('The project changed while the copy was being made. Nothing was changed.'); return }
