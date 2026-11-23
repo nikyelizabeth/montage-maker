@@ -9,6 +9,7 @@
  * is silence. Unknown follow kinds round-trip and behave as `stop`.
  */
 import type { TempoMap } from './timebase'
+import { withLauncherClips, type MusicClipInput, type MusicSectionInput } from '../audioGraph'
 
 export const LAUNCHER_CAPS = { scenes: 64, slots: 4096, events: 4096, nameLength: 64 } as const
 
@@ -190,6 +191,29 @@ export function launchPlacements(map: TempoMap, events: readonly LaunchEvent[]):
     if (lengthSamples > 0) out.push({ trackId: e.trackId, clipId: e.clipId, startSample, lengthSamples })
   }
   return out
+}
+
+/**
+ * Export / offline-graph entry: the section's graph input plus the clips a series of session actions launches. Clip length and source
+ * come from the section's own clips (same track, `clipId`); a dangling `clipRef` is silence. The arrangement is not changed (the input
+ * is returned as is when nothing launches). Pure; control / export side only, never the audio callback.
+ */
+export function withSessionActions(
+  section: MusicSectionInput,
+  map: TempoMap,
+  l: LauncherData,
+  actions: readonly SessionAction[],
+  opts: { horizonTick: number; quant?: LaunchQuant }
+): MusicSectionInput {
+  if (actions.length === 0) return section
+  const clipOf = (trackId: string, clipId: string): MusicClipInput | undefined => section.tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId)
+  const clipLengthTicks: PlanOptions['clipLengthTicks'] = (trackId, clipId, startTick) => {
+    const clip = clipOf(trackId, clipId)
+    if (!clip || !(clip.lengthSamples > 0)) return undefined
+    return map.samplesToTicks(map.ticksToSamplesExact(startTick) + clip.lengthSamples) - startTick
+  }
+  const plan = planSession(map, l, actions, { horizonTick: opts.horizonTick, quant: opts.quant, clipLengthTicks })
+  return withLauncherClips(section, launchPlacements(map, plan), (t, c) => clipOf(t, c)?.source)
 }
 
 /** Clip length (ticks) of a clip of `section` started at `startTick`, for `PlanOptions.clipLengthTicks`. */

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TempoMap } from '../src/shared/music/timebase'
 import {
-  emptyLauncher, launcherProblem, launchPlacements, planSession, quantizeLaunchTick, readLauncher, scheduleLaunch, sectionClipLengthTicks,
+  emptyLauncher, launcherProblem, launchPlacements, planSession, quantizeLaunchTick, readLauncher, scheduleLaunch, sectionClipLengthTicks, withSessionActions,
   type LauncherData, type PlanOptions
 } from '../src/shared/music/clipLauncher'
 import { buildGraphDescription, withLauncherClips } from '../src/shared/audioGraph'
@@ -153,5 +153,25 @@ test('export: launched scene through the offline graph equals the same clips pla
     assert.equal(base.tracks[0]!.clips.length, 0, 'the section passed in is not changed')
   }
   const same = { sampleRate: SR, tracks: [{ id: 't1', clips: [] }] }
+  assert.equal(withSessionActions(same, map(), L(), [], { horizonTick: BAR }), same, 'no actions = input unchanged')
   assert.equal(withLauncherClips(same, [{ trackId: 't1', clipId: 'x', startSample: 0, lengthSamples: 10 }], () => undefined), same, 'dangling clip adds nothing')
+})
+
+test('export entry withSessionActions: scene + tick list equals hand-placed clips (tempo ramp too)', () => {
+  for (const m of [map(), map([{ tick: 0, bpm: 100, ramp: true }, { tick: 3840, bpm: 140 }])]) {
+    const clip = (id: string, handle: number) => ({ id, startSample: SR * 100, lengthSamples: SR * 2, source: { kind: 'audio' as const, handle, offset: 3 } })
+    // Source clips live far past the horizon (the arrangement); the launcher only reuses their length and source.
+    const base = { sampleRate: SR, tracks: [{ id: 't1', clips: [clip('c1', 1), clip('c2', 2)] }, { id: 't2', clips: [clip('c3', 3)] }] }
+    const out = withSessionActions(base, m, L(), [{ atTick: 10, kind: 'launchScene', sceneId: 's1' }], { horizonTick: 6 * BAR, quant: 'bar' })
+    const len = (t: string, c: string, st: number) => m.samplesToTicks(m.ticksToSamplesExact(st) + base.tracks.find((x) => x.id === t)!.clips.find((x) => x.id === c)!.lengthSamples) - st
+    const plan = planSession(m, L(), [{ atTick: 10, kind: 'launchScene', sceneId: 's1' }], { horizonTick: 6 * BAR, quant: 'bar', clipLengthTicks: len })
+    const placed = launchPlacements(m, plan)
+    assert.ok(placed.length >= 3)
+    const byHand = buildGraphDescription({
+      ...base,
+      tracks: base.tracks.map((t) => ({ ...t, clips: [...t.clips, ...placed.filter((p) => p.trackId === t.id).map((p) => ({ id: `launch:${p.trackId}:${p.clipId}:${Math.round(p.startSample)}`, startSample: p.startSample, lengthSamples: p.lengthSamples, source: t.clips.find((c) => c.id === p.clipId)!.source }))] }))
+    })
+    assert.deepEqual(buildGraphDescription(out), byHand)
+    assert.equal(base.tracks[0]!.clips.length, 2, 'the section passed in is not changed')
+  }
 })
