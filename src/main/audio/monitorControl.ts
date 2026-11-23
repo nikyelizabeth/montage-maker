@@ -7,7 +7,7 @@
 import { MONITOR_MAX_CUES, MONITOR_MAX_SOURCES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
 import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection, type SoloMode } from '../../shared/monitorSection'
 import { MONITOR_CALIBRATION_PROTOCOL, MONITOR_SPEAKERS_PROTOCOL } from '../../shared/audioProtocol'
-import { calibrationWire, parseCalibration, type SpeakerCalibration } from '../../shared/speakerCalibration'
+import { calibrationWire, cleanTestTone, parseCalibration, type SpeakerCalibration, type TestToneRequest } from '../../shared/speakerCalibration'
 import { applySpeakerMapPatch, cleanSpeakerMapPatch, defaultSpeakerMaps, speakerWire, type SpeakerMapPatch, type SpeakerMaps } from '../../shared/monitorSpeakers'
 import type { AudioService } from '../audioService'
 import { setMonitorSoloMode } from './monitorBridge'
@@ -62,12 +62,16 @@ export interface MonitorControlState {
   speakerMaps: SpeakerMaps
   /** IMM-calibration: per-speaker calibration of a non-stereo layout (null = none; stereo keeps speakerMaps). */
   calibration: SpeakerCalibration | null
+  /** IMM-calibration: the running test burst (transient, never persisted; the engine ends it by itself after `seconds`). */
+  calibrationTone: TestToneRequest | null
 }
 
 export interface MonitorPatch {
   speakerMap?: SpeakerMapPatch
   /** A whole calibration, or null to clear it. */
   calibration?: SpeakerCalibration | null
+  /** Starts (restarts) a capped test burst on one speaker of the calibration, or null to stop it. */
+  tone?: { role: string; levelDbfs?: number; seconds?: number } | null
   section?: Partial<Omit<MonitorSection, 'trimDb'>> & { trimDb?: Partial<MonitorSection['trimDb']> }
   feedbackAutoMute?: boolean
   soloMode?: SoloMode
@@ -91,7 +95,8 @@ export function defaultMonitorState(): MonitorControlState {
     talkback: { ...DEFAULT_TALKBACK, cues: [] },
     talkbackOn: false,
     speakerMaps: defaultSpeakerMaps(),
-    calibration: null
+    calibration: null,
+    calibrationTone: null
   }
 }
 
@@ -183,6 +188,11 @@ export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
     if (!cal) return null
     out.calibration = cal
   }
+  if (raw['tone'] === null) out.tone = null
+  else if (isObj(raw['tone']) && typeof raw['tone']['role'] === 'string') {
+    const t = raw['tone']
+    out.tone = { role: t['role'] as string, levelDbfs: typeof t['levelDbfs'] === 'number' ? t['levelDbfs'] : undefined, seconds: typeof t['seconds'] === 'number' ? t['seconds'] : undefined }
+  }
   return out
 }
 
@@ -207,7 +217,8 @@ export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): Moni
   }
   if (p.talkback) next.talkback = { ...next.talkback, ...p.talkback }
   if (p.speakerMap) next.speakerMaps = applySpeakerMapPatch(next.speakerMaps, p.speakerMap)
-  if (p.calibration !== undefined) next.calibration = p.calibration
+  if (p.calibration !== undefined) { next.calibration = p.calibration; if (!p.calibration || p.calibration.layoutId === '2.0') next.calibrationTone = null }
+  if (p.tone !== undefined) next.calibrationTone = p.tone && next.calibration && next.calibration.layoutId !== '2.0' ? cleanTestTone(next.calibration, p.tone) : null
   return next
 }
 
@@ -215,13 +226,20 @@ export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): Moni
 export function monitorRequests(s: MonitorControlState): Req[] {
   const out = resolveMonitorOutput(s.section, s.soloActive)
   const reqs: Req[] = [{ type: 'monitorSection', gain: out.gain, mono: out.mono, autoMute: s.feedbackAutoMute }]
-  // R12b-monitoring: the selected speaker set (needs protocol 37; flush() skips it for an older service, which keeps the plain write)
-  const w = speakerWire(s.speakerMaps[s.section.speakers])
-  reqs.push({ type: 'monitorSpeakers', outs: [...w.outs], trims: [...w.trims], delays: [...w.delays], bass: w.bass, crossoverHz: w.crossoverHz })
-  // IMM-calibration: only a non-stereo layout is sent (flush() skips it below protocol 46); a stereo project's request list is unchanged
+  // IMM-calibration: only a non-stereo layout is sent (flush() skips it below protocol 46). It replaces the stereo speaker stage in the
+  // engine, so no monitorSpeakers goes out while it is active. A stereo project's request list is unchanged.
   if (s.calibration && s.calibration.layoutId !== '2.0') {
     const c = calibrationWire(s.calibration)
-    reqs.push({ type: 'monitorCalibration', outs: c.outs, trims: c.trims, delays: c.delays })
+    const tone = s.calibrationTone
+    const idx = tone ? s.calibration.speakers.findIndex((x) => x.role === tone.role) : -1
+    reqs.push({
+      type: 'monitorCalibration', outs: c.outs, trims: c.trims, delays: c.delays,
+      ...(tone && idx >= 0 ? { tone: { speaker: idx, levelDb: tone.levelDbfs, seconds: tone.seconds } } : {})
+    })
+  } else {
+    // R12b-monitoring: the selected speaker set (needs protocol 37; flush() skips it for an older service, which keeps the plain write)
+    const w = speakerWire(s.speakerMaps[s.section.speakers])
+    reqs.push({ type: 'monitorSpeakers', outs: [...w.outs], trims: [...w.trims], delays: [...w.delays], bass: w.bass, crossoverHz: w.crossoverHz })
   }
   s.cues.forEach((c, cue) => {
     reqs.push({ type: 'monitorCue', cue, outL: c.outL, outR: c.outR, level: gain(c.levelDb), mute: c.mute, limiter: c.limiter, ceilingDb: c.ceilingDb })
@@ -310,7 +328,10 @@ export class MonitorControl {
 
   private flush(): Promise<void> {
     if (this.svc.protocolVersion < MONITOR_PROTOCOL) return Promise.resolve()
-    for (const req of monitorRequests(this.st)) {
+    const now = monitorRequests(this.st)
+    // Leaving a non-stereo layout: the engine's stereo speaker stage takes over when monitorSpeakers is sent anew (it also ends calibration).
+    if (!now.some((r) => r.type === 'monitorCalibration') && this.sent.delete(keyOf({ type: 'monitorCalibration' } as Req))) this.sent.delete(keyOf({ type: 'monitorSpeakers' } as Req))
+    for (const req of now) {
       if (req.type === 'monitorSpeakers' && this.svc.protocolVersion < MONITOR_SPEAKERS_PROTOCOL) continue
       if (req.type === 'monitorCalibration' && this.svc.protocolVersion < MONITOR_CALIBRATION_PROTOCOL) continue
       const k = keyOf(req), v = JSON.stringify(req)

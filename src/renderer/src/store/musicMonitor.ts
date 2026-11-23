@@ -6,6 +6,7 @@
 import { validateRecStatus } from '../../../shared/audioProtocol'
 import type { SoloMode } from '../../../shared/monitorSection'
 import type { SpeakerMaps } from '../../../shared/monitorSpeakers'
+import type { SpeakerCalibration } from '../../../shared/speakerCalibration'
 
 export const MONITOR_CHANGED_EVENT = 'mm-monitor-changed'
 
@@ -26,6 +27,8 @@ export interface MonitorUiState {
   talkbackOn: boolean
   /** R12b-monitoring: speaker map / trim / delay / bass management per speaker set (absent from an older main). */
   speakerMaps?: SpeakerMaps
+  /** IMM-calibration: per-speaker setup of a surround/immersive layout (null/absent = stereo with the speaker maps above). */
+  calibration?: SpeakerCalibration | null
 }
 export interface MonitorUiStatus { active: boolean; talkback: boolean; feedback: boolean; latencyMs: number | null; warnings: string[] }
 export type MonitorReply = { ok: boolean; error?: string; state?: MonitorUiState; status?: MonitorUiStatus | null }

@@ -5623,7 +5623,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             else if (req.type == "monitorCalibration") // IMM-calibration: atomic stores into the calibration stage; the mix and exports are untouched
                 e = engine.calibration.configure (req.calCount, req.calOuts, req.calTrims, req.calDelays, req.calToneSpeaker, req.calToneDb, req.calToneSeconds);
             else if (req.type == "monitorSpeakers") // R12b-monitoring: atomic stores into the speaker stage; the mix and exports are untouched
+            {
                 e = engine.speakers.configure (req.spkOuts, req.spkTrims, req.spkDelays, req.spkBass, req.spkXover);
+                if (e.empty()) engine.calibration.deactivate(); // back to a stereo layout: the stereo speaker stage plays again
+            }
             else if (req.type == "monitorSection") // MX-2g: absent fields keep unity gain / stereo
             {
                 if (req.monGain || req.monMono || (! req.monFbAutoMute && ! req.monFbClear)) // a pure feedback request keeps the speaker section as is

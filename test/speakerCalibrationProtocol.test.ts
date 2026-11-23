@@ -35,6 +35,21 @@ test('a stereo or empty state sends no monitorCalibration (request list unchange
   const surround = applyMonitorPatch(defaultMonitorState(), cleanMonitorPatch({ calibration: defaultCalibration('5.1') })!)
   const reqs = monitorRequests(surround)
   assert.equal(reqs.filter((r) => r.type === 'monitorCalibration').length, 1)
-  assert.ok(reqs.some((r) => r.type === 'monitorSpeakers'), 'protocol 37 request stays')
+  assert.ok(!reqs.some((r) => r.type === 'monitorSpeakers'), 'the calibration replaces the stereo speaker stage')
   assert.equal(cleanMonitorPatch({ calibration: { layoutId: 'nope' } }), null)
+})
+
+test('test tone: capped, targets one speaker, stops on null, is never sent for stereo, is cleared with the calibration', () => {
+  const s5 = applyMonitorPatch(defaultMonitorState(), cleanMonitorPatch({ calibration: defaultCalibration('5.1') })!)
+  const on = applyMonitorPatch(s5, cleanMonitorPatch({ tone: { role: 'C', levelDbfs: -3, seconds: 99 } })!)
+  const cal = monitorRequests(on).find((r) => r.type === 'monitorCalibration') as unknown as Record<string, unknown>
+  const tone = cal['tone'] as { speaker: number; levelDb: number; seconds: number }
+  assert.equal(tone.levelDb, -20)
+  assert.equal(tone.seconds, 10)
+  assert.equal(validateMonitorRequest({ ...cal, id: 1 }), null)
+  const off = applyMonitorPatch(on, cleanMonitorPatch({ tone: null })!)
+  assert.ok(!('tone' in (monitorRequests(off).find((r) => r.type === 'monitorCalibration') as object)))
+  assert.equal(applyMonitorPatch(s5, cleanMonitorPatch({ tone: { role: 'nope' } })!).calibrationTone, null)
+  assert.equal(applyMonitorPatch(defaultMonitorState(), cleanMonitorPatch({ tone: { role: 'L' } })!).calibrationTone, null)
+  assert.equal(applyMonitorPatch(on, { calibration: null }).calibrationTone, null)
 })
