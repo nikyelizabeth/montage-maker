@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: (CP1 commit pending) CA-take-stacks-ui CP1 store ops
-Done: CP1 (stackGroupOnSelected, swapTakeOnSelected, splitTakeOnSelected, confirmStackOnSelected in clipEdits.ts + test/takeStacksStore.test.ts, 4 pass)
-Next action: CP2 ClipInspector take-stack section (shared Button/Select), register held takeStack.* commands in src/shared/commands.ts, then run the qa UI test set.
-Failing: none
+Last commit: 119142d28 CA-take-stacks-ui CP2 (CP3 commit follows; task DONE)
+Done: CP1 store ops + test/takeStacksStore.test.ts; CP2 TakeStackFields.tsx in ClipInspector, held takeStack.stackSuggested/confirm (commands.ts, commandMeta HELD_ID, shortcut snapshot, command map doc); qa UI test set 91 pass + automation 90 pass
+Next action: none; CP3 done (harness ALL PASS 10, report planning/reports/CA-take-stacks-ui.md). UIREVIEW-CA-take-stacks waits in queue-hold (manager places it).
+Failing: test/checkRegistry.test.ts: untagged temp file uireview-mc-switch-themes.mjs (not ours, untracked)
 Files in progress (uncommitted): none after CP1 commit
 
 # Task
 
-Status: ready
+Status: done
 Id: CA-take-stacks-ui
 Release: 1.8.3
 Lane: A

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 510,
+    "commands": 512,
     "menuEntries": 247,
     "withShortcut": 138,
-    "localShortcuts": 152,
-    "commandSearchOnly": 271,
+    "localShortcuts": 154,
+    "commandSearchOnly": 273,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -17483,6 +17483,76 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "takeStack.stackSuggested",
+      "label": "Stack suggested takes on clip",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector TakeStackFields",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "ClipInspector TakeStackFields (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "takeStack.confirm",
+      "label": "Confirm take stack",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector TakeStackFields",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "ClipInspector TakeStackFields (keyboard)",
       "secondaryAccess": [
         "Ctrl K"
       ],
