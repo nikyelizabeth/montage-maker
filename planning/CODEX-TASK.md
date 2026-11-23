@@ -1,51 +1,56 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (CA-boards)
-Done: cp1 audit, cp2 board UI + ops, cp3 typecheck/tests/harness/full npm test/build/MAP
-Next action: none; CA-boards is done (UIREVIEW-CA-boards is the manager's to queue).
+Last commit: (see git log) VAR-core: variations overlay + resolver + shared conflicts + sealed persistence
+Done: checkpoints 1-3
+Next action: none (task done; report at planning/reports/VAR-core.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: CA-boards
-Release: 1.8.3
+Id: VAR-core
+Release: 1.8.4
 Lane: A
 Model: sonnet
 Agents: claude
-Size: medium
+Size: large
 Overlap-ok: yes
-Depends: CA-contract
-Owns: src/shared/documents/board.ts (extend only); src/shared/documents/ops.ts board/mindMap ops; src/main/boardStorage.ts IPC wiring only as needed; src/renderer board / brainstorm editor surfaces (new or extend MindMapEditor â€” narrow at cp1); src/shared/commands.ts documents.board.* / brainstorm.* only; test/board*.test.ts; planning/reports/CA-boards.md; planning/app/checks/ one harness; planning/app/shots/ca-boards-*
-Must-not-touch: src/shared/storyboard.ts and Storyboard.tsx (montage timeline storyboard) unless CA-contract names a concrete gap; podcast/take/transcript UI; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; script-to-rough-cut apply
-Tests: npm run typecheck; targeted board model/ops/storage tests (create/link/reorder/undo/reopen; encrypted thumb/index); harness via planning/hw.ps1; full npm test + build before final if last A feature of stage
+Depends: VAR-contract
+Owns: src/shared/variations/ (new: model.ts, resolve.ts, store types, README.md); src/shared/conflicts/ (new shared conflict model + README); src/main/variations.ts (new â€” persistence via existing projectFile/storage seals only); test/variations*.test.ts test/conflicts*.test.ts; docs/MAP.md if regenerated; planning/reports/VAR-core.md
+Must-not-touch: renderer UI (VAR-UI-manager); export dialog UI (VAR-export-recipes); branches UI; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; crypto/keyring internals; destructive migrations; second snapshot store
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/variations*.test.ts test/conflicts*.test.ts (+ existing projectFile/snapshot tests if touched); full npm test + build before final if last A feature of stage or CSS/tokens touched
 Patent: none
 
 # Goal
-Ship **document storyboard board + brainstorm board** UI on the existing 4944 model + 4944b storage: cards/links, encrypted thumbs/index, undoable ops. Fold old 4945â€“4946. Do **not** rewrite the montage timeline Storyboard. Script-to-rough-cut â†’ 90-DEFERRED.
+Ship **pure + sealed variation core**: overlay types, per-item inherit/override flags, stable item ids, `resolveVariation(master, overlay) -> effective project` shared by preview and export, encrypted additive persistence inside the project file, master propagation with preserved overrides, and the **shared conflict model** (also used by BRANCH-*). Fold old 4968/4970/4972 (+ drafts 496003â€“006/008 model parts). Extend project format optionally â€” never fork a second project engine.
 
 # Acceptance
-- Create/edit/reorder storyboard + brainstorm boards; save/reopen; protected encryption preserved.
-- Ops preview/apply/undo; no plaintext board blobs on shared cache.
-- Harness screenshots; menu row present; distinct from timeline Storyboard toggle.
+- Kinds as data: youtube-16x9, vertical-9x16, square-1x1-teaser, lyric-video, clean-version, custom.
+- Inherited items follow master; overridden keep override; removed master item drops unless overridden; clean-version exclusions omit items; deterministic resolve (same input â†’ byte-identical JSON); large-project bound documented.
+- Unknown fields round-trip; old projects without variations open unchanged.
+- Protected: overlays/conflicts sealed at rest; no plaintext/shared cache; decoy isolation.
+- Propagation raises conflicts when master changes an overridden item; resolutions are explicit ops (never auto-overwrite); undoable.
+- Kill/lock mid-write leaves project loadable/unchanged (test).
+- README + MAP: public interface, allowed deps (no Electron/React in pure core).
 
 # Done when
-Targeted tests + harness quote real output; typecheck green; DC-7/DO-8 ledger gaps closed for board UI (rough-cut still deferred).
+Targeted tests quote real output; typecheck green; ledger gaps for resolver/store/propagate closed.
 
 # Checkpoints
-1. Audit CA-contract + board.ts + boardStorage + MindMapEditor; confirm Storyboard.tsx untouched. Done when plan written.
-2. Implement board UI + IPC wiring. Done when acceptance fixtures pass.
-3. Typecheck + targeted tests + harness; commit.
+1. Audit VAR-contract + storage/projectFile; confirm Owns disjoint from UI/help. Done when patch plan written.
+2. Implement model + resolver + conflict model + sealed store + propagate. Done when acceptance fixtures pass.
+3. Typecheck + targeted tests; MAP/README; commit.
 
-# Manager rules (1.8.3 Captions / text / podcast / takes)
-- Project format changes additive only (optional fields + requires-features); no destructive migrations; protected projects never write plaintext.
-- User opt-in before network/model/font download; keys only in secure storage; no paid/GPL/AGPL deps (MIT/BSD/Apache; LGPL only dynamic).
-- Real-time audio thread never waits; DAW RT safety tests unchanged.
+# Manager rules (1.8.4 Linked variations + branching)
+- Project format changes additive only (optional fields + requires-features); no destructive migrations; never delete/overwrite existing project, version, or key; protected projects never write plaintext.
+- No network calls or paid services; no GPL/AGPL deps (MIT/BSD/Apache; LGPL only dynamic).
+- Real-time audio thread never waits; video-only projects never start the audio service; DAW RT safety tests unchanged.
 - Test windows on desktops 2/3/4; nothing added to docs/automation/exposed-commands.json; decoy reaches no new channels.
-- PREP task MUST bump package.json/package-lock.json to 1.8.3.
-- Hardware tests only with OWNER-PRESENT.
+- PREP task MUST bump package.json/package-lock.json to 1.8.4.
 
 # Manager decisions
-- Merge 4945/4946; 4947/4948 â†’ 90-DEFERRED.
-- UIREVIEW-CA-boards required (new/expanded screens).
-- Montage Storyboard.tsx is a different product surface â€” leave alone.
+- Merge 4968/4970/4972 into this Id; one resolver for preview/export; shared conflicts package owned here.
+- Sources shared by reference; originals never modified; media never duplicated for variations.
+
+## Manager notes
+- Apply every item under "Must-fix before VAR-core / BRANCH-core code" in planning/reports/VAR-contract.md (migrate passthrough + requires stamp, no PROJECT_VERSION bump, no write-on-open; resolver ephemeral; export pin; override keys follow id remaps; fail-closed refs; v1 = main arrangement only). Never delete or overwrite an existing project, version or key.

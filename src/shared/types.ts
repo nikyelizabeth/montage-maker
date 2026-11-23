@@ -790,6 +790,11 @@ export interface Project {
    * `arrangement.scenes[].panelMotion` overrides this. Older builds ignore it.
    */
   panelMotion?: PanelMotionDefaults
+  /**
+   * Linked variations (VAR-core; `shared/variations/`): overlays on this master with per-item inherit/override.
+   * Absent until the user creates a variation; stamps `requires: linked-variations`. Sealed with the project file.
+   */
+  variations?: import('./variations/model').VariationsBlock
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */
