@@ -234,7 +234,7 @@ export function HeaderAiButton({ shown, open, onClick }: AiButtonProps): React.J
 export function HeaderNotesButton({ open }: { open: boolean }): React.JSX.Element {
   return (
     <Button
-      kind="ghost"
+      kind="primary"
       className="notes-btn"
       selected={open}
       data-testid="notes-btn"
@@ -247,7 +247,7 @@ export function HeaderNotesButton({ open }: { open: boolean }): React.JSX.Elemen
 }
 
 /** U1: draw the action cluster in the one shared order (switch, estimate, Export, More, AI) on every studio bar. */
-function renderStudioBarActions(shown: Record<StudioBarAction, boolean>, nodes: Record<StudioBarAction, React.ReactNode>): React.JSX.Element {
+function renderStudioBarActions(shown: Partial<Record<StudioBarAction, boolean>>, nodes: Partial<Record<StudioBarAction, React.ReactNode>>): React.JSX.Element {
   return (
     <>
       {studioBarActions(shown).map((a) => (
@@ -329,10 +329,10 @@ export function HeaderMontageStudioBar(p: {
       )}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
-      {p.notesButton}
       {renderStudioBarActions(
-        { mode: p.barFit.mode, estimate: p.barFit.estimate, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
+        { mode: p.barFit.mode, estimate: p.barFit.estimate, notes: !!p.notesButton, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
         {
+          notes: p.notesButton,
           mode: p.modeSwitch,
           estimate: (
             <span className="studio-estimate" data-testid="studio-estimate">

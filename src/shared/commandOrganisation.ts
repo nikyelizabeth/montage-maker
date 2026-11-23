@@ -183,6 +183,8 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   ...Object.fromEntries(MV_ANGLE_COMMAND_IDS.map((id) => [id, { combined: 'secondary' as const }])),
   'search.open': 'primary',
   'ai.openAssistant': 'primary',
+  // FIX-NOTES-panel-review #4: the one beginner Notes button on the Video, Music and Music Video bars.
+  'notes.togglePanel': 'primary',
   // Music
   'music.playStop': 'primary',
   'music.loopToggle': 'primary',

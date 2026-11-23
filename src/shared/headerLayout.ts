@@ -73,7 +73,9 @@ export const HEADER_WIDTHS = {
   /** Music Arrange | Mix | Edit page tabs. */
   musicPages: 220,
   /** Music studio-bar Search (duplicate of the top-bar Ctrl K). */
-  studioSearch: 112
+  studioSearch: 112,
+  /** FIX-NOTES-panel-review #1: the Primary "Notes" button (Button, 12 px label + padding) before Export on every studio bar. */
+  notes: 66
 } as const
 
 /** Width of a contextual tool button (icon + label, 12 px text, padding 8) in CSS px at zoom 1; an estimate, the real one is not measured per render. */
@@ -90,7 +92,7 @@ export const STUDIO_MODE_MIN_WIDTH = 1100
 
 /** Studio the Advanced/Music studio bar is drawing for (F2/F3). */
 export type StudioBarStudio = 'video' | 'music' | 'combined'
-export type StudioBarOverflow = 'mode' | 'timecode' | 'assistant' | 'search'
+export type StudioBarOverflow = 'mode' | 'timecode' | 'assistant' | 'search' | 'notes'
 export type StudioTransportFit = 'full' | 'playStop' | 'none'
 
 export interface StudioBarLayoutInput {
@@ -104,6 +106,8 @@ export interface StudioBarLayoutInput {
    * the slot is wide enough, the « 1x » rate buttons. Unset/false: the bar is fitted exactly as before (no-song parity).
    */
   song?: boolean
+  /** The Notes button is drawn (project unlocked). Primary: budgeted first, never moves into More. */
+  notes?: boolean
 }
 
 export interface StudioBarLayout {
@@ -113,6 +117,8 @@ export interface StudioBarLayout {
   estimate: boolean
   /** One primary export button ("Export video" / "Export mix"); never a second Export page tab. */
   exportBtn: boolean
+  /** The Notes button (Primary; drawn whenever asked, except the tight song-loaded Music Video bar, where it moves into More). */
+  notes: boolean
   transport: StudioTransportFit
   /** Timecode / bar counters beside the combined transport. */
   timecode: boolean
@@ -153,6 +159,12 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   const song = !!inp.song && transport !== 'none'
   let bars = song
   const S = W.songCentre
+  let notes = !!inp.notes
+  const notesW = (): number => (notes ? W.notes + gap : 0)
+  // Below 1440 both bars draw the short estimate chip (ToolbarEstimate / MusicToolbarEstimate `short`); with Notes on the bar
+  // the fit budgets that measured width instead of the full chip so Notes does not push AI off the Music bar at 1366.
+  // Without Notes the budget is unchanged (pre-B2 parity).
+  const estimateW = !!inp.notes && width < 1440 ? S.estimateShort : W.right.estimate
 
   const centre = (): number => {
     if (song) {
@@ -181,24 +193,32 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
       if (mode) n += W.right.mode + gap
       else if (overflow.length) n += S.more + gap
       if (assistant) n += S.assistant + gap
-      return n + S.safety
+      return n + notesW() + S.safety
     }
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
     // F9: Undo/Redo sit next to the project name on every studio bar (Primary; never leave).
     n += W.right.undo + gap
     if (inp.studio === 'music') n += W.musicPages + gap
     n += centre()
-    if (estimate) n += W.right.estimate + gap
+    if (estimate) n += estimateW + gap
     // Export is always drawn for every studio bar that uses this layout.
     n += W.right.export + gap
     if (search) n += W.studioSearch + gap
     if (mode) n += W.right.mode + gap
     if (assistant) n += W.right.assistant + gap
     if (overflow.length) n += W.more + gap
-    return n
+    return n + notesW()
   }
 
-  const giveWay: Record<BarHideItem, () => void> = {
+  const giveWay: Record<BarHideItem | 'notes', () => void> = {
+    notes() {
+      // Song-loaded Music Video only: its measured bar has ~1 px slack at 1440 (TIMECODE kept, POLISH-B5), so Notes moves
+      // into More (still View > Notes and Ctrl K) before the counters or the transport give way.
+      if (notes && used() > inner) {
+        notes = false
+        overflow.push('notes')
+      }
+    },
     mode() {
       if (mode && (width < STUDIO_MODE_MIN_WIDTH || used() > inner)) {
         mode = false
@@ -236,12 +256,12 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
     }
   }
   // With a song at laptop widths, prefer moving AI into More before dropping TIMECODE (POLISH-B5 / 1440 fit).
-  const hideOrder: readonly BarHideItem[] = song
-    ? ['mode', 'bars', 'assistant', 'timecode', 'transport', 'search', 'estimate']
+  const hideOrder: readonly (BarHideItem | 'notes')[] = song
+    ? ['mode', 'bars', 'assistant', 'notes', 'timecode', 'transport', 'search', 'estimate']
     : ((desc?.bar.hideOrder ?? BAR_HIDE_ITEMS) as readonly BarHideItem[])
   for (const item of hideOrder) giveWay[item]()
 
-  const out: StudioBarLayout = { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
+  const out: StudioBarLayout = { mode, assistant, estimate, exportBtn: true, notes, transport, timecode, search, overflow }
   if (song) out.bars = bars
   return out
 }
@@ -313,7 +333,7 @@ export function rightItems(workspace: HeaderWorkspace, assistant: boolean): Righ
  * Quick|Advanced switch never changes sides when clicked: switch, estimate, Export (last primary action), More, AI.
  * Give-way may move the switch into More, but it never draws anywhere else.
  */
-export const STUDIO_BAR_ACTION_ORDER = ['mode', 'estimate', 'export', 'more', 'assistant'] as const
+export const STUDIO_BAR_ACTION_ORDER = ['mode', 'estimate', 'notes', 'export', 'more', 'assistant'] as const
 export type StudioBarAction = (typeof STUDIO_BAR_ACTION_ORDER)[number]
 
 /** Drawn studio-bar actions in drawing order (pure; both bar components render from this). */

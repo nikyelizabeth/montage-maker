@@ -322,8 +322,11 @@ export function Header(p: Props): React.JSX.Element {
     studio: musicBarOn ? 'music' : barStudio,
     assistant: !!p.assistantShown,
     nameWidth,
-    song
+    song,
+    // Notes is hidden while the project is locked (`canRename` is false exactly then).
+    notes: !!p.canRename
   })
+  const notesPanelState = useNotesPanel()
   const barMore: MenuItem[] = [
     ...(!barFit.mode && barStudio !== 'music'
       ? [
@@ -334,13 +337,16 @@ export function Header(p: Props): React.JSX.Element {
     // POLISH-B5: when the song-bar fit moves AI off the bar, keep it reachable from More.
     ...(barFit.overflow.includes('assistant') && p.assistantShown
       ? [{ label: 'AI', checked: !!p.assistantOpen, onSelect: () => p.onAssistant?.() } as MenuItem]
+      : []),
+    // FIX-NOTES-panel-review: the tight song-loaded Music Video bar moves Notes into More instead of dropping TIMECODE.
+    ...(barFit.overflow.includes('notes')
+      ? [{ label: 'Notes', checked: notesPanelState.open, onSelect: () => void runCommand('notes.togglePanel') } as MenuItem]
       : [])
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
-  // NOTES-panel: the Notes button sits on the studio bars from 1440 px (the bar fit does not budget it yet, so narrower windows
-  // reach Notes from Tools and Ctrl K). Hidden while the project is locked (`canRename` is false exactly then).
-  const notesPanelState = useNotesPanel()
-  const notesButton = width >= 1440 && p.canRename ? <HeaderNotesButton open={notesPanelState.open} /> : null
+  // FIX-NOTES-panel-review #1: the Notes button is Primary on the Video, Music and Music Video bars at every width (budgeted
+  // by studioBarLayout); it is also reachable from View > Notes and Ctrl K. Hidden while the project is locked.
+  const notesButton = barFit.notes ? <HeaderNotesButton open={notesPanelState.open} /> : null
   const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
   const studioBar = (
     <HeaderMontageStudioBar

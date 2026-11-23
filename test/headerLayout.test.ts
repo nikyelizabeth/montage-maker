@@ -40,7 +40,7 @@ test('menu row stays the full bar at 1024+ wide when the studio switcher is not 
 })
 
 test('U1: Quick|Advanced sits before the estimate and Export in Quick, Advanced and Music Video at 1366 and 1920', () => {
-  assert.deepEqual([...STUDIO_BAR_ACTION_ORDER], ['mode', 'estimate', 'export', 'more', 'assistant'])
+  assert.deepEqual([...STUDIO_BAR_ACTION_ORDER], ['mode', 'estimate', 'notes', 'export', 'more', 'assistant'])
   const before = (order: string[], a: string, b: string): void => {
     if (order.includes(a) && order.includes(b)) assert.ok(order.indexOf(a) < order.indexOf(b), `${a} before ${b} in ${order.join(',')}`)
   }
@@ -74,6 +74,38 @@ test('U1: Quick|Advanced sits before the estimate and Export in Quick, Advanced 
   const src = readFileSync('src/renderer/src/components/HeaderStudioBars.tsx', 'utf8')
   assert.equal(src.match(/renderStudioBarActions\(/g)?.length, 3)
   assert.ok(!src.includes('{p.barFit.mode && p.modeSwitch}'))
+})
+
+test('FIX-NOTES-panel-review #1: Notes fits on Video, Music and Music Video bars at 1366/1440/1920 without pushing other items off', () => {
+  const W = HEADER_WIDTHS
+  for (const width of [1366, 1440, 1920]) {
+    for (const studio of ['video', 'music', 'combined'] as const) {
+      for (const song of [false, true]) {
+        const inp = { width, studio, assistant: true, nameWidth: 180, song }
+        const without = studioBarLayout(inp)
+        const withNotes = studioBarLayout({ ...inp, notes: true })
+        const tag = `${studio} song=${song} @${width}`
+        // Notes is drawn on every bar; only the tight song-loaded Music Video bar below 1920 may move it into More.
+        if (song && studio === 'combined' && width < 1920) assert.ok(withNotes.notes || withNotes.overflow.includes('notes'), `${tag}: Notes reachable`)
+        else assert.equal(withNotes.notes, true, `${tag}: Notes drawn`)
+        assert.equal(without.notes, false, `${tag}: no Notes unless asked`)
+        // Same fit as before: Notes never pushes Export, the estimate, the switch, AI or the counters into More.
+        for (const k of ['mode', 'assistant', 'estimate', 'exportBtn', 'timecode', 'bars'] as const) {
+          if (without[k]) assert.ok(withNotes[k], `${tag}: ${k} kept`)
+        }
+        assert.ok(withNotes.overflow.every((o) => o === 'notes' || without.overflow.includes(o)), `${tag}: overflow ${withNotes.overflow.join(',')}`)
+        assert.equal(withNotes.transport, without.transport, `${tag}: transport kept`)
+        // Notes sits immediately before Export in the shared drawing order.
+        const order = studioBarActions({ mode: withNotes.mode, estimate: withNotes.estimate, notes: withNotes.notes, export: true, assistant: withNotes.assistant })
+        if (withNotes.notes) assert.equal(order[order.indexOf('export') - 1], 'notes', tag)
+      }
+    }
+  }
+  assert.ok(W.notes > 0)
+  // The Header no longer gates Notes on a width; it follows the fit (and the lock).
+  const src = readFileSync('src/renderer/src/components/Header.tsx', 'utf8')
+  assert.ok(!src.includes('width >= 1440 && p.canRename'))
+  assert.ok(src.includes('barFit.notes ?'))
 })
 
 test('right cluster per workspace (F9: Undo only on montage)', () => {
