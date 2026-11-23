@@ -1,34 +1,34 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) MIX-v3-monitor-cues: always-on monitoring bar + Cue 1–4 + talkback
-Done: cp1, cp2, cp3, cp4
-Next action: none — task done; UIREVIEW planning/queue/2160a04a-UIREVIEW-MIX-v3-monitor-cues.md runs next.
+Last commit: (this commit) MIX-v3-snapshots: header pills for named mix snapshots
+Done: 1, 2, 3
+Next action: none — task done; UIREVIEW 2160a05a-UIREVIEW-MIX-v3-snapshots is queued.
 Failing: none
-Files in progress (uncommitted): none (entry dirt in planning/ and docs/HEALTH.md is not this task's)
+Files in progress (uncommitted): none (mine)
 
 # Task
 
 Status: done
+Output: see planning/reports/MIX-v3-snapshots.md (commit subject "MIX-v3-snapshots: ...")
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-monitor-cues
+Id: MIX-v3-snapshots
 Release: mixer-v3
 Lane: A
 Size: medium
-Depends: MIX-v3-pin-search-nav
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-monitor-cues.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
+Depends: MIX-v3-monitor-cues
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-snapshots.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
 Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **6, 7**: Always-on monitoring bar + device; Cue 1â€“4 + talkback chrome (surface existing).
-Boards: MixerV3.png, MixerV3-recording.png.
+Mixer V3 Phase 1 slice â€” Top-30 items **8**: Named mixer snapshots Save/Compare.
+Boards: MixerV3.png, MixerV3-inspector.png.
 Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
 Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
 
 ## Checkpoints
-1. Always-on monitoring bar shows device/route per MixerV3. Done when: Mixing shot + testids.
-2. Recording workspace surfaces Cue 1â€“4 + talkback chrome (existing music.talkback*; no new HW). Talkback/HW verification only with OWNER-PRESENT. Done when: Recording board shot; talkback not required to click-pass without owner.
-3. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-4. Report planning/reports/MIX-v3-monitor-cues.md with fidelity table vs boards; git add -f shots.
+1. Named mixer snapshots: Save + Compare UI; sealed with project; undo-safe. Done when: unit round-trip + Mixing/inspector harness shots vs board.
+2. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
+3. Report planning/reports/MIX-v3-snapshots.md with fidelity table vs boards; git add -f shots.
 
 ## Platform fit
 - Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
@@ -44,7 +44,7 @@ Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or di
 # Manager decisions
 - Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
 - Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a04a-UIREVIEW-MIX-v3-monitor-cues (queued in hold). Review-loop cap applies.
+- After this task: UIREVIEW 2160a05a-UIREVIEW-MIX-v3-snapshots (queued in hold). Review-loop cap applies.
 
 # Done when
 All checkpoints green; Status done; UIREVIEW can run.

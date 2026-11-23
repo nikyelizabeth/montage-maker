@@ -65,6 +65,9 @@
 .mixer .mx-macro-targets { margin: 0; text-align: center; }
 .mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
 .mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }
+/* MIX-v3-snapshots: named mix pills (MixerV3.png "Verse A / Chorus B"); the matching mix uses the shared selected button state. */
+.mixer .mx-snap-pills { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.mixer .mx-snap-pills .mx-snap-pill { white-space: nowrap; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
 /* Meter bridge loudness card beside the Master strip (mixerViews.tsx): same card surface as the strips, values in a tight grid. */
 .mixer .mx-board > .mx-loudness { flex: none; width: 96px; --strip-color: var(--accent); }
 .mixer.docked .mx-board > .mx-loudness { width: 72px; padding: 0 3px 4px; }

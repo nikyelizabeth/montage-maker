@@ -2,6 +2,16 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 named mix snapshot pills (MIX-v3-snapshots)
+- Task: MIX-v3-snapshots (MixerV3.png header "Verse A / Chorus B", Top-30 item 8)
+- Decision: named snapshots, Save, Compare, Update, Rename, Remove already exist (MX-8 Snapshots ▾, project-saved, one undo each). The V3 slice adds header pills for the first 4 saved mixes (instant recall via the same `recallSnapshotCommand`), the matching mix's pill selected, "+N" when more exist. No new store, no format change.
+- Decision: pills sit right after Snapshots ▾ in the existing header row, not right-aligned beside Inspector (board): the header has no right-side group / More ▾ yet; moving them is a header-layout change for the workspaces slice.
+- Decision: Compare stays in Snapshots ▾ (board: "Snapshots Compare" under More ▾); there is no More ▾ header menu yet, and Snapshots ▾ already is the overflow for snapshot actions. No second Compare control.
+- Decision: no pills are drawn without saved mixes (no empty placeholder "Verse A"); Save lives in Snapshots ▾ and Ctrl K "Save mix snapshot" (names "Mix N").
+- Decision: status-strip "Verse A" readout (board footer) not built: the status strip is shared chrome outside this task's Owns; `data-current` on the pill group carries the name for a later status slice.
+- Tier: Primary (header pills) / Secondary (Snapshots ▾) / Rare (Ctrl K: Save mix snapshot, Recall next mix snapshot — held, Tools category)
+- Evidence: test/mixerV3Snapshots.test.tsx; planning/reports/MIX-v3-snapshots.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 always-on monitoring bar, Cue 1–4, talkback (MIX-v3-monitor-cues)
 - Task: MIX-v3-monitor-cues (MixerV3.png / -recording, Top-30 items 6, 7)
 - Decision: the Monitor bar sits between the Mix sub-bar and the overview navigator (board: same row order). Main window Mix page only; not in the docked mixer (row-label alignment) nor the pop-out mixer window (audio IPC stays in the main window). Shown only when monitoring is available (musicStudio flag, same gate as Tools › Monitoring); otherwise nothing is drawn (honest UI).

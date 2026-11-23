@@ -167,6 +167,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.mixerFindChannel', 'music.mixerChannelNav', 'music.mixerPinSelected',
     // MIX-v3-monitor-cues: speakers A/B on the Mix page monitoring bar (existing monitor section in main; MonitorBar registers it).
     'music.monitorSpeakers',
+    // MIX-v3-snapshots: save mix snapshot / recall next mix snapshot (existing mixerSnapshot commands; SnapshotPills registers both).
+    'music.mixSnapshotSave', 'music.mixSnapshotNext',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

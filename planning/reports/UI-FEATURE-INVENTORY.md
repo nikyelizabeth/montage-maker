@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 548
+- commands: 550
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 297
+- commandSearchOnly: 299
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -145,6 +145,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Recall next mix snapshot | music.mixSnapshotNext | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
@@ -628,7 +630,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 297 of 548 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 299 of 550 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -799,6 +801,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.monitorMono (Mono check on/off)
   - music.monitorMute (Mute speakers on/off)
   - music.monitorSpeakers (Speakers A/B (Main/Alt))
+  - music.mixSnapshotSave (Save mix snapshot)
+  - music.mixSnapshotNext (Recall next mix snapshot)
   - music.soloMode (Solo mode: In place / AFL / PFL)
   - timecodeSync.openSettings (Timecode sync settings)
   - timecodeSync.toggleClockLeader (Toggle MIDI Clock leader)

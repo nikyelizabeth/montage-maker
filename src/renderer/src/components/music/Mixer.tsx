@@ -56,7 +56,7 @@ import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
-import { SnapshotMenu, StripSnapshotAb } from './snapshotPanel'
+import { SnapshotMenu, SnapshotPills, StripSnapshotAb } from './snapshotPanel'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
@@ -1156,6 +1156,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
         </DetailsMenu>
         <MixerViewsMenu section={section} />
         {!isViewWindow() ? <SnapshotMenu section={section} selected={selection} /> : null}
+        {/* MIX-v3-snapshots: named mix pills (instant recall) beside the Snapshots menu; main window Mix page only. */}
+        {!docked && !isViewWindow() ? <SnapshotPills section={section} /> : null}
         {spill ? (
           <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
             <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>

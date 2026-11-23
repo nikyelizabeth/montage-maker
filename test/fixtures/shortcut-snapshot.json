@@ -1982,6 +1982,20 @@
     "local": false,
     "menu": []
   },
+  "music.mixSnapshotSave": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixSnapshotNext": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.soloMode": {
     "shortcut": null,
     "also": [],
