@@ -18,3 +18,4 @@ Every step is one undo step, including Pick final, which brings the stack back w
 - Projects that use alternates open in older versions but those versions will not save over them, so nothing is dropped silently.
 - All the commands are in Command Search (Ctrl K) as "Next alternate", "Previous alternate" and "Pick final alternate".
 - A music piece on the timeline's music row can also hold alternate takes. Select the piece (with no clip selected) and press **Alt+]** or **Alt+[**, or use "Next music alternate" / "Previous music alternate" in Command Search. Each switch is one undo step.
+- To group Library takes by name and confirm one choice, see [Take stacks](take-stacks.md) (same underlying stack; different inspector tools).

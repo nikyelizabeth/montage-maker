@@ -29,4 +29,5 @@ Documents can hold screenplay text, mind maps and LaTeX equations with the open 
 
 - Script mode does not replace montage captions or the video **Add a script** dialog.
 - Mind maps are first-class project documents, not an external embed.
+- For an **ordered shot strip**, use **New storyboard** — see [Storyboard boards](storyboard-boards.md). Script-to-rough-cut from a board is not available yet.
 - Deeper Fountain import/export, DOCX MathML and fancy board tools stay for later Documents work.

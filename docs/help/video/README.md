@@ -46,4 +46,6 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Trim mode](trim-mode.md) — two-up view of a cut; ripple, roll, slip, slide with keys and J / K / L (Shift+T)
 - [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values, timeline edge drag)
 - [Edit by transcript](edit-by-transcript.md) — select spoken words and cut them (Delete / Ctrl K), fillers and pauses review; Advanced, Library videos with a transcript
+- [Podcast interview](podcast-interview.md) — two speakers, -16 LUFS target, chapter markers; no publish/hosting (Ctrl K Podcast interview…)
+- [Take stacks](take-stacks.md) — stack Library takes behind one clip; swap / split / confirm; originals kept
 - [Subclips and chapter markers](subclips-and-chapters.md) — named ranges of a library clip; marker cue list / client notes / chapter list (video platforms)
