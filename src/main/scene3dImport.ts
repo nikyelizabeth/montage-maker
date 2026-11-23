@@ -13,7 +13,7 @@ import sharp from 'sharp'
 import { isProtectedPath } from '../shared/library'
 import { SCENE3D_LIMITS } from '../shared/scene3d/limits'
 import { IMPORT_LIMITS, ImportError, importModel, type ImportedModel } from '../shared/scene3d/import'
-import type { Texture } from '../shared/scene3d/types'
+import type { Scene3D, Texture, Transform3D } from '../shared/scene3d/types'
 import { mediaStat, protectedBuffer } from './protectedPaths'
 
 async function readMedia(p: string, maxBytes: number): Promise<Uint8Array> {
@@ -87,6 +87,27 @@ export async function stageModelImport(modelPath: string, siblings: string[] = [
   // Pass 2: real import with the decoded textures.
   const out = importModel(path.basename(modelPath), bytes, { resolveResource, idPrefix, decodeImage: (b) => decoded.get(b) ?? findDecoded(decoded, b) })
   return { ...out, textureCount: [...decoded.values()].filter(Boolean).length }
+}
+
+export const MODEL_IMPORT_EXTS = ['.glb', '.gltf', '.obj'] as const
+export const isModelPath = (p: string): boolean => (MODEL_IMPORT_EXTS as readonly string[]).includes(path.extname(p).toLowerCase())
+
+const ID_TX = (z = 0): Transform3D => ({ position: [0, 0, z], rotation: [0, 0, 0], scale: [1, 1, 1] })
+
+/**
+ * Stage a model and wrap it in a ready-to-use scene (default camera + key light) for a layer's `threeD` field.
+ * Returns data only: the caller stores it in the (sealed) project; nothing is written here. `notes` are for the user.
+ */
+export async function stageModelAsScene(modelPath: string, siblings: string[] = [], idPrefix?: string): Promise<{ scene: Scene3D; notes: string[] }> {
+  if (!isModelPath(modelPath)) throw new ImportError(`"${path.basename(modelPath)}" is not a .glb, .gltf or .obj model`, 'invalid')
+  const r = await stageModelImport(modelPath, siblings, idPrefix)
+  const scene: Scene3D = {
+    layers: r.layers,
+    meshes: r.meshes,
+    camera: { transform: ID_TX(4), fovDeg: 50, sensorHeightMm: 24, near: 0.1, far: 100 },
+    lights: [{ id: 'sun', kind: 'parallel', color: [1, 1, 1], intensity: Math.PI, transform: ID_TX(), range: 0, spotAngleDeg: 45, spotBlend: 0.2, castShadow: false }]
+  }
+  return { scene, notes: r.notes }
 }
 
 /** Pass 2 may hand over a fresh Uint8Array for the same embedded image: match by content. */

@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm, readdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
-import { decodeImageSharp, stageModelImport } from '../src/main/scene3dImport'
+import { decodeImageSharp, stageModelAsScene, stageModelImport } from '../src/main/scene3dImport'
 import { registerProtectedAccess } from '../src/main/protectedPaths'
 import { IMPORT_LIMITS } from '../src/shared/scene3d/import'
 
@@ -93,6 +93,25 @@ test('protected model is read through the media-access path; nothing is written 
   assert.equal(r.layers.length, 1)
   const after = await readdir(os.tmpdir())
   assert.deepEqual(after.filter((n) => !before.has(n) && /mm|s3d|mmenc/i.test(n)), [])
+})
+
+test('stageModelAsScene: protected model becomes a threeD scene with notes, no plain file; wrong extension refused', async () => {
+  const bytes = Buffer.from(gltf(`data:application/octet-stream;base64,${bin.subarray(0, 60).toString('base64')}`))
+  const before = new Set(await readdir(os.tmpdir()))
+  registerProtectedAccess({
+    local: async () => {
+      throw new Error('a decrypted file copy must not be requested')
+    },
+    buffer: async () => bytes,
+    stat: async () => ({ size: bytes.length, mtimeMs: 1 })
+  })
+  const { scene, notes } = await stageModelAsScene('mmlib:22222222-2222-4222-8222-222222222222.gltf')
+  assert.equal(scene.layers.length, 1)
+  assert.ok(scene.meshes[scene.layers[0].meshId!])
+  assert.equal(scene.lights.length, 1)
+  assert.ok(Array.isArray(notes))
+  assert.deepEqual((await readdir(os.tmpdir())).filter((n) => !before.has(n) && /mm|s3d|mmenc/i.test(n)), [])
+  await assert.rejects(stageModelAsScene('mmlib:22222222-2222-4222-8222-222222222222.fbx'), /not a .glb/)
 })
 
 test('decodeImageSharp: PNG ok, oversize dimension and non-image refused, limit enforced', async () => {
