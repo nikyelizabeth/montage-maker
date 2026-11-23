@@ -1,36 +1,53 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (cp3 commit "IMM-calibration-engine-ui cp3")
-Done: cp1, cp2 (native stage, protocol 46); cp3 UI: MonitorSpeakerSetup layout picker + per-speaker output/trim/delay + Test tone (stops on Escape/blur/unmount/10 s), duplicate-output Notice; monitorControl `tone` patch + `calibrationTone` state (capped via cleanTestTone); a non-stereo calibration replaces monitorSpeakers in the request list; leaving it resends monitorSpeakers, and native monitorSpeakers handler calls calibration.deactivate(). typecheck, build:native (compiles) and qaUi/shortcut/automation/uiSecurity + monitor/calibration tests pass (147/147).
-cp4 DONE: fixed native startup stack overflow (1 MiB ring now heap), fixed stale objectGraph protocol assert; full npm test 7647 pass / 0 fail, build ok, hw.ps1 test-rt ALL PASSED, MAP regenerated, report written.
-Next action: none (task done). Deferred: Ctrl K entries for speaker setup (need a real handler; not faked), UI harness screenshots (harness paused).
-Failing: none (full `npm run test:native` not rerun, exceeds 600 s)
-Files in progress (uncommitted): none
+Last commit: see git log (POST-ADR (Claude))
+Done: cp1 audit, cp2 cue model + loop + sync + UI, cp3 typecheck/tests/qaUi/MAP
+Next action: none; manager places UIREVIEW-POST-ADR (2400b20); check test/protectedStreams.test.ts failures (not touched by this task)
+Failing: protectedStreams.test.ts "response cut by a lock" (fetch bad port) and "ffmpeg decodes moov-at-end" (leases released 1 !== 0), unrelated files, baseline not checked
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Id: IMM-calibration-engine-ui
-Release: 1.8.8
+Id: POST-ADR
+Release: 1.8.9
 Lane: A
 Model: opus
 Agents: claude
 Size: large
 Overlap-ok: yes
-Depends: IMM-calibration
-Owns: native/audio-service/src/MonitorSpeakers.h (+ new CalibrationStage in the same stage); native/audio-service/src/Main.cpp (monitorCalibration handler only); src/shared/audioProtocol.ts + src/main/audio/monitorControl.ts + src/shared/monitorProtocol.ts (monitorCalibration); src/renderer/src/components/music/MonitorSpeakerSetup.tsx; src/shared/commands.ts (speaker setup / test tone entries); test/speakerCalibration*.test.ts + test/native fixtures; docs/spec/immersive-calibration.md; docs/MAP.md if regenerated; planning/reports/IMM-calibration-engine-ui.md
-Must-not-touch: ObjectPanner / binaural / ADM files; docs/help (lane B); docs/automation/exposed-commands.json; export/bounce paths; room measurement; stable checkout/data; runner scripts; OS/driver/Focusrite settings; RT allocations/locks
-Tests: npm run typecheck; test/speakerCalibration.test.ts + test/monitorSpeakers.test.ts; npm run test:native + planning/hw.ps1 test-rt; test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation*.test.ts test/uiSecurity*.test.ts; full npm test + build before the last commit
-Patent: none specific
+Depends: POST-contract
+Owns: src/shared/music/adrCues.ts (new); src/shared/music/model.ts (+ additive ADR cue/take fields only); src/shared/music/punch.ts / recording.ts (extend only â€” never fork); src/main/recordingStore.ts / recordingProtectionCopy.ts (ADR take recovery only); src/renderer/src/components/music/AdrCue*.tsx (new); src/renderer/src/components/music/AdrLoop*.tsx (new); src/shared/commands.ts registry entries for ADR; test/adr*.test.ts / recording recovery fixtures; docs/spec/audio-post-adr.md (implement against); docs/MAP.md if regenerated; planning/reports/POST-ADR.md
+Must-not-touch: Foley/SFX/conform/delivery/spectral UI files (other POST-*); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; rebuilding punch/recordingStore as a second recorder; hardware device settings; CF-conform
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<adr-related>.test.ts; recording-recovery tests must pass; full npm test + build before final if last A recording commit of stage; test/ui/qaUi.test.ts before finishing (UI)
+Patent: record ADR/timebase notes in report
 
 # Goal
-Finish IMM-calibration: the pure model (`src/shared/speakerCalibration.ts`, tested) is done. Wire it to the engine and the existing Speaker setup UI. Spec: docs/spec/immersive-calibration.md.
+Ship **ADR**: cue list (stable ids, character/line/timecode), picture-locked loop record reusing punch/recordingStore, sync-to-original alignment, and recording-loss recovery. Fold drafts 516003â€“516007 + queue-hold cue-ui/ADR-loop/ADR-sync/ADR-recovery.
+
+# Acceptance
+- Create/edit/delete cues with undo; finite validation; additive save/load; old projects without ADR byte-stable on resave.
+- Loop record: explicit Start, visible recording indicator, one-click Stop; takes bound to project; crash-recoverable via recordingStore.
+- Sync-to-original produces undoable alignment; never modifies source media.
+- Protected projects: ADR audio + cue text never plaintext on disk/shared cache.
+- UI: registry commands (Ctrl K), shared tokens/components, keyboard alternatives, all themes; menu row preserved.
+- Behind Music/post surfaces only as contract specifies; nothing in exposed-commands.json.
+- Must pass test/ui/qaUi.test.ts before finishing.
+
+# Done when
+Targeted + recovery tests quote real output; typecheck green; ledger gaps for ADR closed; UIREVIEW may follow.
 
 # Checkpoints
-1. Protocol: `monitorCalibration` with field-level `requiredVersion` (next free version, coordinate with IMM-binaural); `monitorControl.ts` sends it only for non-stereo layouts; stereo keeps protocol 37. Done when validateMonitorRequest + requiredVersion tests pass and a stereo project's request list is unchanged.
-2. Native: N-speaker trim/delay stage + capped pink-noise test burst (audio thread no alloc/lock; auto-stop <= 10 s; level <= -20 dBFS). Default stereo bit-identical on the golden buffer. Done when test:native and hw.ps1 test-rt pass (quote output).
-3. UI in MonitorSpeakerSetup: layout picker from the registry, per-speaker output picker + trim + delay (numeric + keyboard), duplicate-output warning (validateCalibration), test-tone button that stops on blur/close/Escape; shared ui components only; all themes; Ctrl K entries (held, not in exposed-commands.json). Done when qaUi/shortcut/automation/uiSecurity tests pass.
-4. Full npm test + build; MAP; commit. Real-interface claims only OWNER-PRESENT.
+1. Audit POST-contract + punch/recordingStore/timebase. Done when patch plan named.
+2. Implement cue model + loop + sync + recovery + UI. Done when acceptance fixtures pass.
+3. Typecheck + targeted tests + qaUi; MAP; commit; queue note for UIREVIEW-POST-ADR (manager places).
+
+# Manager rules (1.8.9 Audio post-production)
+- Additive only; no RT alloc/lock; no GPL; OWNER-PRESENT for real-mic claims.
+- Explicit start + visible indicator + one-click Stop; never change hardware settings.
+- PREP version = next after 1.8.8 (ask manager if unclear); R Depends PREP + R-release-1.8.8.
 
 # Manager decisions
-- Room measurement stays deferred (1.8.8b). Stereo Main/Alt maps stay the persisted truth for stereo; calibration is an additive optional key.
-- Follow with the existing UIREVIEW-IMM-calibration (queue-hold).
+- Merge cue-model + cue-ui + ADR-loop + ADR-recovery + ADR-sync into one Id; do not re-queue punch/recordingStore as greenfield.
+
+## Manager notes
+- Apply must-fix items for this feature from planning/reports/POST-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.

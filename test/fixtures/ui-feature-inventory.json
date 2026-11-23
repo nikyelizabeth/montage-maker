@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 582,
+    "commands": 583,
     "menuEntries": 260,
     "withShortcut": 138,
     "localShortcuts": 159,
-    "commandSearchOnly": 330,
+    "commandSearchOnly": 331,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -8947,6 +8947,51 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.adrCues",
+      "label": "ADR cues…",
+      "shortLabel": "ADR",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "AdrHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K › ADR cues… (Labs: ADR cues)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "ADR cues…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Ctrl K › ADR cues… (Labs: ADR cues)",
+          "label": "ADR cues…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

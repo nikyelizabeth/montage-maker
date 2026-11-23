@@ -184,6 +184,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.adr',
+    name: 'ADR cues',
+    description:
+      '1.8.9 work-ahead: an ADR cue list (character, line, picture window), a picture-locked loop record that uses the normal recorder, and sync-to-original placement. Ctrl K › ADR cues. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.objectAudio',
     name: 'Object audio',
     description:

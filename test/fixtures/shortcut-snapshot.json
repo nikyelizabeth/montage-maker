@@ -1375,6 +1375,13 @@
       "Tools"
     ]
   },
+  "music.adrCues": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.controllerMapping": {
     "shortcut": null,
     "also": [],

@@ -23,6 +23,7 @@ import { TransportBar } from './TransportBar'
 import { useTrackCommands } from './useTrackCommands'
 import { PluginEditorsList } from './PluginEditorsList'
 import { LoopBrowserHost } from './LoopBrowserHost'
+import { AdrCueHost } from './AdrCuePanel'
 import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -399,6 +400,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         )}
       </div>
       <LoopBrowserHost />
+      <AdrCueHost />
     </div>
   )
 }

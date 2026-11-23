@@ -616,6 +616,19 @@ h3:first-child {
 .music-status[data-state='ready'] .music-status-text { color: var(--accent-2); }
 .music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
+/* POST-ADR cue list (Labs: ADR cues) */
+.adr-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.adr-toolbar, .adr-loop-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.adr-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.adr-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adr-row { display: grid; grid-template-columns: 110px 140px 1fr 160px; gap: 8px; align-items: center; min-height: 28px; padding: 4px 8px; font-size: 13px; cursor: pointer; }
+.adr-row.is-selected { background: var(--accent-soft); }
+.adr-tc, .adr-status { color: var(--muted); font-variant-numeric: tabular-nums; }
+.adr-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adr-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+.adr-rec { font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .adr-rec { animation: adr-pulse 1.2s ease-in-out infinite; } }
+@keyframes adr-pulse { 50% { opacity: 0.55; } }
 /* UX-music-layout-proportions: status is a slim bottom bar; arrangement + editor left, mixer docked right (Main.png). */
 .music-workspace { overflow: hidden; }
 .music-workspace > .music-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
@@ -6538,12 +6551,12 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 }
 .nodecomp-kind {
   fill: var(--muted);
-  font-size: 9px;
+  font-size: 9px; /* design-check-allow: node graph SVG caption, fixed to the node box size */
   text-transform: uppercase;
 }
 .nodecomp-name {
   fill: var(--text);
-  font-size: 11px;
+  font-size: 11px; /* design-check-allow: node graph SVG label, fixed to the node box size */
 }
 .nodecomp-actions {
   display: flex;

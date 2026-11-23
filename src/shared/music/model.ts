@@ -42,6 +42,7 @@ import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
+import { AdrError, isEmptyAdr, parseAdr, type AdrSection } from './adrCues'
 import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
@@ -216,6 +217,8 @@ export interface MusicSection {
   timelineNotes?: TimelineNote[]
   /** IMM-objects, optional: objects and beds (see `objectAudio.ts`). Absent when empty, so older projects resave unchanged. */
   objectAudio?: ObjectAudioSection
+  /** POST-ADR, optional: the ADR cue list (see `adrCues.ts`). Absent when empty, so older projects resave unchanged. */
+  adr?: AdrSection
   [unknown: string]: unknown
 }
 
@@ -471,6 +474,7 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['sources', () => validateSources(s.sources)],
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
     ['objectAudio', () => parseObjectAudio(s.objectAudio)],
+    ['adr', () => parseAdr(s.adr)],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
@@ -698,6 +702,8 @@ export type MusicCommand =
   /** R12b: merges `pan` into the track's surround panner settings (missing fields keep their value or the default). */
   | { op: 'setSurroundPan'; id: string; pan: Partial<SurroundPan> }
   | { op: 'setObjectAudio'; objectAudio: unknown | null }
+  /** POST-ADR: replaces the whole ADR cue list (one undo step). null or an empty list removes the key. */
+  | { op: 'setAdr'; adr: unknown | null }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -852,6 +858,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setMasterFormat: 'Change master format',
   setSurroundPan: 'Change surround pan',
   setObjectAudio: 'Change objects',
+  setAdr: 'Change ADR cues',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -1845,10 +1852,22 @@ function runSetObjectAudio(s: MusicSection, cmd: Extract<MusicCommand, { op: 'se
   return isEmptyObjectAudio(next) ? (rest as MusicSection) : { ...s, objectAudio: next }
 }
 
+/** POST-ADR: replaces the whole ADR cue list. Cues may only reference takes the section holds. */
+function runSetAdr(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setAdr' }>): MusicSection | Refusal {
+  const { adr: _old, ...rest } = s
+  if (cmd.adr === null) return s.adr === undefined ? s : (rest as MusicSection)
+  let next: AdrSection
+  try { next = parseAdr(cmd.adr) } catch (e) { return no(e instanceof AdrError ? e.message : 'ADR cues are invalid') }
+  const takeIds = new Set((s.takes ?? []).map((t) => t.id))
+  for (const c of next.cues) for (const t of c.takeIds ?? []) if (!takeIds.has(t)) return no(`cue ${c.id}: no such take`)
+  return isEmptyAdr(next) ? (rest as MusicSection) : { ...s, adr: next }
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
   if (cmd.op === 'setObjectAudio') return runSetObjectAudio(s, cmd)
+  if (cmd.op === 'setAdr') return runSetAdr(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)
