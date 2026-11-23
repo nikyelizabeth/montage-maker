@@ -311,3 +311,9 @@ Format:
 - Why better: a gap is visible before the user cuts to it; nothing silently plays black.
 - Tier: Flexible
 - Evidence: test/multicamGap.test.ts; planning/app/checks/mc-switch-ui.mjs (third angle with no source); planning/app/shots/mc-switch-bar-1366x768.png.
+
+## UIREVIEW-mixer-owner-pass: docked tools must not starve strips
+- Task: UIREVIEW-mixer-owner-pass
+- Decision: strips (Primary) keep full height; docked tools (Secondary) get a capped, scrolling area; floating panel sizes to its content.
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-mixer-owner-pass.md
