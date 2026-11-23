@@ -112,4 +112,5 @@ PLACEHOLDER
 2026-11-23 | LP-guests | claude | 22596dcae | partial | Agent: claude; pure guests session model + 12 tests, typecheck ok; WebRTC media plane NO-GO (honest unavailable stub, no dep added); main adapter + panel queued as 2250a14b; harness paused
 2026-11-23 | REVIEW-1.8.5 | claude | 09ce78745 | done | Agent: claude; 0 critical/high/medium, 3 low deferred; QA-1.8.5 Depends drops FIX-REVIEW; harness paused
 2026-11-23 | FIX-AU-montage-UI-review | claude | d5b076933 | done | Agent: claude; M1 false studio-bar surface removed, M2 Left out list + Restore, L1 plan notes; typecheck + 122 tests pass; harness paused
+2026-11-23 | LP-replay | claude | see git log | done | Agent: claude; Live replay adapter on the one CaptureRing (shared/live/replay.ts, ReplayPanel, pad hook), Stop clears preview; typecheck ok, 8 + 124 tests pass; harness paused
 2026-11-23 | LP-guests-b | claude | e9b7d3c50 | done | Agent: claude; guest service + live:guests-* IPC + GuestsPanel, tokens memory-only, Stop composed with Live Stop, media honestly unavailable; typecheck ok, 26 + 113 UI-gate tests pass; harness paused

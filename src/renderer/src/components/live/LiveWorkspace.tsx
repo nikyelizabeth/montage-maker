@@ -53,6 +53,7 @@ import { ObsImportPanel } from './ObsImportPanel'
 import { BroadcastPanel } from './BroadcastPanel'
 import { ChatPanel } from './ChatPanel'
 import { GuestsSection } from './GuestsPanel'
+import { ReplaySection, saveLiveReplayFromPad } from './ReplayPanel'
 import { LiveCaptionsSection } from './CaptionsPanel'
 import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
@@ -551,11 +552,12 @@ export function LiveWorkspace(): React.JSX.Element {
             } else if (e.type === 'marker') {
               void liveService.marker({ name: e.label, profileId: 'main' }, true)
             }
-            // 'replay': no replay-save API exists in the live service yet; the pad stays a no-op (see report).
+            else if (e.type === 'replay' && !curtain.active) void saveLiveReplayFromPad()
           }}
         />
         <BroadcastPanel getCanvas={() => canvasRef.current} />
         <ChatPanel curtainActive={curtain.active} />
+        <ReplaySection recording={recording} curtainActive={curtain.active} />
         <GuestsSection curtainActive={curtain.active} />
         <LiveCaptionsSection locked={false} />
         <SchedulePanel serverUrl={(() => { try { return window.localStorage.getItem('mm.live.broadcast.serverUrl') ?? '' } catch { return '' } })()} />
