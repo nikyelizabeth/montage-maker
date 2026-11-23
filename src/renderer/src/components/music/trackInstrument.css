@@ -1,4 +1,8 @@
-.track-instrument-btn { flex: 1 1 auto; min-width: 0; max-width: 100%; text-align: left; }
-.track-instrument-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-instrument-btn { flex: 1 1 auto; min-width: 0; max-width: min(100%, 6.5rem); text-align: left; display: inline-flex; align-items: center; gap: var(--space-1); padding-block: 0; padding-inline: var(--space-2); font-size: var(--font-xs); line-height: 1.4; }
+.track-instrument-btn:hover:not(:disabled) { border-color: var(--accent); }
+.track-instrument-btn:focus-visible { outline: var(--border-thick) solid var(--accent); outline-offset: 1px; }
+.track-instrument-icon, .track-instrument-caret { flex: none; }
+.track-instrument-caret { opacity: 0.8; }
+.track-instrument-label { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .music-lane[data-compact='true'] .track-instrument-btn { display: none; }
 .track-instrument-dialog { display: flex; flex-direction: column; gap: 8px; }

@@ -1,21 +1,28 @@
 ﻿# Task
 
 Status: done
-Id: FIX-3D-UI-review
+Id: FIX-instrument-button-look
 Release: 1.8.4b
 Lane: A
 Model: sonnet
 Agents: claude
 Size: small
 Overlap-ok: yes
-Depends: UIREVIEW-3D-UI
-Owns: 3D UI renderer files from 3D-UI (inspector, model notice, add-model command handler); its harness check + shots
-Must-not-touch: native/; docs/automation/exposed-commands.json; lane B help files; stable data
+Depends: FIX-instrument-discoverability-shots
+Owns: the track-header instrument button component + its css; the harness check from FIX-instrument-discoverability-shots (re-shoot)
+Must-not-touch: native/; project format; stable data; mixer files; themes/tokens (owner: no theme changes)
+
+## Why (manager reading instrument-button-headers-mirage-1366x768.png, 2026-11-23 00:03)
+The new control works and the popover is good (search, Instrument select, Sampler / zones). But on the track header it reads as plain grey text ("Keys", "Drum Rack") next to the volume. It doesn't look clickable, so it doesn't solve the discoverability problem the owner approved it for.
 
 ## Goal
-Fix H1 + M1-M3 in planning/reports/UIREVIEW-3D-UI.md (one FIX round):
-1. H1 (high): Media > Add 3D model with an unsupported file (.fbx, Draco, meshopt) must show the stated refusal message to the user (stop voiding addModelFromPicker; use the app notice/toast). Harness assert + shot.
-2. M1: be honest about program preview: either the main canvas paints the same CPU 3D frame as the inspector, or show a clear notice that program preview of 3D layers is not wired yet.
-3. M2: shots of empty, error, protected and locked states.
-4. M3: Lights, Material and Model sections visible/usable in at least one theme shot (scroll them into view or open by default where sensible).
-Shoot Mirage + Light (+ High contrast). Shared ui components only; run test/ui/qaUi.test.ts before finishing. On-screen checks in the background or on desktop 2-4 only.
+1. Render it with the existing Button/chip component (compact size):
+   - an instrument icon (keys / drums glyph from the existing track icon set);
+   - the instrument name;
+   - a "â–¾" caret;
+   - a hover and focus style;
+   - the tooltip "Choose instrument / sampler".
+   Use only existing theme tokens.
+2. Keep the header height and don't truncate the track name. At 1366, the chip may shrink to icon + short name.
+3. Re-run the check. Read the Mirage + Light shots at 1920 and 1366. Done when it is clearly a button in every theme.
+Self-review (small UI task). Report planning/reports/FIX-instrument-button-look.md.

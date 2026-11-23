@@ -3,6 +3,7 @@ import type { MusicSection, MusicTrack } from '../../../../shared/music/model'
 import { INSTRUMENT_HOST_TRACK_TYPES } from '../../../../shared/music/model'
 import { builtinPreset } from '../../../../shared/music/instrumentPresets'
 import { samplerFromInstrument } from '../../../../shared/music/instrumentSampler'
+import { trackIconGlyph } from '../../../../shared/musicUi'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
@@ -32,9 +33,11 @@ export function TrackInstrumentButton({ track, section, testId = 'track-instrume
   const isDrum = track.type === 'drum'
   const title = isDrum ? `Open the Drum Rack for ${track.name}` : `Instrument for ${track.name}: ${label}. Choose a preset or edit sampler zones`
   return <>
-    <Button kind="ghost" className="track-instrument-btn" data-testid={testId} aria-label={`Instrument: ${label}. ${title}`} title={title}
+    <Button kind="secondary" className="track-instrument-btn" data-testid={testId} aria-label={`Instrument: ${label}. ${title}`} title={`Choose instrument / sampler. ${title}`}
       onClick={() => (isDrum ? window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'drums' })) : setOpen(true))}>
+      <span className="track-instrument-icon" aria-hidden="true">{trackIconGlyph(isDrum ? 'drums' : 'keys')}</span>
       <span className="track-instrument-label">{label}</span>
+      <span className="track-instrument-caret" aria-hidden="true">{'▾'}</span>
     </Button>
     {open ? <Dialog title={`Instrument: ${track.name}`} onClose={() => setOpen(false)} size="L">
       <div className="track-instrument-dialog" data-testid="track-instrument-dialog">
