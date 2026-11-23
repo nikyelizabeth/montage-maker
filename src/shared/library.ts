@@ -1618,7 +1618,7 @@ export function groupByMonth<A extends Asset>(list: A[], sort: LibrarySort): { l
   return groups
 }
 
-const KIND_GROUP: Record<AssetKind, string> = { video: 'Videos', image: 'Photos', gif: 'GIFs', audio: 'Sounds' }
+const KIND_GROUP: Record<AssetKind, string> = { video: 'Videos', image: 'Photos', gif: 'GIFs', audio: 'Sounds', model3d: '3D models' }
 
 /**
  * Splits a list (already sorted) into headed groups for type, folder, favourites and tag; the order inside a group is the list's.

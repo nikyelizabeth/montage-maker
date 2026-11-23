@@ -24,7 +24,7 @@ import { J2K_EXTS } from './jpeg2000'
 import type { GameAudioProject, GameMetadata } from './gameMetadata'
 import type { PanelMotionDefaults } from './montage/panelMotion'
 
-export type MediaKind = 'image' | 'gif' | 'video'
+export type MediaKind = 'image' | 'gif' | 'video' | 'model3d'
 
 export type FilterName = 'none' | 'contrastSharpen' | 'colorBoost' | 'sepia' | 'invert' | 'vignette' | 'bwContrast' | 'warm' | 'cool' | 'chromatic' | 'grain' | 'softGlow'
 export type FilterMode = FilterName | 'alternate'
@@ -795,6 +795,12 @@ export interface Project {
    * Absent until the user creates a variation; stamps `requires: linked-variations`. Sealed with the project file.
    */
   variations?: import('./variations/model').VariationsBlock
+  /**
+   * Project branches (BRANCH-core; `shared/branches/`): named whole-document alternatives. The active branch is this
+   * project itself; other branches keep their head here, inside the sealed file. Absent until a branch is created;
+   * stamps `requires: project-branches`.
+   */
+  branches?: import('./branches/model').BranchesBlock
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */
@@ -993,6 +999,8 @@ export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.t
 export const PROXY_IMAGE_EXTS: readonly string[] = ['.heic', '.heif', '.tif', '.tiff', ...J2K_EXTS]
 export const GIF_EXTS = ['.gif']
 export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts', '.mxf']
+/** 3D models (glTF/GLB/OBJ). Imported as a library item, placed as a 3D overlay layer (see main/scene3dImport). */
+export const MODEL3D_EXTS = ['.glb', '.gltf', '.obj'] as const
 export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma']
 
 export const FILTER_LABELS: Record<FilterName, string> = {

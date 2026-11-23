@@ -103,7 +103,7 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
   const notes = montageNotes(timeline, s, p.media.length)
   const missing = p.media.filter((m) => m.missing).length
   const missingAudio = p.audio.filter((a) => a.missing).length
-  const kinds = { image: 0, gif: 0, video: 0 }
+  const kinds = { image: 0, gif: 0, video: 0, model3d: 0 }
   for (const m of p.media) kinds[m.kind]++
 
   return {

@@ -23,6 +23,7 @@ import type { ResolvedTool } from './headerTools'
 import type { PlayerItem } from '../../../shared/player'
 import type { View } from './viewTypes'
 import { VariationSwitcher } from './VariationsHost'
+import { BranchSwitcher } from './BranchesHost'
 
 const STUDIO_SHORT: Record<WorkspaceMode, string> = {
   video: commandCompactLabel('studio.video') ?? 'Video',
@@ -305,6 +306,7 @@ export function HeaderMontageStudioBar(p: {
       {p.nameBlock}
       {p.undoLabel !== undefined && <HeaderUndoRedo undoLabel={p.undoLabel} redoLabel={p.redoLabel ?? null} />}
       <VariationSwitcher />
+      <BranchSwitcher />
       {centreTransport && p.barFit.transport !== 'none' && (
         <div className="studio-bar-transport" data-testid="studio-transport-slot" data-transport={p.barFit.transport} data-timecode={p.barFit.timecode ? 'on' : 'off'} data-bars={p.barFit.bars === false ? 'off' : 'on'} />
       )}

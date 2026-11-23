@@ -60,7 +60,7 @@ export function forgetProtectedThumbs(): void {
   lockSubs.forEach((fn) => fn())
 }
 
-const ICONS: Record<AssetKind, string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵' }
+const ICONS: Record<AssetKind, string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵', model3d: '🧊' }
 
 /** A small cached preview; requested only after the card has stayed on screen briefly. */
 export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr, duration }: { file: string; kind: AssetKind; missing?: boolean; preview?: boolean; hdr?: boolean; duration?: number }) {

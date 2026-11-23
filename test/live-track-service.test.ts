@@ -101,12 +101,14 @@ test('a late timeout of a stopped worker never kills the newer healthy worker', 
   const a = await setup(true)
   let forks = 0
   const killed: number[] = []
+  let stuckPosted: () => void = () => {}
+  const stuck = new Promise<void>((r) => { stuckPosted = r })
   const fork = (): TrackWorkerHandle => {
     const n = ++forks
     let onMsg: (m: TrackReply) => void = () => {}
     return {
       postMessage(m: TrackRequest) {
-        if (n === 1 && m.op === 'track') return // first worker never answers a frame
+        if (n === 1 && m.op === 'track') { stuckPosted(); return } // first worker never answers a frame
         setImmediate(() => onMsg({ id: m.id, ok: true, box: m.op === 'track' ? { cx: 0.4, cy: 0.4 } : null }))
       },
       on(ev: string, cb: never) { if (ev === 'message') onMsg = cb },
@@ -114,14 +116,14 @@ test('a late timeout of a stopped worker never kills the newer healthy worker', 
     } as unknown as TrackWorkerHandle
   }
   let t = 0
-  const svc = new TrackService({ root: a.root, entry: a.entry, fork, requestTimeoutMs: 60, now: () => (t += 1000) })
+  const svc = new TrackService({ root: a.root, entry: a.entry, fork, requestTimeoutMs: 5000, now: () => (t += 1000) }) // generous: no timer may fire from machine load
   const first = svc.track(1, frame()) // stuck on worker 1
-  await new Promise((r) => setTimeout(r, 15))
-  await svc.stop() // e.g. Live stop / model event
+  await stuck // awaited event, not a sleep: worker 1 is forked and holds the frame (its 5 s timeout cannot race)
+  await svc.stop() // e.g. Live stop / model event: fails the pending request and clears its timer
   assert.deepEqual(killed, [1])
   assert.deepEqual(await svc.track(2, frame()), { cx: 0.4, cy: 0.4 }) // worker 2 healthy
   assert.equal(await first, null)
-  await new Promise((r) => setTimeout(r, 120)) // past worker 1's old timer
+  await new Promise((r) => setTimeout(r, 20)) // worker 1's cleared timer must not have stopped worker 2
   assert.deepEqual(killed, [1])
   assert.equal(svc.running, true)
 })

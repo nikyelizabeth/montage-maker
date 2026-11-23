@@ -39,6 +39,7 @@ export function withBurnInPlan(base: OverlayPlan | null, burn: OverlayPlan | nul
   return {
     inputs: [...base.inputs, ...burn.inputs],
     count: base.count + burn.count,
+    ...(base.pipe ? { pipe: base.pipe } : {}),
     graph: (inLabel, outLabel, start, hdr) => {
       const mid = '[vburnbase]'
       return `${base.graph(inLabel, mid, start, hdr)};${burn.graph(mid, outLabel, start + base.count, hdr)}`

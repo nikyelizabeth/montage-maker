@@ -58,6 +58,9 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | edit-by-transcript | Edit by transcript | [video/edit-by-transcript.md](video/edit-by-transcript.md) | transcript, cut words, fillers, pauses | CA-text-edit |
 | podcast-interview | Podcast interview | [video/podcast-interview.md](video/podcast-interview.md) | podcast, speakers, LUFS, chapters | CA-podcast; no publish |
 | take-stacks | Take stacks | [video/take-stacks.md](video/take-stacks.md) | take stacks, swap, split, confirm | CA-take-stacks |
+| linked-variations | Linked variations | [video/linked-variations.md](video/linked-variations.md) | variation, vertical, override, conflict, reset to master | 1.8.4; preview keeps master frame; no smart reframe |
+| export-variations | Export variations | [video/export-variations.md](video/export-variations.md) | export variations, batch, one job each | 1.8.4; master render settings |
+| project-branches | Project branches | [video/project-branches.md](video/project-branches.md) | branch, compare, merge, try a cut | 1.8.4; no side-by-side playback |
 | tutorial-captions-transcript | Captions and cut by transcript | [tutorials/captions-and-transcript.md](tutorials/captions-and-transcript.md) | captions, transcript, cut | 1.8.3 journey |
 | tutorial-podcast | Podcast interview setup | [tutorials/podcast-interview.md](tutorials/podcast-interview.md) | podcast tutorial | 1.8.3 journey |
 | tutorial-take-stacks | Stack interview takes | [tutorials/take-stacks.md](tutorials/take-stacks.md) | take stacks tutorial | 1.8.3 journey |

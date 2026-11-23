@@ -36,6 +36,7 @@ import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { ensureMaskPng, ensureMaskSequence } from './maskPng'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
+import { THREE_D_SEALED_REFUSED } from './overlay3d'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
 import { kindFromFrames, stillImageInput } from '../shared/stillGif'
@@ -2464,7 +2465,11 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const work = await dirs.work()
   const { scratchJ2k, part, sealing, route } = await runOutputSetup({ j2k, protectedRun, hooks, work, outFile })
   /** `runFfmpeg`, except that a file made next to the output is written sealed. */
-  const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
+  const ff = (args: string[], opts: RunOptions = {}): Promise<void> => {
+    // A sealed destination's FFmpeg has no stdin: a 3D layer cannot be fed there, and plain frames are never written instead.
+    if (route && opts.input) return Promise.reject(new Error(THREE_D_SEALED_REFUSED))
+    return route ? route.run(args, opts) : runFfmpeg(args, opts)
+  }
   const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
   let finished = false
   /** The final audio mix of a protected export is a sealed scratch file (NUT) that the compose runs read through `mmenc:`. */
@@ -2721,6 +2726,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           () =>
             ff(args(want.threads!, lanes), {
               signal,
+              input: overlays?.pipe?.(),
               onTime: (t) => {
                 setPhase('compose', Math.min(t, outLen) / outLen)
                 report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
@@ -2768,6 +2774,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           () =>
             ff(sharedComposeArgs(scR, laneFiles, audioFile, sR, [{ out: tmp, filter: '' }], enc, want.threads!, ovR, cut, audioCodec), {
               signal,
+              input: ovR?.pipe?.(),
               onTime: (t) => {
                 setPhase('compose', Math.min(t, outLen) / outLen)
                 report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
@@ -3008,6 +3015,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
                 ],
                 {
                   signal,
+                  input: overlays?.pipe?.(),
                   onTime: (t) => {
                     setPhase('finalize', Math.min(t, outLen) / outLen)
                     report('compose', 0.99, Math.min(t, outLen))
@@ -3272,7 +3280,7 @@ export async function checkInputs(
         } else {
           const m = await probeMedia(p, signal)
           const ok = kind === 'audio' ? m.hasAudio : m.hasVideo
-          const k = kindFromFrames(kind ?? 'video', m.frames)
+          const k = kindFromFrames(kind === 'model3d' || !kind ? 'video' : kind, m.frames)
           await putMeta(p, {
             ...(m.frames ? { frames: m.frames } : {}),
             size,

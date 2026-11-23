@@ -1,5 +1,5 @@
 import { matchesWords } from './titles'
-import { GIF_EXTS, IMAGE_EXTS, VIDEO_EXTS, type MediaItem, type MediaKind } from './types'
+import { GIF_EXTS, IMAGE_EXTS, MODEL3D_EXTS, VIDEO_EXTS, type MediaItem, type MediaKind } from './types'
 
 export interface LibraryFilter {
   kinds: MediaKind[]
@@ -44,6 +44,7 @@ export function classifyPath(p: string): MediaKind | null {
   if (GIF_EXTS.includes(ext)) return 'gif'
   if (IMAGE_EXTS.includes(ext)) return 'image'
   if (VIDEO_EXTS.includes(ext)) return 'video'
+  if ((MODEL3D_EXTS as readonly string[]).includes(ext)) return 'model3d'
   return null
 }
 

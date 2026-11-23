@@ -85,7 +85,7 @@ export function ixClipFromPanelClip(
   return {
     name: f.offline === 'protected' ? PROTECTED_NAME : item ? itemName(item) : 'Removed clip',
     ...f,
-    kind: item?.kind ?? 'video',
+    kind: item?.kind === 'model3d' ? 'image' : (item?.kind ?? 'video'),
     at,
     duration,
     sourceIn: Math.max(0, (c.in ?? 0) + (speed === 0 ? 0 : skipped * Math.abs(speed))),

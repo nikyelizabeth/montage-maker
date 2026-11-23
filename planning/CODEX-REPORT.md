@@ -1,19 +1,14 @@
-# CODEX-REPORT: FIX-VAR-UI-manager-review
+# CODEX-REPORT: UIREVIEW-BRANCH-UI-fix
 
 Agent: claude-opus
-Result: done (the one fix round; manager sign-off, no new UIREVIEW)
+Result: done
 
-Journey: the Variations journey works end to end in the real app (create, switch, override, master edit, check, Take master, Undo, Keep mine, delete). No regressions.
+Journey status: Branches journey unchanged (builder harness 30/30: create, switch, compare, merge with conflict, history, delete confirm, File > Branches). No regression; review-only task.
 
-Full report: planning/reports/FIX-VAR-UI-manager-review.md
+Verdict: **PASS** (last review round, cap). Every high/medium finding of UIREVIEW-BRANCH-UI is resolved in the real app. Low leftovers are in `planning/queue-hold/2100a141c-POLISH-v5-BRANCH-UI-leftovers.md`.
 
-- H1 fixed: conflict rows say "photo01.png · Panel 1 · 0:00" (from the variation's own copy when the master clip is gone). No ids.
-- M2 fixed: each row shows Master / Mine values ("removed" / "length 1.5 s"; for changes on both sides, the differing fields with both values).
-- M3 fixed: the studio-bar "1 conflict" is a labelled button (accessible name + tooltip) that runs variation.resolveConflict.
-- M4 fixed: state badge in the section header, then Length + Set + Reset to master, visible at 1366x768 (harness-measured). One short line remains.
-- M1 (honest-label decision): the preview keeps the master frame (resolver contract). The manager row, switcher tooltip and inspector say "1080×1920 · preview shows master". VAR-export-recipes (2100a12) owns applying the canvas.
-- L1–L5 fixed. L6 (pre-existing preview fit offset) recorded only.
+Full report: `planning/reports/UIREVIEW-BRANCH-UI-fix.md` (32 images read, finding table D1-D9/U1-U5, new low observations L1-L5, usability table).
 
-Tests: typecheck clean; variationsUi 8/8; step-8 UI set 121/121; full npm test 7165 tests, 7153 pass, 0 fail, 12 skipped; build OK; harness var-ui-conflict 17/17 and var-ui-manager 17/17 PASS (7 themes, 1366x768); docs/MAP regenerated.
+Tests: none run (no code changed).
 
-Follow-up (held polish): planning/queue-hold/2100a111b-POLISH-VAR-UI-manager.md
+Manager: write the BRANCH-UI SIGNOFF line; delete `planning/queue-hold/2100b21b-UIREVIEW-BRANCH-UI-fix-waiting.md` (superseded).

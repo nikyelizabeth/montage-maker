@@ -135,12 +135,13 @@ interface Props {
 
 type Entry = { type: 'head'; id: string; label: string; count: number } | { type: 'asset'; id: string; a: AssetView }
 
-const KIND_LABEL: Record<AssetKind, string> = { image: 'Image', gif: 'GIF', video: 'Video', audio: 'Audio' }
+const KIND_LABEL: Record<AssetKind, string> = { image: 'Image', gif: 'GIF', video: 'Video', audio: 'Audio', model3d: '3D model' }
 const KIND_SIDE: { kind: AssetKind; label: string }[] = [
   { kind: 'video', label: 'Video' },
   { kind: 'audio', label: 'Audio' },
   { kind: 'image', label: 'Images' },
-  { kind: 'gif', label: 'GIFs' }
+  { kind: 'gif', label: 'GIFs' },
+  { kind: 'model3d', label: '3D models' }
 ]
 
 /** Inspector rows from real AssetView fields only (no licence — model has none yet). */
@@ -1898,7 +1899,7 @@ function Sidebar({
     return m
   }, [lib.folders])
   const counts = useMemo(() => {
-    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0, video: 0, audio: 0, image: 0, gif: 0, captures: 0 }
+    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0, video: 0, audio: 0, image: 0, gif: 0, model3d: 0, captures: 0 }
     // Recents count only items that are visible now (an item in a locked area is not in lib.assets).
     const ids = new Set(lib.assets.map((a) => a.id))
     c.recent = new Set(lib.recent.filter((r) => ids.has(r.assetId)).map((r) => r.assetId)).size

@@ -9,7 +9,7 @@ interface Props {
   matching: number
 }
 
-const KIND_LABELS: Record<MediaKind, string> = { image: 'Photos', gif: 'GIFs', video: 'Videos' }
+const KIND_LABELS: Record<MediaKind, string> = { image: 'Photos', gif: 'GIFs', video: 'Videos', model3d: '3D models' }
 
 function NumberInput({
   value,

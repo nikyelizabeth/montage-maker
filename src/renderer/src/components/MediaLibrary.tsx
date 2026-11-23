@@ -149,7 +149,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
 
   const { indexOf, counts, panelCounts, sharedCount, missingIds } = useMemo(() => {
     const indexOf = new Map<string, number>()
-    const counts = { image: 0, gif: 0, video: 0 }
+    const counts = { image: 0, gif: 0, video: 0, model3d: 0 }
     const panelCounts = new Array(n).fill(0)
     let sharedCount = 0
     const missingIds: string[] = []

@@ -1,0 +1,107 @@
+/* Branches manager and studio-bar switcher (BRANCH-UI). Tokens only; no raw colours. */
+.branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.branch-list .ui-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: var(--hit-target-min);
+}
+
+.branch-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  margin-top: var(--space-3, 12px);
+}
+
+.branch-actions,
+.branch-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+/* Branch to compare/merge with and per-conflict Keep mine / Take theirs: radio choices, laid out in a row so they read as a
+   selection, never as the dialog's action buttons (UIREVIEW D2/D4). */
+.branch-pick .ui-radio-group,
+.branch-choice .ui-radio-group {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-4, 16px);
+}
+
+/* Rename field and its button are one group; Delete sits apart from the safe actions (D6, U3). */
+.branch-rename {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2, 8px);
+}
+
+.branch-rename > :first-child {
+  flex: 1;
+}
+
+.branch-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding-top: var(--space-2, 8px);
+  border-top: 1px solid var(--border);
+}
+
+.branch-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  max-height: 18rem;
+  overflow: auto;
+  margin-top: var(--space-2, 8px);
+}
+
+.branch-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 6px);
+  color: var(--text);
+  font-size: var(--font-md);
+}
+
+/* Status badges keep their own width inside the column layout (no full-width pill). */
+.branch-item .ui-badge,
+.branch-item [data-testid='branch-conflict'] .ui-badge {
+  align-self: flex-start;
+}
+
+.branch-item [data-testid='branch-conflict'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.ui-dialog.branch-dialog {
+  width: min(560px, calc(100vw - 2 * var(--space-4, 16px)));
+}
+
+.branch-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+}
+
+/* "Branch" cue before the name so "main" is not read as part of the project title (U2). */
+.branch-switcher-cue {
+  color: var(--muted);
+  font-size: var(--font-sm);
+}

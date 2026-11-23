@@ -36,6 +36,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.cover'),
       c('file.versionHistory'),
       { submenu: 'Variations', items: [c('variation.manage'), c('variation.create'), c('variation.duplicate'), c('variation.switch'), c('variation.delete'), c('variation.resolveConflict')] },
+      { submenu: 'Branches', items: [c('branch.manage'), c('branch.create'), c('branch.switch'), c('branch.compare'), c('branch.merge')] },
       c('file.restoreBackup'),
       c('file.saveUnencrypted'),
       SEP,
