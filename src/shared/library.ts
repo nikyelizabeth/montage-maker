@@ -13,6 +13,7 @@ import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
 import type { SmartCollection } from './smart'
 import type { GameMetadata } from './gameMetadata'
+import { sfxMatchesFilter, type SfxFilter, type SfxProvenance } from './music/sfxSpotting'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -437,6 +438,8 @@ export interface Asset {
    * domain index like other asset fields (encrypted when the domain is). See `gameMetadata.ts`.
    */
   game?: GameMetadata
+  /** SFX provenance (POST-SFX): licence + attribution. Absent = unknown, so the sound cannot be spotted. Additive. */
+  sfx?: SfxProvenance
 }
 
 export interface MachineMeta {
@@ -1503,6 +1506,8 @@ export interface LibraryQuery {
   tag: string | null
   status: 'all' | 'pending' | 'attention' | 'missing' | 'duplicates'
   protection: 'all' | 'plain' | 'protected'
+  /** SFX licence filter (POST-SFX); absent = any. Additive, so DEFAULT_QUERY is unchanged. */
+  sfx?: SfxFilter
   sort: LibrarySort
   desc: boolean
 }
@@ -1581,6 +1586,7 @@ ${'terms' in a ? ((a as { terms?: string }).terms ?? '') : analysisTerms(a.analy
     const isProt = (a: Asset): boolean => (a.storage.type === 'object' && a.storage.encrypted) || ('domain' in a && !!(a as unknown as AssetView).domain)
     list = list.filter((a) => isProt(a) === (q.protection === 'protected'))
   }
+  if (q.sfx && q.sfx !== 'any') list = list.filter((a) => sfxMatchesFilter(a.sfx, q.sfx))
   if (p.type === 'recent') return list
   return sortAssets(list, q.sort, q.desc, view.recent)
 }

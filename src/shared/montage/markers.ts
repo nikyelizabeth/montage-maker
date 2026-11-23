@@ -15,6 +15,8 @@ export interface Marker {
   /** `#rrggbb`. */
   color: string
   note?: string
+  /** POST-SFX: id of the spotting link placed from this marker (additive; the link list is the authority). */
+  sfx?: string
 }
 
 export const MAX_MARKERS = 500
@@ -82,7 +84,7 @@ export function cleanMarkers(raw: unknown): Marker[] | undefined {
     const t = round3(m.t)
     const end = typeof m.end === 'number' && Number.isFinite(m.end) && m.end > t ? round3(m.end) : undefined
     const note = cleanMarkerText(m.note, MARKER_NOTE_MAX)
-    out.push({ id: m.id, t, ...(end !== undefined ? { end } : {}), name: cleanMarkerText(m.name, MARKER_NAME_MAX), color: markerHex(m.color) ? m.color.toLowerCase() : MARKER_DEFAULT_COLOR, ...(note ? { note } : {}) })
+    out.push({ id: m.id, t, ...(end !== undefined ? { end } : {}), name: cleanMarkerText(m.name, MARKER_NAME_MAX), color: markerHex(m.color) ? m.color.toLowerCase() : MARKER_DEFAULT_COLOR, ...(note ? { note } : {}), ...(typeof m.sfx === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(m.sfx) ? { sfx: m.sfx } : {}) })
   }
   return out.length ? out : undefined
 }
