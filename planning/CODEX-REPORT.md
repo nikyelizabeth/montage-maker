@@ -1,12 +1,9 @@
-# CODEX-REPORT — 4924-CA-K9-runtime-followup
-Agent: cursor
+# CODEX-REPORT: CA-podcast
+
+Agent: claude
 Result: done
 
-See planning/reports/4924-CA-K9-runtime.md for full detail.
+Podcast interview dialog (Ctrl K > "Podcast interview..."): two speaker slots mapped to existing audio tracks, -16 LUFS podcast target with measure/predict/apply, chapter lines applied as markers in one undo step. Details, decisions, test output and deferrals: `planning/reports/CA-podcast.md`.
 
-## Summary
-Pinned whisper.cpp b5907 CPU + ggml-base; local WhisperHost Transcriber; Captions settings; fixtures pass; typecheck clean; npm test 6947 pass / 0 fail; build ok. CUDA + protected sealed STT deferred.
-
-## Commits
-- 388f9e597 pins + host + UI + help
-- 51b00c7dc allowlist-safe CaptionsSettings placement
+Evidence: typecheck clean; `test/podcast.test.ts` 5/5; UI gate set 118/118; harness `ca-podcast.mjs` ALL PASS 13 @1280x800 (4 themes). Full `npm test` not run (not the last A feature of the stage).
+Follow-ups: UIREVIEW-CA-podcast queued; help page + tutorial belong to lane B.

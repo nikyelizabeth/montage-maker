@@ -35,6 +35,8 @@ import {
 } from '../../../shared/library'
 import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { getBinding, registerCommands } from '../store/commands'
+import { ConformDialog } from './ConformDialog'
+import type { LibraryConformPreview } from '../../../shared/ingest/conform'
 import { requestEditInImageStudio } from '../store/imageHandoff'
 import { addCaptionsFromAsset } from '../store/texts'
 import { useImageStudioFlag } from '../store/imageStudioFlag'
@@ -46,7 +48,15 @@ import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
 import { EmptyState } from './EmptyState'
 import { LIBRARY_NONE, libraryFirstModel, libraryNonePhase } from '../../../shared/emptyStates'
-import { clearLastImport, refreshLibrary, useImports, useLibrary, useLibraryUnavailable } from '../store/library'
+import {
+  clearLastImport,
+  libraryConformPreview,
+  libraryConformUndo,
+  refreshLibrary,
+  useImports,
+  useLibrary,
+  useLibraryUnavailable
+} from '../store/library'
 import { enqueuePlayer, playFromList } from '../store/player'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
 import { LibraryCopyDialog, type CopyKind } from './LibraryBackup'
@@ -678,6 +688,15 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     [op, selection]
   )
 
+  // Conform to originals (CF-conform-b): the main process asks for the folder, scans and plans; nothing changes until Apply.
+  const [conform, setConform] = useState<LibraryConformPreview | null>(null)
+  const [canUndoConform, setCanUndoConform] = useState(false)
+  async function startConform(): Promise<void> {
+    const ids = sel().filter((a) => a.storage.type === 'reference').map((a) => a.id)
+    const p = await libraryConformPreview(ids)
+    if (p) setConform(p)
+  }
+
   // Registry bindings (UX audit F15): act on the current Library selection, same calls as the action bar buttons.
   const libCmd = useRef({
     sel,
@@ -690,12 +709,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     flagSel,
     colorSel,
     setCompareMode,
-    setQuery
+    setQuery,
+    startConform
   })
-  libCmd.current = { sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen, rateSel, flagSel, colorSel, setCompareMode, setQuery }
+  libCmd.current = { sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen, rateSel, flagSel, colorSel, setCompareMode, setQuery, startConform }
   useEffect(() => {
     if (picker) return
     return registerCommands({
+      'library.conform': { run: () => void libCmd.current.startConform() },
       'library.addToProject': {
         run: () => {
           const c = libCmd.current
@@ -1181,6 +1202,23 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           </>
         )}
         <div className="topbar-spacer" />
+        {!picker && canUndoConform && (
+          <Button
+            title="Put the items you just conformed back at their previous locations"
+            onClick={async () => {
+              const ok = await libraryConformUndo()
+              setCanUndoConform(false)
+              onNotice(ok ? 'Conform undone.' : 'Nothing to undo.')
+            }}
+          >
+            Undo conform
+          </Button>
+        )}
+        {!picker && (
+          <Button title="Point offline or moved items at the original files in a folder you choose. Matches by content, reel and timecode, then name; refuses anything unclear." onClick={() => void startConform()}>
+            Conform to originals…
+          </Button>
+        )}
         {!picker && missing.length > 0 && (
           <button
             className="danger-btn"
@@ -1649,6 +1687,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               setProtectDlg(null)
               await refreshLibrary()
               setPlace({ type: 'folder', id, deep: prefs.deep })
+            }}
+          />
+        )}
+        {conform && (
+          <ConformDialog
+            preview={conform}
+            onClose={() => setConform(null)}
+            onApplied={(n) => {
+              setConform(null)
+              setCanUndoConform(true)
+              onNotice(`Conformed ${n.toLocaleString()} item${n === 1 ? '' : 's'} to originals. Use "Undo conform" in the Library bar to restore.`)
             }}
           />
         )}

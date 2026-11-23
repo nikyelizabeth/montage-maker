@@ -72,6 +72,8 @@ import { SUBTITLE_STYLE, TITLE_STYLE, TEXT_PLACEMENTS, blockIds, newTextId, pars
 import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 import { groupClips, groupRefusal, ungroupClip, ungroupRefusal } from './compound'
+import { cutToAngle } from './multicamSwitch'
+import { projectFps } from './multicamExpand'
 import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
 const FILTERS: readonly FilterName[] = [
@@ -3079,6 +3081,41 @@ const compoundDefs: OpDef[] = [
   }
 ]
 
+const multicamDefs: OpDef[] = [
+  {
+    name: 'multicam.cut',
+    destructive: false,
+    description: 'Cut a multicam group to an angle at a time (snapped to a whole frame). A cut already on that frame is replaced; one undo step.',
+    target: 'project',
+    params: { group: ID, angle: ID, at: SEC, take: { t: 'str', max: 8, oneOf: ['both', 'video', 'audio'], optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const g = arr(p).multicam?.find((x) => x.id === a.group)
+      if (!g) return 'That multicam group is not in the project.'
+      return g.angles.some((x) => x.id === a.angle) ? null : 'That angle is not in the multicam group.'
+    },
+    apply: (d, a) => {
+      const r = cutToAngle(arr(d).multicam, a.group as string, a.at as number, a.angle as string, projectFps(d.render), a.take as 'both' | 'video' | 'audio' | undefined)
+      if (r) arr(d).multicam = r.groups
+      return fx(r ? 1 : 0, 0, 0, 'Cuts to an angle')
+    }
+  },
+  {
+    name: 'multicam.setAudioMode',
+    destructive: false,
+    description: 'Choose whether a multicam group keeps its reference audio running through the cuts, or the sound follows the picture.',
+    target: 'project',
+    params: { group: ID, mode: { t: 'str', max: 12, oneOf: ['reference', 'follow'] } },
+    risk: () => 'safe',
+    check: (p, a) => (arr(p).multicam?.some((x) => x.id === a.group) ? null : 'That multicam group is not in the project.'),
+    apply: (d, a) => {
+      const g = arr(d).multicam?.find((x) => x.id === a.group)
+      if (g) g.audioMode = a.mode as 'reference' | 'follow'
+      return fx(0, 0, g ? 1 : 0, 'Sets the multicam audio mode')
+    }
+  }
+]
+
 const libDefs: OpDef[] = [
   {
     name: 'library.setTitle',
@@ -3183,7 +3220,7 @@ const libDefs: OpDef[] = [
   }
 ]
 
-export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...compoundDefs, ...libDefs]
+export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...compoundDefs, ...multicamDefs, ...libDefs]
 export const opByName = (n: string): OpDef | undefined => OPS.find((o) => o.name === n)
 
 /** Things that are deliberately not operations (tested): files, removal from the Library, jobs, security, paths. */

@@ -8,7 +8,7 @@ Activation contract for RELEASE-MAP **1.8.2** / PLAN **4880**. Binding companion
 |---|---|---|---|
 | **PW-1** Professional project interchange | OTIO, FCPXML, CMX3600 EDL; AAF where licence-clean; unsupported reported never silently dropped; interchange report | **IX-contract** verifies CE; deepen only if ledger gaps; **IX-AAF-licence** for AAF | CE OTIO/FCP 7 XML/FCPXML/EDL + Send timeline already shipped |
 | **PW-4** Professional camera/recorder ingest | Verified offload (checksum, dual dest, eject after verify), organise, metadata, TC + waveform sync, recorder match (BWF/iXML), proxies, ingest report | **IN-offload**, **IN-sync**, **IN-proxies** | Music LTC/MTC machine link is **not** PW-4 |
-| **PF2-3** Offline-to-online conforming | Edit on proxies → reconnect originals by TC/reel/name/content hash; mismatch report; keep TC/rates/speed/effects/colour/editorial | **CF-conform** | New `src/shared/ingest/conform.ts` — **not** slow-mo `montage/conform.ts` |
+| **PF2-3** Offline-to-online conforming | Edit on proxies → reconnect originals by TC/reel/name/content hash; mismatch report; keep TC/rates/speed/effects/colour/editorial | **CF-conform** | New `src/shared/ingest/conform.ts` — **not** slow-mo `montage/conform.ts`. **Shipped (Library):** Library bar "Conform to originals…" / `library.conform` re-points offline Library reference items at a folder of originals (matcher, all-or-nothing apply, undo, mismatch reasons); project-timeline conform and interchange round trip are not part of this step |
 | Help / honesty | Truthful help + tutorial for newly possible J4 stages | **IX-help-tutorials** | Existing interchange help stays; AAF honesty only |
 
 No PW-1 / PW-4 / PF2-3 criterion is unmapped.

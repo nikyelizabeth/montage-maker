@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { LibraryConformPreview } from '../shared/ingest/conform'
 import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
 import type { FitRequest, FitResult } from '../shared/music/fitToLengthRequest'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
@@ -338,6 +339,9 @@ const api = {
     captionSources: (ids: string[]): Promise<Record<string, string>> => ipcRenderer.invoke('text:captionSources', ids),
     captionsFromAsset: (id: string): Promise<{ srt: string; name: string; source: string; lang: string; by: string } | { error: string }> =>
       ipcRenderer.invoke('text:captionsFromAsset', id),
+    /** CA-text-edit: the transcript segments of a Library item (not for protected items). */
+    transcriptSegments: (id: string): Promise<{ segments: { start: number; end: number; text: string }[]; name: string; lang: string; by: string } | { error: string }> =>
+      ipcRenderer.invoke('text:transcriptSegments', id),
     /** K9: saves captions as .srt or .vtt where the user picks. */
     saveSubtitles: (suggested: string, kind: 'srt' | 'vtt', text: string): Promise<{ ok: true; name: string } | null> =>
       ipcRenderer.invoke('text:saveSubtitles', suggested, kind, text)
@@ -410,6 +414,10 @@ const api = {
     ipcRenderer.invoke('ingest:run', req, protectedBy),
   ingestCancel: (): Promise<void> => ipcRenderer.invoke('ingest:cancel'),
   ingestEject: (): Promise<unknown> => ipcRenderer.invoke('ingest:eject'),
+  /** Clip sync (camera clips + recorder audio). Main picks the files; the window gets ids and names only. */
+  ingestSyncPick: (kind: 'video' | 'recorder'): Promise<unknown> => ipcRenderer.invoke('ingest:syncPick', kind),
+  ingestSync: (): Promise<unknown> => ipcRenderer.invoke('ingest:sync'),
+  ingestSyncCancel: (): Promise<void> => ipcRenderer.invoke('ingest:syncCancel'),
   onIngestProgress: (cb: (p: { file: string; doneFiles: number; totalFiles: number; doneBytes: number; totalBytes: number }) => void): (() => void) =>
     listen('ingest:progress', cb),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
@@ -754,6 +762,9 @@ const api = {
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
     checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),
+    conformPreview: (ids: string[]): Promise<LibraryConformPreview | null> => ipcRenderer.invoke('library:conformPreview', ids),
+    conformApply: (token: number): Promise<{ changed: number }> => ipcRenderer.invoke('library:conformApply', token),
+    conformUndo: (): Promise<boolean> => ipcRenderer.invoke('library:conformUndo'),
     emptyRemoved: (): Promise<number> => ipcRenderer.invoke('library:emptyRemoved'),
     /** Each asks for a folder first; null when that's cancelled. */
     backup: (): Promise<{ dir: string; files: number; bytes: number } | null> => ipcRenderer.invoke('library:backup'),

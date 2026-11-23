@@ -37,4 +37,8 @@ Unsupported features are listed in the result dialog (never dropped silently).
 ## Related
 
 - Longer export notes and per-format tables: [Timeline for other editors](timeline-for-other-editors.md)
-- AAF / OMF stay licence-gated and are not available yet.
+- Card ingest / dual-system sync / Library conform: [Offload a card](card-offload.md), [Sync camera clips](ingest-sync.md), [Conform offline items](ingest-conform.md)
+
+## AAF and OMF (not available)
+
+**AAF** and **OMF** are not offered for import or export in this build. The AAF capability stays off: no licence-clean library was verified for shipping, so the feature is deferred (see deferred-features / DEPENDENCIES “AAF (not adopted)”). `.aaf` files are not recognised as a timeline interchange format. Do not expect an AAF menu item. Use OTIO, FCPXML, EDL or XML interchange above when you need another editor.

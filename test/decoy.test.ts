@@ -35,6 +35,16 @@ test('every channel a decoy session can reach is a registered one and the list s
   assert.equal(decoyAllows('some:newChannel'), false, 'a channel added later is refused until it is listed')
 })
 
+test('a decoy session cannot reach card offload: no ingest channel is allowed and the dialog is not mounted or opened', () => {
+  for (const ch of ['ingest:pick', 'ingest:run', 'ingest:cancel', 'ingest:eject', 'ingest:progress']) {
+    assert.equal(decoyAllows(ch), false, ch)
+    assert.ok(!DECOY_PASS.has(ch) && !(ch in DECOY_REPLIES), ch)
+  }
+  const app = readSource('src/renderer/src/App.tsx')
+  assert.match(app, /showIngestOffload && !readySecurity\?\.decoy && <IngestOffloadDialog/)
+  assert.match(app, /'file\.ingestOffload': \{ run: \(\) => \{ if \(!security\?\.decoy\) setShowIngestOffload\(true\)/)
+})
+
 test('the Browser a decoy session falls back to is one blank tab with no data (not a loading screen)', () => {
   const s = blankBrowserSnapshot()
   assert.equal(s.state.locked, false)

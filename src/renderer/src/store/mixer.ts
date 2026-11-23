@@ -88,7 +88,7 @@ export function editPanelSound(i: number, patch: PanelSound, label: string, coal
   store.edit(label, (d) => d.panels[i] && put(d.panels[i] as PanelConfig, patch), opts(coalesce))
 }
 
-export function editTrack(id: string, patch: Partial<Pick<AudioTrack, 'gain' | 'mute' | 'eq' | 'role'>>, label: string, coalesce?: string): void {
+export function editTrack(id: string, patch: Partial<Pick<AudioTrack, 'gain' | 'mute' | 'eq' | 'role' | 'speaker'>>, label: string, coalesce?: string): void {
   store.edit(
     label,
     (d) => {

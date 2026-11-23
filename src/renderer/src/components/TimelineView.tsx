@@ -47,6 +47,7 @@ import { getTimelineView, patchTimelineView, useTimelineView } from '../store/ti
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
 import { registerCombinedLink, setCombinedPlayheadSeconds, videoSeekedLinked } from '../store/combinedPlayheadLink'
 import { OverviewStrip } from './OverviewStrip'
+import { MulticamBar } from './MulticamBar'
 import { SequenceTabs } from './SequenceTabs'
 import { Playhead } from '../ui/Playhead'
 import { usePlayheadScrub } from '../ui/usePlayheadScrub'
@@ -4332,6 +4333,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   return (
     <footer className="timeline tl-editor">
       <SequenceTabs />
+      <MulticamBar />
       {timelineShellToolbar()}
       {timelineShellStoryboard()}
       {timelineShellOverview()}

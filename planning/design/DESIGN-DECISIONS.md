@@ -297,3 +297,11 @@ Format:
 - Why better: a dead tab would offer an action that cannot work, and a toast on every project open is noise; nothing is deleted or rewritten, so a newer build still sees the sequence.
 - Tier: Flexible
 - Evidence: test/sequenceNav.test.ts ('openableSequences skips unreadable entries'); single-sequence and Light/High-contrast shots in planning/app/shots/tl-sequence-tabs-*.png.
+
+## FIX-MC-switch-review: multicam bar shows angle gaps; no per-angle proxy label
+- Task: FIX-MC-switch-review · Commit: see report
+- Board said: none (no board for the switch bar).
+- We did: an angle whose file is not found shows "· OFFLINE", one removed from the project "· MISSING" (dashed, error styling, tooltip reason); a cut to it (button, keys 1-9, next/prev) is refused with that reason. No proxy/degraded label on the bar: the preview proxy is a per-file engine detail with no per-angle state in the project, so a label would be a guess.
+- Why better: a gap is visible before the user cuts to it; nothing silently plays black.
+- Tier: Flexible
+- Evidence: test/multicamGap.test.ts; planning/app/checks/mc-switch-ui.mjs (third angle with no source); planning/app/shots/mc-switch-bar-1366x768.png.

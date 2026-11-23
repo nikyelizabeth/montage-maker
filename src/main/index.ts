@@ -81,7 +81,7 @@ import { exportSocialTemplate, materializeSocialTemplateDraft } from './imageSoc
 import { cleanSocialTemplateEditDoc, socialTemplateDefaultFileName } from '../shared/imageSocialTemplates'
 import { cleanImageThumbnailSpec } from '../shared/imageThumbnail'
 import { IMAGE_STUDIO_OPEN_EXTS, cleanImageExportOptions, imageExportExt } from '../shared/imageStudio'
-import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devImageStudioFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickFolder, testPickMedia, testPickPatch, testPickSample, testPlantKey, testSubtitleSavePath, testTranscriptOn, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { registerTranscriber } from '../shared/mediaIndex'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
@@ -312,6 +312,9 @@ import {
   onLibraryChange,
   recordProjectUse,
   relinkAssets,
+  conformApply,
+  conformPreview,
+  conformUndo,
   renameProjectUse,
   runOp,
   saveSmart,
@@ -323,6 +326,7 @@ import {
   libraryHashes,
   libraryLoudness,
   libraryTranscriptSrt,
+  libraryTranscriptSegments,
   libraryAnalysisSources,
   forgetPathHashes,
   libraryBusy,
@@ -2183,7 +2187,7 @@ function registerIpc(): void {
     const res = await dialog.showOpenDialog(win!, {
       title: srt ? 'Import subtitles' : 'Import a script',
       properties: ['openFile'],
-      filters: [srt ? { name: 'Subtitles (SRT)', extensions: ['srt'] } : { name: 'Text', extensions: ['txt', 'md'] }]
+      filters: [srt ? { name: 'Subtitles (SRT, VTT)', extensions: ['srt', 'vtt'] } : { name: 'Text', extensions: ['txt', 'md'] }]
     })
     if (res.canceled || !res.filePaths[0]) return null
     const file = res.filePaths[0]
@@ -2199,6 +2203,7 @@ function registerIpc(): void {
     Array.isArray(ids) && ids.length <= 500 && ids.every((i) => typeof i === 'string' && i.length < 200) ? libraryAnalysisSources(ids as string[]) : {}
   )
   handle('text:captionsFromAsset', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSrt(id) : { error: 'Pick one Library item.' }))
+  handle('text:transcriptSegments', (_e, id: unknown) => (typeof id === 'string' && id.length < 200 ? libraryTranscriptSegments(id) : { error: 'Pick one Library item.' }))
   // K9: write a caption text as .srt / .vtt to a file the user picks.
   handle('text:saveSubtitles', async (_e, suggested: unknown, kind: unknown, text: unknown) => {
     if (typeof text !== 'string' || !text || text.length > 5 * 1024 * 1024) throw new Error('There are no captions to save.')
@@ -3374,6 +3379,15 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     return relinkAssets(ids.map(str), res.filePaths[0])
   })
+  // Conform to originals (CF-conform-b): the folder is always chosen through the native dialog; the renderer never passes a path.
+  handle('library:conformPreview', async (_e, ids: string[]) => {
+    const hooked = testPickFolder(process.env, app.isPackaged)
+    const res = hooked ? { canceled: false, filePaths: [hooked] } : await dialog.showOpenDialog(win!, { title: 'Folder with the original files…', properties: ['openDirectory'] })
+    if (res.canceled || !res.filePaths[0]) return null
+    return conformPreview(Array.isArray(ids) ? ids.map(str) : [], res.filePaths[0])
+  })
+  handle('library:conformApply', (_e, token: number) => conformApply(Number(token)))
+  handle('library:conformUndo', () => conformUndo())
   handle('library:emptyRemoved', () => emptyRemoved())
 
   // Backups, restores and moves copy the Library folder byte for byte (nothing is decrypted).

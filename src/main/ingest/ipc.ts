@@ -13,6 +13,9 @@ import type { OffloadReport, OrganiseMode } from '../../shared/ingest/types'
 import { activeAudioProtectionDomain } from '../audioIpc'
 import { ejectAfterVerify, type Ejector } from './eject'
 import { runOffload, scanSource } from './offload'
+import { basename } from 'node:path'
+import { summariseSync, type SyncResult } from '../../shared/ingest/sync'
+import { defaultDeps, runSync } from './syncWorker'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 const hooks = (): boolean => testHooksOn(process.env, app.isPackaged)
@@ -22,6 +25,12 @@ let current: AbortController | null = null
 let lastReport: OffloadReport | null = null
 
 const MODES: OrganiseMode[] = ['none', 'day', 'camera-day-reel']
+
+let syncRun: AbortController | null = null
+const syncPicked: Record<'video' | 'recorder', { id: string; name: string; file: string }[]> = { video: [], recorder: [] }
+
+export interface IngestSyncPickReply { cancelled?: boolean; items: { id: string; name: string }[] }
+export interface IngestSyncReply { error?: string; results: SyncResult[]; report?: string }
 
 export interface IngestPickReply {
   cancelled?: boolean
@@ -69,7 +78,8 @@ export function registerIngestIpc(handle: Handle): void {
         destinations: (req.destinations ?? []).map(String),
         organise: MODES.includes(req.organise as OrganiseMode) ? (req.organise as OrganiseMode) : 'none',
         camera: typeof req.camera === 'string' && req.camera.trim() ? req.camera.trim().slice(0, 60) : null,
-        protectedActive: Boolean(protectedBy) || Boolean(activeAudioProtectionDomain()),
+        // MM_TEST_INGEST_PROTECTED=1 (test hooks only): lets the harness show the real refusal without protecting a project.
+        protectedActive: Boolean(protectedBy) || Boolean(activeAudioProtectionDomain()) || (hooks() && process.env['MM_TEST_INGEST_PROTECTED'] === '1'),
         signal: ac.signal,
         onProgress: (p) => {
           if (!sender.isDestroyed()) sender.send('ingest:progress', p)
@@ -84,6 +94,45 @@ export function registerIngestIpc(handle: Handle): void {
 
   handle('ingest:cancel', () => {
     current?.abort()
+  })
+
+  // Clip sync: paths are chosen in dialogs run here; the window only sees ids + names and asks to analyse the picked sets.
+  handle('ingest:syncPick', async (e, kind: unknown): Promise<IngestSyncPickReply> => {
+    const k = kind === 'recorder' ? 'recorder' : 'video'
+    const queue = process.env[k === 'video' ? 'MM_TEST_INGEST_SYNC_VIDEOS' : 'MM_TEST_INGEST_SYNC_RECORDERS']
+    let paths: string[]
+    if (hooks() && queue) paths = queue.split(';').filter(Boolean)
+    else {
+      const res = await dialog.showOpenDialog(win(e)!, {
+        title: k === 'video' ? 'Choose the camera clips' : 'Choose the recorder audio files',
+        properties: ['openFile', 'multiSelections'],
+        filters: k === 'video' ? [{ name: 'Video', extensions: ['mp4', 'mov', 'mxf', 'mkv', 'avi', 'mts', 'm2ts'] }] : [{ name: 'Audio', extensions: ['wav', 'bwf', 'flac', 'mp3', 'm4a', 'aif', 'aiff'] }]
+      })
+      paths = res.canceled ? [] : res.filePaths
+    }
+    if (!paths.length) return { cancelled: true, items: [] }
+    const items = paths.slice(0, 200).map((file, i) => ({ id: `${k[0]}${i + 1}`, name: basename(file), file }))
+    syncPicked[k] = items
+    return { items: items.map(({ id, name }) => ({ id, name })) }
+  })
+
+  handle('ingest:sync', async (): Promise<IngestSyncReply> => {
+    if (syncRun) return { error: 'A sync analysis is already running.', results: [] }
+    if (!syncPicked.video.length || !syncPicked.recorder.length) return { error: 'Choose camera clips and recorder files first.', results: [] }
+    const ac = new AbortController()
+    syncRun = ac
+    try {
+      const results = await runSync({ videos: syncPicked.video, recorders: syncPicked.recorder }, defaultDeps, ac.signal)
+      return { results, report: summariseSync(results) }
+    } catch (err) {
+      return { error: (err as Error).message === 'cancelled' ? 'Cancelled.' : `The analysis failed: ${(err as Error).message}`, results: [] }
+    } finally {
+      syncRun = null
+    }
+  })
+
+  handle('ingest:syncCancel', () => {
+    syncRun?.abort()
   })
 
   handle('ingest:eject', async (): Promise<{ ok: boolean; error?: string }> => {

@@ -128,6 +128,7 @@ import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
 import { IngestOffloadDialog } from './components/ingest/IngestOffloadDialog'
+import { IngestSyncPanel } from './components/ingest/IngestSyncPanel'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -218,6 +219,7 @@ import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
+import { PodcastHost } from './components/podcast/PodcastDialog'
 import { HistoryPanel } from './components/HistoryPanel'
 import { EditIndexPanel } from './components/EditIndexPanel'
 import { VideoScopesPanel } from './components/VideoScopesPanel'
@@ -396,6 +398,7 @@ export default function App(): React.JSX.Element {
   const [showAudioCd, setShowAudioCd] = useState(false)
   const [showDataDisc, setShowDataDisc] = useState(false)
   const [showIngestOffload, setShowIngestOffload] = useState(false)
+  const [showIngestSync, setShowIngestSync] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -2180,7 +2183,8 @@ export default function App(): React.JSX.Element {
     'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
-    'file.ingestOffload': { run: () => setShowIngestOffload(true) },
+    'file.ingestOffload': { run: () => { if (!security?.decoy) setShowIngestOffload(true) } },
+    'media.ingestSync': { run: () => { if (!security?.decoy) setShowIngestSync(true) } },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
@@ -3121,6 +3125,7 @@ export default function App(): React.JSX.Element {
           ))}
 
         {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
+        <PodcastHost />
         {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
         {view === 'montage' && !projectLock && editIndexOpen && !detached.includes('editIndex') && <EditIndexPanel />}
         {view === 'montage' && !projectLock && videoScopesOpen && <VideoScopesPanel />}
@@ -3370,7 +3375,8 @@ export default function App(): React.JSX.Element {
         {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
-        {showIngestOffload && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
+        {showIngestOffload && !readySecurity?.decoy && <IngestOffloadDialog onClose={() => setShowIngestOffload(false)} />}
+        {showIngestSync && !readySecurity?.decoy && <IngestSyncPanel onClose={() => setShowIngestSync(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}

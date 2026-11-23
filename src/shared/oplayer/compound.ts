@@ -1,5 +1,6 @@
 import type { Arrangement, ClipInstance, Scene, ScenePanel, Sequence } from '../montage/model'
 import { MAIN_SEQUENCE_ID } from '../montage/model'
+import { expandMulticam, projectFps } from './multicamExpand'
 import { MAX_SEQUENCES, newSequenceId, sequenceArrangement, sequenceReferrers } from './sequences'
 
 /**
@@ -18,6 +19,9 @@ interface Host {
   arrangement: Arrangement
   sequences?: Sequence[]
   mainSequenceName?: string
+  render?: { fps?: number }
+  /** Library items: multicam angles whose item is absent or `missing` expand to a gap (black), not their source. */
+  media?: ReadonlyArray<{ id: string; missing?: boolean }>
 }
 
 export type CompoundProblem = { kind: 'missing' | 'cycle' | 'depth' | 'malformed' | 'budget'; message: string }
@@ -126,6 +130,23 @@ function windowChild(k: ClipInstance, win0: number, win1: number, at: number): C
  * untouched: the host clips stay and play as empty filler. Pure; never mutates `p`.
  */
 export function flattenCompounds(p: Host): Arrangement {
+  const flat = flattenSequences(p)
+  if (!flat.multicam?.length) return flat
+  const hit = multicamMemo.get(flat)
+  const sig = mediaSig(p.media)
+  if (hit && hit.sig === sig) return hit.out
+  const available = p.media ? new Set(p.media.map((m) => m.id)) : undefined
+  const online = p.media ? new Set(p.media.filter((m) => !m.missing).map((m) => m.id)) : undefined
+  const out = expandMulticam(flat, { fps: projectFps(p.render), available, online })
+  multicamMemo.set(flat, { sig, out })
+  return out
+}
+
+/** Online state can flip in place, so the cache keys on the item ids and which are missing. */
+const mediaSig = (m: Host['media']): string => (m ? m.map((x) => (x.missing ? '!' : '') + x.id).join(',') : '')
+const multicamMemo = new WeakMap<Arrangement, { sig: string; out: Arrangement }>()
+
+function flattenSequences(p: Host): Arrangement {
   const a = p.arrangement
   if (!a.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.sequenceRef)))) return a
   const hit = flatMemo.get(a)

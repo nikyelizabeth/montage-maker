@@ -5,7 +5,8 @@ import { probeMedia } from '../ffmpeg'
 import { imageCaptureDate, imageMeta } from '../images'
 import { keyring } from '../keyring'
 import { PlaybackOwners } from '../owners'
-import { prepareProxy, waveform } from '../proxies'
+import { prepareProxy, recordProxyBinding, waveform } from '../proxies'
+import { bindingMetaFor } from '../../shared/ingest/proxyBinding'
 import { scheduler } from '../scheduler'
 import { thumbnail } from '../thumbs'
 import { StrictModeError } from './access'
@@ -399,12 +400,32 @@ async function prepareAsset(s: LibraryStore, a: Asset, steps: PrepStep[], signal
         }
       } else if (step === 'wave') {
         if (!(await waveform(file)) && (await strictBlocks(a))) continue
-      } else if (step === 'proxy') await prepareProxy({ path: file, kind: a.kind === 'audio' ? 'audio' : a.kind }, signal)
+      } else if (step === 'proxy') {
+        const req = { path: file, kind: a.kind === 'audio' ? ('audio' as const) : a.kind }
+        await prepareProxy(req, signal)
+        await bindProxy(req, a)
+      }
     } catch (err) {
       if (err instanceof StrictModeError) continue
       throw err
     }
     done(a, step)
+  }
+}
+
+/**
+ * IN-proxies-b: remembers which original (content hash, reel, start TC) a ready proxy stands for.
+ * Best effort and additive: no hash (or a stale one), a protected item, or any failure records nothing
+ * and never fails preparation. recordProxyBinding itself refuses protected paths (no plaintext record).
+ */
+async function bindProxy(req: Parameters<typeof prepareProxy>[0], a: Asset): Promise<void> {
+  if (isProtectedPath(req.path)) return
+  const meta = bindingMetaFor(a, sourceKey(a))
+  if (!meta) return
+  try {
+    await recordProxyBinding(req, meta)
+  } catch {
+    /* a binding is a convenience record; never block preparation */
   }
 }
 
@@ -448,6 +469,10 @@ async function readDetails(file: string, a: Asset, signal: AbortSignal): Promise
       a.hasAudio = p.hasAudio
       const codec = p.videoCodec ?? p.audioCodec
       if (codec) a.codec = codec
+      if (p.reel) a.reel = p.reel
+      else delete a.reel
+      if (p.tcStart) a.tcStart = p.tcStart
+      else delete a.tcStart
       if (a.kind !== 'audio') {
         if (p.color) a.color = p.color
         else delete a.color

@@ -26,4 +26,7 @@ No third-party HRTF data or SOFA reader code is bundled by this decision. Nothin
 ## Consequences
 - First build ships only the synthesised model. UI wording says "Generic head model", never "personalised".
 - Any later dataset needs: official licence text read and dated, notice added to the shipped notices, DEPENDENCIES.md row, owner OK for anything ShareAlike or non-commercial.
-- Tests for the binaural DSP (IMM-binaural-dsp) assert structure and measured ITD/ILD ranges, not dataset values.
+- Tests for the binaural DSP (IMM-binaural) assert structure and measured ITD/ILD ranges, not dataset values.
+
+## Remainder for IMM-binaural (IMM-contract, 2026-11-22)
+Licence decision is **done enough to unblock DSP**. Product work lives in [immersive-binaural.md](immersive-binaural.md): monitor-path-only convolution, Monitoring UI on/off + licensed source list, export bytes unchanged. Third-party rows above stay "needs verification" until someone with network access dates the official pages; that does **not** block the owned-model first ship. Do not bundle SOFA readers or datasets in IMM-binaural unless a row reaches **usable** with dated evidence.

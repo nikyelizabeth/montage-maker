@@ -9,7 +9,7 @@ export type { TourId }
 
 export type HelpTopicId =
   | 'getting-started' | 'quick-montage' | 'advanced-editing' | 'layouts' | 'music-mixer' | 'effects' | 'backgrounds'
-  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
+  | 'scenes' | 'overlays-titles' | 'export' | 'convert' | 'split-trim' | 'library' | 'conform' | 'protection' | 'troubleshooting' | 'browser' | 'profiles' | 'media-search' | 'assistant'
 
 
 export interface HelpSection {
@@ -507,7 +507,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'overlays-titles',
     title: 'Overlays, titles and scripts',
     summary: 'Animated presets, pictures and shapes over the video, titles, title cards, scripts and subtitles.',
-    keywords: ['overlay', 'layer', 'preset', 'hearts', 'vhs', 'lens flare', 'blend', 'shape', 'text', 'title', 'caption', 'title card', 'script', 'subtitles', 'srt', 'font', 'display title'],
+    keywords: ['overlay', 'layer', 'preset', 'hearts', 'vhs', 'lens flare', 'blend', 'shape', 'text', 'title', 'caption', 'title card', 'script', 'subtitles', 'srt', 'font', 'display title', 'transcript', 'edit by transcript', 'filler words', 'cut words'],
     view: 'montage',
     sections: [
       {
@@ -530,6 +530,16 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Add script… (Advanced Mode) pastes or opens a text file and splits it into blocks: each line, each paragraph, each sentence or every few words. Import subtitles… reads an .srt file with its own times.',
           'Fonts can be installed ones or imported files. A warning shows when text doesn\'t fit its box or a font is missing.'
         ]
+      },
+      {
+        heading: 'Edit by transcript (Advanced)',
+        steps: [
+          'Open Titles & text and expand "Edit by transcript". It lists the words of a Library video in the project that has a transcript (Automatic captions).',
+          'Click a word to jump the preview there. Shift+click, or Shift+Left/Right in the word list, selects a run of words.',
+          'Press Delete, click "Cut selection", or run "Cut selected words" in Ctrl K. The words leave the timeline and the gap closes, in one undo step; the video file is never changed.',
+          'Under Fillers and pauses, tick the "um"s and long pauses to remove, then "Cut ticked". Nothing is cut until you apply.'
+        ],
+        points: ['Word times are estimated within each sentence, so a cut can be a little early or late; check it in the preview. Undo puts everything back.']
       },
       {
         heading: 'Display titles',
@@ -708,6 +718,36 @@ export const HELP_TOPICS: HelpTopic[] = [
       }
     ],
     related: ['protection', 'quick-montage', 'convert']
+  },
+  {
+    id: 'conform',
+    title: 'Conform to originals',
+    summary: 'Point offline Library items at their original files in a folder you choose: preview what matches and why, conform, then undo.',
+    keywords: ['conform', 'originals', 'offline', 'missing', 'relink', 'match', 'reel', 'timecode', 'name', 'undo', 'proxy', 'moved', 'original files'],
+    view: 'library',
+    sections: [
+      {
+        heading: 'What it does',
+        text: ['Conform to originals finds the original files for offline Library items. You see every match, ambiguous or refused row and its reason before anything changes, then conform the matched items in one step.'],
+        points: [
+          'Only the saved location of each item changes. No files are moved, copied or deleted.',
+          'Matching uses the same content, then reel and start timecode, then clip name. A name alone is accepted only when no fingerprint or length is stored for the item.',
+          'Ambiguous items (two or more originals fit) and mismatched items are never picked; they are reported.',
+          'Undo conform, in the Library bar right after a conform, puts the items back at their previous locations.',
+          'Project timelines are not changed. Slow-motion conform is a different feature.'
+        ]
+      },
+      {
+        heading: 'Using it',
+        steps: [
+          'Select the items to conform, or select nothing to check every missing linked item.',
+          'Click "Conform to originals…" in the Library bar, or press Ctrl K and run "Library: Conform to originals...".',
+          'Choose the folder with the original files and read the preview.',
+          'Click "Conform N items". Use "Undo conform" to put them back.'
+        ]
+      }
+    ],
+    related: ['library', 'protection']
   },
   {
     id: 'browser',

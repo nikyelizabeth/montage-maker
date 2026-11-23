@@ -10,6 +10,7 @@ import { refKey, type ClipRef } from '../../../shared/montage/edit'
 import { listSequences, sequenceArrangement, sequenceReferrers } from '../../../shared/oplayer/sequences'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { registerCommands } from './commands'
+import { getNotifications, pushToastNotification } from './notifications'
 import { applyProjectOps } from './ops'
 import { getState, setActiveSequence } from './project'
 import { selectedRefs, setSelection } from './selection'
@@ -34,7 +35,12 @@ export function findHost(project: Project, seqId: string): { sequence: string; r
 
 const run = (label: string, op: string, args: Record<string, unknown>): string | null => {
   const r = applyProjectOps({ v: OPS_VERSION, label, ops: [{ id: 'o1', op, args }] }, 'user')
-  return r.ok ? null : `${label}: not done.`
+  return r.ok ? null : `${label}: not done. ${r.error}`
+}
+
+/** Shows a refusal message (if any) as a toast; every compound entry point (menu, Ctrl K, crumb) goes through it. */
+export function sayRefusal(msg: string | null): void {
+  if (msg) pushToastNotification(msg)
 }
 
 /** Groups the selected clips of one lane. Returns a refusal message or null. */
@@ -104,12 +110,22 @@ export function crumbs(project: Project, activeId: string): { id: string; name: 
   return out
 }
 
+const COMPOUND_RUNNERS = {
+  'timeline.groupCompound': () => sayRefusal(groupSelected()),
+  'timeline.ungroupCompound': () => sayRefusal(ungroupSelected()),
+  'timeline.openCompound': () => sayRefusal(openSelectedCompound()),
+  'timeline.parentSequence': () => sayRefusal(returnToParent())
+}
+
 /** Binds the Ctrl K commands; called once by the sequence tab strip. */
 export function registerCompoundCommands(): () => void {
-  return registerCommands({
-    'timeline.groupCompound': { run: () => void groupSelected() },
-    'timeline.ungroupCompound': { run: () => void ungroupSelected() },
-    'timeline.openCompound': { run: () => void openSelectedCompound() },
-    'timeline.parentSequence': { run: () => void returnToParent() }
-  })
+  return registerCommands(Object.fromEntries(Object.entries(COMPOUND_RUNNERS).map(([id, fn]) => [id, { run: fn }])))
+}
+
+/** In-app check hook (same pattern as `__mmSel`): run a compound command's handler and read the toast texts it produced. */
+if (typeof window !== 'undefined') {
+  (window as unknown as { __mmCompound?: unknown }).__mmCompound = {
+    run: (id: keyof typeof COMPOUND_RUNNERS) => COMPOUND_RUNNERS[id](),
+    toasts: () => getNotifications().items.map((n) => `${n.title ?? ''} ${n.body ?? ''}`.trim())
+  }
 }

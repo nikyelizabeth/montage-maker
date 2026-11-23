@@ -9,8 +9,16 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Generators](generators.md) — colour bars, solid/gradient mattes, countdown leader, credits roll (no media file)
 - [Credits roll and crawl](credits-roll.md) — rolling / crawling credits generator
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
+- [Offload a card](card-offload.md) — verified card copy (SHA-256); never deletes the card; eject only after verify
+- [Sync camera clips](ingest-sync.md) — dual-system sound analysis (timecode / BWF / waveform); not Music LTC/MTC
+- [Ingest proxies](ingest-proxies.md) — proxy binding during Library prepare (no separate proxies dialog)
+- [Conform offline Library items](ingest-conform.md) — journey pointer to Library [Conform to originals](../library/conform-to-originals.md)
+- [Timeline interchange](interchange.md) — OTIO / FCPXML / EDL / XML; AAF deferred (not available)
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
 - [Speed curves (ramps)](speed-ramps.md) — Inspector speed curve over time (presets, Apply = one undo; not optical flow)
+- [Sequence tabs](sequences.md) — more than one timeline in a project (strip when ≥2; Ctrl K New / Next / Previous)
+- [Compound clips](compound-clips.md) — group neighbouring clips, open inside, Parent crumb; preview = export flatten
+- [Multicam editing](multicam-editing.md) — Video switch bar (angles + reference/follow audio); not Music Video Takes
 - [Freeze, reverse and boomerang](freeze-reverse-boomerang.md) — reverse, forward/back boomerang, freeze frame at playhead
 - [Film look](film-look.md) — Grain, Soft glow, and Vignette (first-slice film-style looks; no brand names)
 - [Blend modes](blend-modes.md) — overlay / background layer blend registry (preview = export; no brand names)
@@ -37,4 +45,5 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Match frame](match-frame.md) — F / Shift+R between program playhead and source monitor
 - [Trim mode](trim-mode.md) — two-up view of a cut; ripple, roll, slip, slide with keys and J / K / L (Shift+T)
 - [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values, timeline edge drag)
+- [Edit by transcript](edit-by-transcript.md) — select spoken words and cut them (Delete / Ctrl K), fillers and pauses review; Advanced, Library videos with a transcript
 - [Subclips and chapter markers](subclips-and-chapters.md) — named ranges of a library clip; marker cue list / client notes / chapter list (video platforms)
