@@ -1,5 +1,21 @@
 # Mixer: loudness card and saved views
 
+## Beginner Mixing defaults
+
+The **Mix** page opens on the **Mixing** console: a clean layout so beginners are not crowded by every tool at once. Nothing about these defaults changes the sound, a route or the export — they are view preferences only.
+
+![The Mix page Mixing console (V3.2): CONSOLE › Mixing selected, no channel list beside the strips, and strip names, faders and meters visible.](images/mixer-v3-help-mixing.png)
+
+| Default | What you see |
+| --- | --- |
+| **CONSOLE › Mixing** | The default workspace. There is no extra panel under the strips (Recording, Mastering, Live and Vocal add theirs). |
+| **Channel list** | Off. Turn it on with **Mixer view options › Channel list** or **Ctrl K › Show or hide mixer channel list**. **Live** and **Vocal** turn the list on for you and restore your own choice when you leave them. |
+| **Strip sections** | On **narrow** strips, **Input / inserts**, **EQ** and **Sends** all start closed (a closed caption shows a count). On **wide** strips, inserts and sends start open and **EQ** starts closed. Click a caption (▸ / ▾) to open or close that section on every strip; **Ctrl K › Expand / Collapse mixer strip sections** does the same. |
+
+![The compact Mixing console (V3.2): narrow strips with Input / inserts, EQ and Sends closed so the faders line up.](images/mixer-v3-help-compact.png)
+
+You can open any section, turn the channel list on, or switch to another console at any time. Your choices are remembered for your profile. Unfinished chrome (for example **Production**, **Drum** and **Video Audio** under **More**, or **Control surface** in Live) stays greyed out with a reason — help never describes those as working.
+
 ## Loudness card
 
 The **LUFS** card beside the Master strip shows how loud the whole mix is, measured the same way streaming services and broadcasters measure it.
@@ -89,7 +105,7 @@ The row of small colour chips under the strips has one chip per strip on screen,
 
 ### Channel list
 
-Turn it on with **Mixer view options › Channel list** or **Ctrl K › Show or hide mixer channel list**. It stays on or off for your profile. The list shows every channel: click one to select it and scroll there (if the filter hid it, the filter clears first). Click **☆** to bookmark a channel; **History** shows the strips you picked most recently. Bookmarks and History last for this session only.
+Off by default on **Mixing** (see [Beginner Mixing defaults](#beginner-mixing-defaults)). Turn it on with **Mixer view options › Channel list** or **Ctrl K › Show or hide mixer channel list**. It stays on or off for your profile. The list shows every channel: click one to select it and scroll there (if the filter hid it, the filter clears first). Click **☆** to bookmark a channel; **History** shows the strips you picked most recently. Bookmarks and History last for this session only.
 
 ### Pin strips
 
@@ -101,7 +117,7 @@ The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layo
 
 | Workspace | What it adds under the strips |
 | --- | --- |
-| **Mixing** | Nothing: the full console. |
+| **Mixing** | Nothing under the strips: the default console with the [beginner chrome](#beginner-mixing-defaults) (channel list off; strip sections collapsed as above). |
 | **Recording** | **Rec armed ×N** (how many tracks are armed right now), **Punch**, **Punch in**, **Punch out**, **Record source…**, **Recorder & inputs…** (opens Tools) and **Talkback**. Cue 1–4 stay on the monitoring bar; arm tracks with **R** on each strip. |
 | **Mastering** | The master's effect chain in order (bypassed effects are marked), **Effects on Master…**, **Mix / Reference** and **Mastering tools…**, then the **Loudness history** card (see above). The LUFS card stays beside the Master strip. |
 | **Live** | Larger **M**, **S** and **R** buttons, the channel list, and **mix focus**: the Add row steps aside. **Esc** or **Exit focus** turns mix focus off and you stay in Live (large buttons, scenes and banks remain); click **Live** again to turn focus back on. If a VCA spill is open, the first **Esc** closes the spill and the next one leaves focus. To leave Live, pick another workspace. **Scenes** are your saved mixes (see [mixer snapshots](mixer-snapshots.md)): click one to recall it (one undo step), **+ Scene** saves the current mix. **Bank** buttons jump to channels 1–8, 9–16 and so on. |
