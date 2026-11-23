@@ -5,7 +5,7 @@
  * after receiving). The native service (native/audio-service/src/Main.cpp, PluginHandoff.h) checks the same rules.
  */
 import { isValidId } from '../audioGraph'
-import { INSTRUMENT_SLOT, MASTER_CHAIN, MAX_HOSTED_SLOTS } from './pluginSlotProtocol'
+import { MASTER_CHAIN, MAX_HOSTED_SLOTS, RACK_SLOT_MIN, isInstrumentSlot } from './pluginSlotProtocol'
 
 export const PLUGIN_EDITOR_PROTOCOL = 16
 export const EDITOR_COORD_MAX = 100000
@@ -41,8 +41,8 @@ const RECT_KEYS = ['x', 'y', 'w', 'h'] as const
 /** Request-specific rules (fields already restricted to PLUGIN_EDITOR_FIELDS); null = valid. */
 export function validatePluginEditorRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   if (!validChain(m['track'])) return bad('bad track id')
-  if (!whole(m['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
-  if (m['slot'] === INSTRUMENT_SLOT && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
+  if (!whole(m['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (isInstrumentSlot(m['slot']) && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
   if (!whole(m['epoch'], 1, 2 ** 31 - 1)) return bad('bad slot epoch')
   const op = m['op'] as PluginEditorOp
   if (!OPS.includes(op)) return bad('bad editor op')
@@ -88,8 +88,8 @@ export function validatePluginEditorEvent(v: unknown): { ok: true; value: Plugin
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad('bad plugin editor event')
   const o = v as Record<string, unknown>
   if (Object.keys(o).some((k) => !EVENT_KEYS.has(k))) return bad('unexpected field')
-  if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
-  if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
+  if (!validChain(o['track']) || !whole(o['slot'], RACK_SLOT_MIN, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (isInstrumentSlot(o['slot']) && o['track'] === MASTER_CHAIN) return bad('bad slot')
   if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
   const kind = o['kind']
   if (kind === 'bounds') {
