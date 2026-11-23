@@ -1664,6 +1664,41 @@
     "local": false,
     "menu": []
   },
+  "music.consoleMixing": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.consoleRecording": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.consoleMastering": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.consoleLive": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.consoleVocal": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerChannelNav": {
     "shortcut": null,
     "also": [],

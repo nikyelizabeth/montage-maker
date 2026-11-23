@@ -57,6 +57,8 @@ import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { SnapshotMenu, SnapshotPills, StripSnapshotAb } from './snapshotPanel'
+import { ConsolePanel, ConsoleSwitcher, MixFocusBanner, useConsoleCommands, useMixerConsole } from './mixerConsole'
+import { consoleLayout } from './mixerConsoleModel'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
@@ -955,6 +957,11 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   // MIX-v3-pin-search-nav: channel search (name words or track number) on the Mix page; the docked mixer shows every strip.
   const nav = useMixerNav()
   useChannelHistory(!docked)
+  // MIX-v3-workspaces: console workspace (layout only) on the main window Mix page; the docked mixer and pop-outs stay on Mixing.
+  const consoleOn = !docked && !isViewWindow()
+  const consoleSt = useMixerConsole()
+  const layout = consoleLayout(consoleOn ? consoleSt.id : 'mixing')
+  useConsoleCommands(consoleOn)
   const query = docked ? '' : nav.query
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => {
@@ -1107,7 +1114,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}${layout.big ? ' mx-big' : ''}`} data-docked={docked} data-console={layout.id} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       {docked ? null : <RemoveTrackDialog />}
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer</h3>
@@ -1121,6 +1128,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           </div>
         ) : null}
         {!docked ? <MixerChannelSearch /> : null}
+        {consoleOn ? <ConsoleSwitcher /> : null}
         {!docked && query && overviewChannels.length === 0 ? <span className="muted small" role="status" data-testid="mixer-search-empty">No channel matches</span> : null}
         {!docked ? (
           <Button className="mx-width" data-testid="mixer-width" selected={!view.wide} title="Narrow strips fit more tracks; wide strips show every control" onClick={() => setMixerWide(!view.wide)}>
@@ -1183,8 +1191,9 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
         ) : null}
       </div>
       {/* MIX-v3-monitor-cues: always-on monitoring bar (main window Mix page only; audio IPC stays in the main window). */}
+      {consoleOn ? <MixFocusBanner /> : null}
       {!docked && !isViewWindow() ? <MonitorBar /> : null}
-      {!docked ? <MixerOverview channels={overviewChannels} /> : null}
+      {!docked && !layout.focus ? <MixerOverview channels={overviewChannels} /> : null}
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       {!docked && nav.open ? <MixerNavSidebar channels={navChannels} onJump={jumpTo} /> : null}
@@ -1228,7 +1237,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} docked={docked} narrow={!view.wide} {...(perfOn ? { pdc } : {})} />
       <MixerLoudnessBlock />
       </div>
-      <div className="mx-add" role="group" aria-label="Add routing track">
+      {consoleOn ? <ConsolePanel section={section} channels={navChannels} selected={selection} onJump={jumpTo} /> : null}
+      <div className="mx-add" role="group" aria-label="Add routing track" hidden={layout.focus}>
         <Button data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
           Add group
         </Button>

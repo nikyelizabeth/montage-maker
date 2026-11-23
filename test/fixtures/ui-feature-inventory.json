@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 550,
+    "commands": 555,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 299,
+    "commandSearchOnly": 304,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -10412,6 +10412,181 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "Mixer.findChannel",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.consoleMixing",
+      "label": "Console: Mixing",
+      "shortLabel": "Mixing console",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerConsole.mixing",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.consoleRecording",
+      "label": "Console: Recording",
+      "shortLabel": "Recording console",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerConsole.recording",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.consoleMastering",
+      "label": "Console: Mastering",
+      "shortLabel": "Mastering console",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerConsole.mastering",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.consoleLive",
+      "label": "Console: Live",
+      "shortLabel": "Live console",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerConsole.live",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.consoleVocal",
+      "label": "Console: Vocal",
+      "shortLabel": "Vocal console",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "mixerConsole.vocal",
       "owner": "music",
       "tiers": {
         "music": "secondary",

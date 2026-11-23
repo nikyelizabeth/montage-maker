@@ -2,6 +2,20 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 console workspaces (MIX-v3-workspaces)
+- Task: MIX-v3-workspaces (MixerV3.png, -recording, -mastering, -live, -vocal; Top-30 items 9, 24, 25)
+- Decision: a workspace is per-profile VIEW state (`mm.mixerConsole`, like the channel-list flag), not project state: switching adds no undo step and never touches the project. "Undo-friendly" = one UI value; the previous workspace is kept so Esc / Exit focus goes back.
+- Decision: CONSOLE switcher in the existing Mix header row after Filter channels: Mixing · Recording · Mastering · Live · More ▾ (Vocal). Board order "Recording · Production · Mixing…" changed to start at the default (Mixing) per the task text; Production, Drum and Video Audio are disabled labels under More with "not built yet" tooltips (Production would only equal Mixing today — no fake destination).
+- Decision: the boards emphasise a dock tab per workspace; the product has no tabbed dock yet (Tools is one scrolling panel). Each workspace adds a small panel under the strips instead, whose buttons run existing commands only (punch, record source, talkback, mastering Mix/Reference, snapshot recall/save, inserts dialog, effect preset save). Moving these into a tabbed dock is a later dock-IA slice.
+- Decision: Live scenes = saved mix snapshots (same `recallSnapshotCommand`, one undo each; "+ Scene" = `music.mixSnapshotSave`). Banks of 8 jump to the first strip of the bank (select + scroll), they never re-map faders. "MCU · opt-in LAN only" drawn as a disabled "Control surface" button (controllers are Phase 3, off by default).
+- Decision: Live mix focus hides only the Add row and the overview navigator (board "unrelated chrome hidden"); the header, monitoring bar, strips and Tools stay. Fullscreen mixer (board) not built: window fullscreen is outside Owns and the taskbar-safe rule.
+- Decision: Live/Vocal open the channel list; Mixing/Recording/Mastering close it on switch (notes: "nav sidebar off on beginner Mixing default"). The user can still toggle it inside any workspace.
+- Decision: Vocal "chain presets": there is no insert-chain preset store yet; "Vocal chain…" opens the inserts of the selected (or first vocal) channel and "Save effect preset…" runs the existing built-in effect preset save. Vocal channels are found by name only (Vox, Vocal, Double, Harmony, BV…).
+- Decision: Mastering reference comparison: only the existing Mix/Reference switch (`music.masteringReferenceAB`, reference playback unfinished, said in the tooltip); "Match LUFS / Width / Tone" not drawn (no such features).
+- Decision: commands in the Tools category so they are held from automation by category (commandMeta HELD list is outside Owns), like MIX-v3-snapshots.
+- Tier: Primary (CONSOLE switcher) / Secondary (workspace panel) / Rare (Ctrl K: Console: Mixing … Vocal — held)
+- Evidence: test/mixerV3Workspaces.test.tsx; planning/reports/MIX-v3-workspaces.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 named mix snapshot pills (MIX-v3-snapshots)
 - Task: MIX-v3-snapshots (MixerV3.png header "Verse A / Chorus B", Top-30 item 8)
 - Decision: named snapshots, Save, Compare, Update, Rename, Remove already exist (MX-8 Snapshots ▾, project-saved, one undo each). The V3 slice adds header pills for the first 4 saved mixes (instant recall via the same `recallSnapshotCommand`), the matching mix's pill selected, "+N" when more exist. No new store, no format change.

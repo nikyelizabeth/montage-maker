@@ -169,6 +169,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.monitorSpeakers',
     // MIX-v3-snapshots: save mix snapshot / recall next mix snapshot (existing mixerSnapshot commands; SnapshotPills registers both).
     'music.mixSnapshotSave', 'music.mixSnapshotNext',
+    // MIX-v3-workspaces: console workspaces (layout only; mixerConsole.tsx registers them on the Mix page).
+    'music.consoleMixing', 'music.consoleRecording', 'music.consoleMastering', 'music.consoleLive', 'music.consoleVocal',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

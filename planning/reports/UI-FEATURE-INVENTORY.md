@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 550
+- commands: 555
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 299
+- commandSearchOnly: 304
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -145,6 +145,11 @@ New features must be added to the registry (so they appear here, in menus and in
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Console: Mixing | music.consoleMixing | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Console: Recording | music.consoleRecording | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Console: Live | music.consoleLive | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Console: Vocal | music.consoleVocal | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Recall next mix snapshot | music.mixSnapshotNext | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
@@ -630,7 +635,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 299 of 550 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 304 of 555 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -762,6 +767,11 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.mixerCollapseSections (Collapse mixer strip sections)
   - music.mixerEqBypass (Bypass EQ on selected strips)
   - music.mixerFindChannel (Find mixer channel…)
+  - music.consoleMixing (Console: Mixing)
+  - music.consoleRecording (Console: Recording)
+  - music.consoleMastering (Console: Mastering)
+  - music.consoleLive (Console: Live)
+  - music.consoleVocal (Console: Vocal)
   - music.mixerChannelNav (Show or hide mixer channel list)
   - music.mixerPinSelected (Pin or unpin selected mixer strips)
   - music.modulation (Modulation…)

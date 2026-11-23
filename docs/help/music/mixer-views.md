@@ -81,6 +81,20 @@ Turn it on with **Mixer view options › Channel list** or **Ctrl K › Show or 
 
 Select one or more strips and use **Ctrl K › Pin or unpin selected mixer strips**. Pinned strips stay at the left edge while the other strips scroll. Run it again to unpin them. Pins last for this session.
 
+## Console workspaces
+
+The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layout for the job you are doing: **Mixing** (the default), **Recording**, **Mastering**, **Live**, and under **More**, **Vocal**. Switching only changes what the console shows: no level, mute, route or effect changes, nothing is added to Undo, and the export stays the same. Your choice is remembered for your profile. You can also switch with **Ctrl K › Console: Mixing** (or Recording, Mastering, Live, Vocal).
+
+| Workspace | What it adds under the strips |
+| --- | --- |
+| **Mixing** | Nothing: the full console. The channel list is off. |
+| **Recording** | **Punch**, **Punch in**, **Punch out**, **Record source…**, **Recorder & inputs…** (opens Tools) and **Talkback**. Cue 1–4 stay on the monitoring bar; arm tracks with **R** on each strip. |
+| **Mastering** | The master's effect chain in order (bypassed effects are marked), **Effects on Master…**, **Mix / Reference** and **Mastering tools…**. The loudness card stays beside the Master strip. |
+| **Live** | Larger **M**, **S** and **R** buttons, the channel list, and **mix focus**: the Add row and the overview row step aside (**Esc** or **Exit focus** goes back to the workspace you came from). **Scenes** are your saved mixes (see [mixer snapshots](mixer-snapshots.md)): click one to recall it (one undo step), **+ Scene** saves the current mix. **Bank** buttons jump to channels 1–8, 9–16 and so on. |
+| **Vocal** | The channel list, a button for each vocal channel (names with Vox, Vocal, Lead vocal, Double, Harmony, BV…) and **Vocal chain…**, which opens the inserts of the selected channel. Effect presets are in each effect's editor. |
+
+**Production**, **Drum** and **Video Audio** in **More** and **Control surface** in Live are not built yet; they are shown greyed out. Switching back to **Mixing**, **Recording** or **Mastering** turns the channel list off; **Live** and **Vocal** turn it on. You can still turn it on or off inside any workspace.
+
 ## Deleting a group or return track
 
 Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.

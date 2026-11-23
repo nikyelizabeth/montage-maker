@@ -68,6 +68,27 @@
 /* MIX-v3-snapshots: named mix pills (MixerV3.png "Verse A / Chorus B"); the matching mix uses the shared selected button state. */
 .mixer .mx-snap-pills { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .mixer .mx-snap-pills .mx-snap-pill { white-space: nowrap; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+/* MIX-v3-workspaces: CONSOLE switcher (MixerV3*.png header), mix focus banner (Live) and the workspace panel under the strips.
+   Layout only; the selected workspace uses the shared selected button state. */
+.mixer .mx-console { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.mixer .mx-console-label { margin-right: 4px; letter-spacing: 0.06em; font-weight: 600; }
+.mixer .mx-console-btn { white-space: nowrap; }
+.mixer .mx-console-more > summary { list-style: none; white-space: nowrap; }
+.mixer .mx-console-more > summary::-webkit-details-marker { display: none; }
+.mixer .mx-console-more > summary.is-selected { border-color: var(--accent); color: var(--text); }
+.mixer .mx-focus-banner { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-focus-banner > .small { flex: 1 1 auto; min-width: 0; }
+.mixer .mx-focus-tag { padding: 0 6px; border-radius: 3px; font-size: var(--font-xs); font-weight: 700; color: var(--accent-fg); background: var(--accent); }
+.mixer .mx-console-panel { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-console-head { margin: 0; font-size: var(--font-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mixer .mx-console-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.mixer .mx-console-chain { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--font-sm); }
+.mixer .mx-console-chain > li { padding: 2px 6px; border: 1px solid var(--border); border-radius: 3px; }
+.mixer .mx-console-chain > li.is-bypassed { color: var(--muted); border-style: dashed; }
+/* Live: large M/S/R on every strip (MixerV3-live.png); hit targets grow, the strip layout stays the same. */
+.mixer.mx-big .mx-strip .mu-toggles { gap: 3px; }
+.mixer.mx-big .mx-strip .mu-toggle { min-width: 32px; height: 32px; font-size: var(--font-md); }
+.mixer.mx-big.narrow .mx-strip .mu-toggle { min-width: 26px; height: 30px; }
 /* Meter bridge loudness card beside the Master strip (mixerViews.tsx): same card surface as the strips, values in a tight grid. */
 .mixer .mx-board > .mx-loudness { flex: none; width: 96px; --strip-color: var(--accent); }
 .mixer.docked .mx-board > .mx-loudness { width: 72px; padding: 0 3px 4px; }
