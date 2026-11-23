@@ -5033,15 +5033,46 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 .quick-pane[data-n='5'] {
   max-width: 720px;
 }
-@media (min-width: 1500px) {
-  /* Steps 1 and 2 side by side. */
-  .quick[data-step='1'] .quick-pane[data-n='2'],
-  .quick[data-step='2'] .quick-pane[data-n='1'] {
-    display: flex;
-  }
-  .quick-pane[data-n='2'] {
-    flex: 0 0 440px;
-  }
+/* FIX-ui-owner-pass-studios: only the current step is shown at every width (the side-by-side step 2 column is gone),
+   so the media grid of step 1 uses the whole page. Standard page gutter keeps content off the window edge. */
+.quick-pane[data-n='2'] {
+  max-width: 720px;
+}
+.steps,
+.quick-body,
+.quick-nav {
+  padding-inline: var(--space-7);
+}
+.quick-pane {
+  box-sizing: border-box;
+}
+/* Item length rows: value and unit on one row with a sensible width, not a full-width input with the unit below. */
+.quick-pane .settings .field input {
+  width: 88px;
+  flex: 0 0 auto;
+}
+.quick-pane .settings .field select {
+  width: auto;
+  flex: 0 1 180px;
+  min-width: 0;
+}
+.documents-tools > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--font-sm);
+  margin: var(--space-4) 0;
+}
+/* Toggles read as pressed (accent border + soft fill) with normal text, not dim orange on dark. */
+.documents-tools .ui-btn.is-selected {
+  color: var(--text);
+  background: var(--state-selected);
+  border-color: var(--accent);
+}
+.documents-workspace {
+  box-sizing: border-box;
+  padding: var(--space-5) var(--space-7);
+  min-width: 0;
+  overflow: auto;
 }
 .pane-media > .section.open,
 .pane-preview > .section.open,
