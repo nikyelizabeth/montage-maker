@@ -245,7 +245,7 @@ export class AudioRenderJobs {
    * together: cancelling any one cancels the rest and deletes the stems already finished; a failing one cancels the stems still queued
    * (finished files stay, the Jobs list shows which one failed). Nothing is queued when one item is refused.
    */
-  addBatch(items: RenderJobParams[]): { ok: true; ids: string[] } | { ok: false; error: string } {
+  addBatch(items: RenderJobParams[], onAllDone?: () => Promise<void>): { ok: true; ids: string[] } | { ok: false; error: string } {
     const batch = randomUUID()
     const ids: string[] = []
     for (const p of items) {
@@ -256,7 +256,26 @@ export class AudioRenderJobs {
       }
       ids.push(r.id)
     }
+    if (onAllDone) this.afterBatch(batch, ids, onAllDone)
     return { ok: true, ids }
+  }
+
+  /**
+   * POST-delivery-wiring (manifest hook only): runs `fn` after the last job of the batch, and only when every job finished. A cancelled
+   * or failed batch never calls it. A failing hook never fails the stems: it adds a warning to the last job instead.
+   */
+  private afterBatch(batch: string, ids: string[], fn: () => Promise<void>): void {
+    this.chain = this.chain.then(async () => {
+      const mine = this.jobs.filter((j) => j.batch === batch)
+      if (!mine.length || !mine.every((j) => j.status === 'done')) return
+      try {
+        await fn()
+      } catch (err) {
+        const last = mine.find((j) => j.id === ids[ids.length - 1]) ?? mine[mine.length - 1]!
+        last.warnings = [...(last.warnings ?? []), `The delivery manifest could not be written: ${err instanceof Error ? err.message : String(err)}`]
+        this.changed()
+      }
+    }).catch(() => undefined)
   }
 
   private cancelBatch(batch: string): void {

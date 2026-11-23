@@ -38,6 +38,8 @@ import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
+import { writeDmeManifest } from './dmeManifest'
+import { planDmeDelivery } from '../shared/music/dmeDelivery'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState, type WireRack } from '../shared/audioProtocol'
@@ -491,8 +493,32 @@ async function startStemRender(c: StemRenderStart): Promise<unknown> {
     files.push(stemTarget)
     items.push(made.job)
   }
-  const batch = renderJobs(c.s.service).addBatch(items)
+  // POST-delivery-wiring: a DME delivery also gets its manifest (names, roles, sizes, SHA-256) once every stem is written. The first
+  // format's stems only (the extra formats are copies); the manifest never changes a render key.
+  const manifestHook = stemsAsk.mode === 'dme' ? dmeManifestHook(c, folder, plan.slice(0, plan.length / renderFormatRequests(c.request).length), files) : undefined
+  const batch = renderJobs(c.s.service).addBatch(items, manifestHook)
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
+/** POST-delivery-wiring: the after-batch step that writes the DME manifest (sealed for a protected project, plain otherwise). */
+function dmeManifestHook(c: StemRenderStart, folder: string, mainPlan: { stem: { file: string }; file: string }[], files: string[]): () => Promise<void> {
+  const { domain } = c
+  return async () => {
+    const delivery = planDmeDelivery(c.section, 'Mix', containerExtension(c.container), { includeMaster: c.request.stems?.master === true })
+    const written: Record<string, string> = {}
+    mainPlan.forEach((it, i) => { written[it.stem.file] = files[i]! })
+    await writeDmeManifest({
+      folder, plan: delivery, files: written, sealed: !!domain,
+      meta: { title: 'Mix', sampleRate: c.section.sampleRate, format: containerLabel(c.container) },
+      openSink: async (target) => {
+        if (!domain) return plainSink(target)
+        await registerProtectedAudioOutput(domain, target)
+        const key = protectedAudioKey(domain)
+        if (!key) throw new Error('Unlock this audio protection domain to write the manifest.')
+        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+      }
+    })
+  }
 }
 
 /**
