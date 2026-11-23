@@ -52,6 +52,41 @@ function sampleTex(t: Texture, u: number, v: number): [number, number, number, n
   return [SRGB_TO_LINEAR[t.data[i]], SRGB_TO_LINEAR[t.data[i + 1]], SRGB_TO_LINEAR[t.data[i + 2]], t.data[i + 3] / 255]
 }
 
+/** Linear (non-colour) data sample, 0..1 per channel (normal / occlusion maps). */
+function sampleTexLinear(t: Texture, u: number, v: number): [number, number, number] {
+  const fu = u - Math.floor(u)
+  const fv = v - Math.floor(v)
+  const x = Math.min(t.width - 1, Math.floor(fu * t.width))
+  const y = Math.min(t.height - 1, Math.floor(fv * t.height))
+  const i = (y * t.width + x) * 4
+  return [t.data[i] / 255, t.data[i + 1] / 255, t.data[i + 2] / 255]
+}
+
+/**
+ * Normal from a tangent-space map. Tangent = dP/du, bitangent = -dP/dv (v runs down the image, +Y in the map is up),
+ * both made orthogonal to the surface normal. A triangle with degenerate UVs keeps the surface normal.
+ */
+function perturbNormal(tri: WorldTri, N: Vec3, uv: [number, number], tex: Texture, scale: number): Vec3 {
+  if (!tri.uv) return N
+  const p = tri.p
+  const e1: Vec3 = [p[3] - p[0], p[4] - p[1], p[5] - p[2]]
+  const e2: Vec3 = [p[6] - p[0], p[7] - p[1], p[8] - p[2]]
+  const du1 = tri.uv[2] - tri.uv[0], dv1 = tri.uv[3] - tri.uv[1]
+  const du2 = tri.uv[4] - tri.uv[0], dv2 = tri.uv[5] - tri.uv[1]
+  const r = du1 * dv2 - du2 * dv1
+  if (Math.abs(r) < 1e-12) return N
+  const T0: Vec3 = [(e1[0] * dv2 - e2[0] * dv1) / r, (e1[1] * dv2 - e2[1] * dv1) / r, (e1[2] * dv2 - e2[2] * dv1) / r]
+  const dPdv: Vec3 = [(e2[0] * du1 - e1[0] * du2) / r, (e2[1] * du1 - e1[1] * du2) / r, (e2[2] * du1 - e1[2] * du2) / r]
+  const d = dot(N, T0)
+  const T = normalize([T0[0] - N[0] * d, T0[1] - N[1] * d, T0[2] - N[2] * d])
+  if (len(T) < 1e-9) return N
+  let B = cross(N, T)
+  if (dot(B, dPdv) > 0) B = [-B[0], -B[1], -B[2]] // keep B along -dP/dv
+  const s = sampleTexLinear(tex, uv[0], uv[1])
+  const nx = (s[0] * 2 - 1) * scale, ny = (s[1] * 2 - 1) * scale, nz = s[2] * 2 - 1
+  return normalize([T[0] * nx + B[0] * ny + N[0] * nz, T[1] * nx + B[1] * ny + N[1] * nz, T[2] * nx + B[2] * ny + N[2] * nz])
+}
+
 /** Moller-Trumbore, any hit in (eps, maxT). */
 function occluded(tris: WorldTri[], o: Vec3, d: Vec3, maxT: number): boolean {
   for (let k = 0; k < tris.length; k++) {
@@ -111,7 +146,6 @@ export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
     const mesh = ev.meshes[meshId]
     const mat = el.layer.material ?? DEFAULT_MATERIAL
     for (const u of mat.unsupported ?? []) if (!notes.includes(`unsupported: ${u}`)) notes.push(`unsupported: ${u}`)
-    if (mat.normalTexture && !notes.includes('normalTexture is not rendered by the CPU reference yet')) notes.push('normalTexture is not rendered by the CPU reference yet')
     const w = el.world
     const inv = invert(w)
     const nm = (n: Vec3): Vec3 => (inv ? normalize([inv[0] * n[0] + inv[1] * n[1] + inv[2] * n[2], inv[4] * n[0] + inv[5] * n[1] + inv[6] * n[2], inv[8] * n[0] + inv[9] * n[1] + inv[10] * n[2]]) : normalize(n))
@@ -167,6 +201,8 @@ export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
     const m = tri.mat
     let N = Nin
     if (!front) N = [-N[0], -N[1], -N[2]]
+    const Ng = N // geometric normal: shadow-ray offset stays on the real surface
+    if (m.normalTexture && uv) N = perturbNormal(tri, N, uv, m.normalTexture, m.normalScale ?? 1)
     let base: [number, number, number, number] = [m.baseColor[0], m.baseColor[1], m.baseColor[2], m.baseColor[3]]
     if (m.baseColorTexture && uv) {
       const s = sampleTex(m.baseColorTexture, uv[0], uv[1])
@@ -181,11 +217,18 @@ export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
     const F0: Vec3 = [0.04 * (1 - metallic) + base[0] * metallic, 0.04 * (1 - metallic) + base[1] * metallic, 0.04 * (1 - metallic) + base[2] * metallic]
     const NdotV = Math.max(dot(N, V), 1e-4)
     let r = m.emissive[0], g = m.emissive[1], b = m.emissive[2]
+    if (m.emissiveTexture && uv) {
+      const e = sampleTex(m.emissiveTexture, uv[0], uv[1])
+      r *= e[0]
+      g *= e[1]
+      b *= e[2]
+    }
+    const aoTex = m.occlusionTexture && uv ? sampleTexLinear(m.occlusionTexture, uv[0], uv[1])[0] : 1
     for (const el of ev.lights) {
       const li = el.light
       const lc = li.color
       if (li.kind === 'ambient') {
-        const s = el.intensity * Math.min(1, Math.max(0, m.occlusion)) * (1 - metallic)
+        const s = el.intensity * Math.min(1, Math.max(0, m.occlusion)) * aoTex * (1 - metallic)
         r += base[0] * lc[0] * s
         g += base[1] * lc[1] * s
         b += base[2] * lc[2] * s
@@ -220,7 +263,7 @@ export function renderCpu(ev: EvaluatedScene, opts: RenderOptions): CpuRender {
       const NdotL = dot(N, Lv)
       if (NdotL <= 0 || rad <= 0) continue
       if (li.castShadow && shadowTris.length) {
-        const o: Vec3 = [P[0] + N[0] * 1e-3, P[1] + N[1] * 1e-3, P[2] + N[2] * 1e-3]
+        const o: Vec3 = [P[0] + Ng[0] * 1e-3, P[1] + Ng[1] * 1e-3, P[2] + Ng[2] * 1e-3]
         if (occluded(shadowTris, o, Lv, maxT - 2e-3)) continue
       }
       const Hh = normalize([Lv[0] + V[0], Lv[1] + V[1], Lv[2] + V[2]])

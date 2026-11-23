@@ -132,10 +132,37 @@ test('PBR: metallic changes the look; mask discards; blend composes', () => {
 })
 
 test('unsupported features are reported visibly', () => {
-  const s = base({ layers: [{ id: 'a', transform: tx(), meshId: 'quad', material: { ...baseMat(), unsupported: ['KHR_materials_clearcoat'], normalTexture: { width: 1, height: 1, data: new Uint8Array(4) } } }] })
+  const s = base({ layers: [{ id: 'a', transform: tx(), meshId: 'quad', material: { ...baseMat(), unsupported: ['KHR_materials_clearcoat'] } }] })
   const r = renderCpu(evalScene(s, 0), { width: 8, height: 8 })
   assert.ok(r.notes.some((n) => /KHR_materials_clearcoat/.test(n)))
-  assert.ok(r.notes.some((n) => /normalTexture/.test(n)))
+  const withMaps = base({ layers: [{ id: 'a', transform: tx(), meshId: 'quad', material: { ...baseMat(), normalTexture: { width: 1, height: 1, data: new Uint8Array(4) } } }] })
+  assert.ok(!renderCpu(evalScene(withMaps, 0), { width: 8, height: 8 }).notes.some((n) => /normalTexture/.test(n)), 'normal maps are rendered now')
+})
+
+test('texture maps: normal, occlusion and emissive change the CPU frame as specified', () => {
+  const uvQuad = { ...quad, uvs: [0, 1, 1, 1, 1, 0, 0, 0] } // v down: bottom row of the quad has v = 1
+  const tex = (r: number, g: number, b: number) => ({ width: 1, height: 1, data: new Uint8Array([r, g, b, 255]) })
+  const frame = (material: object, lights?: Light3D[]) => {
+    const s = base({ meshes: { quad: uvQuad }, layers: [{ id: 'a', transform: tx(), meshId: 'quad', material: { ...baseMat(), ...material } }], ...(lights ? { lights } : {}) })
+    return px(renderCpu(evalScene(s, 0), { width: 16, height: 16 }), 8, 8)
+  }
+  const plain = frame({})
+  const flat = frame({ normalTexture: tex(128, 128, 255) })
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(plain[i] - flat[i]) <= 2, `flat map keeps the shading (${plain} vs ${flat})`)
+  // +X-leaning map: the surface turns away from the head-on light, so it is darker; scale 0 cancels the tilt
+  const tilted = frame({ normalTexture: tex(255, 128, 128) })
+  assert.ok(tilted[0] < plain[0], `tilted ${tilted} darker than ${plain}`)
+  const cancelled = frame({ normalTexture: tex(255, 128, 128), normalScale: 0 })
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(plain[i] - cancelled[i]) <= 2)
+  // same input twice = same bytes
+  assert.deepEqual(frame({ normalTexture: tex(255, 128, 128) }), tilted)
+  // occlusion darkens the ambient term only
+  const amb = [light({ id: 'amb', kind: 'ambient', intensity: 1 })]
+  assert.ok(frame({ occlusionTexture: tex(0, 0, 0) }, amb)[0] < frame({}, amb)[0])
+  assert.deepEqual(frame({ occlusionTexture: tex(0, 0, 0) }), plain, 'no ambient light: unchanged')
+  // emissive texture tints the emissive factor
+  const em = frame({ emissive: [1, 1, 1], emissiveTexture: tex(255, 0, 0) }, [])
+  assert.ok(em[0] > 200 && em[1] < 20, `emissive ${em}`)
 })
 
 test('camera: focal length wins over fov; DOF blurs out-of-focus depth only', () => {

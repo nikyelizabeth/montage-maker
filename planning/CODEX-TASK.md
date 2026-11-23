@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: 3bff8ce14 3D-scene-render-b CP1 project format (CP2 commit follows)
+Last commit: CP3 commit (after ea892e087 CP2, 3bff8ce14 CP1); full npm test 7157/0 fail, build OK, MAP regenerated
 Done: CP1 (Layer.threeD + KF 3D channels posZ/rotX/rotY/camFov + compositing3d stamp; test/scene3dProject.test.ts 5/5); CP2 (src/shared/vor/scene3dOps.ts, declared not merged into OPERATIONS like grade ops; vor.test.ts 18/18)
-Next action: CP3 CPU normal/occlusion/emissive textures in src/shared/scene3d (types.ts, cpu/rasterize.ts); CP4 GPU only after manager records G-GPU approval.
+Next action: CP4 WebGL2 GPU path ONLY once the manager records the G-GPU additive brief approval (not recorded yet); CP3 done (normal/occlusion/emissive on CPU).
 Failing: none
 Files in progress (uncommitted): none
 

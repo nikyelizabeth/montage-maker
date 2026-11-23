@@ -32,3 +32,4 @@ PLACEHOLDER
 2026-11-22 | PREP-1.8.2 | Claude | (see git log) | done | Agent: Claude; version 1.8.2 in package.json + lock, static checks only, no dep changes, no live install
 2026-11-22 | VAR-core | Claude | (see git log) | done | Agent: Claude; variations overlay+resolver+shared conflicts+sealed persistence (additive, no version bump); typecheck clean, variations 11/11, conflicts 2/2, related 58/58
 2026-11-22 | 3D-scene-render | Claude | (see git log) | partial | Agent: Claude; pure-TS scene3d core + CPU rasteriser (eval, parenting, cameras/DOF, lights/shadows, PBR, alpha modes); typecheck clean, scene3d 13/13; project fields, VOR, textures, GPU (awaits G-GPU) -> 2150a10b
+2026-11-22 | 3D-scene-render-b | Claude | (see git log) | partial | Agent: Claude; CP1 Layer.threeD + 3D KF channels + compositing3d stamp, CP2 VOR scene3d ops, CP3 CPU normal/occlusion/emissive; npm test 7157/0 fail, build OK; CP4 GPU waits for G-GPU approval

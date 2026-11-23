@@ -36,9 +36,14 @@ export interface Material {
   alphaCutoff: number
   doubleSided: boolean
   baseColorTexture?: Texture
-  /** Declared so the schema is complete; the CPU reference does not sample it yet (reported in `unsupported`). */
+  /** Tangent-space normal map (linear RGB, +Y up in the image, glTF convention); tangents come from the UVs per triangle. */
   normalTexture?: Texture
+  /** Scales the map's x/y (glTF `scale`); default 1. */
   normalScale?: number
+  /** Ambient occlusion map: red channel, linear; multiplies the ambient term together with `occlusion`. */
+  occlusionTexture?: Texture
+  /** sRGB colour texture multiplied with `emissive` (glTF emissiveFactor x emissiveTexture). */
+  emissiveTexture?: Texture
   /** Extensions / features the importer saw but this renderer does not implement. Shown to the user, never dropped. */
   unsupported?: string[]
 }
