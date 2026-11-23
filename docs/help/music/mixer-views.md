@@ -59,6 +59,10 @@ Open **Views**, then click **Show**, **Rename** or **Delete** next to the view. 
 
 Showing a view never changes a level, a mute or a track. Hidden strips keep playing and are still in the export.
 
+## Deleting a group or return track
+
+Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.
+
 ## Limits
 
 - Views are kept in your profile, not in the project. A view saved in one project hides only strips that exist in the project you show it in.

@@ -70,12 +70,8 @@ import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
 import { CLIP_GAIN_LANE_LABS_ID, ClipGainLane } from './ClipGainLane'
 import { AddTrackButton, EmptyAddTrackPrimaries } from './AddTrackButton'
 import { Dialog } from '../../ui/Dialog'
-import {
-  cancelPendingRemoveTrack,
-  confirmPendingRemoveTrack,
-  requestRemoveTrack,
-  usePendingRemoveTrack
-} from '../../store/musicRemoveTrack'
+import { requestRemoveTrack } from '../../store/musicRemoveTrack'
+import { RemoveTrackDialog } from './RemoveTrackDialog'
 import {
   ArrangementOverviewRow,
   ArrangementRulerRows,
@@ -222,7 +218,6 @@ function ArmButton({ track, locked, arm, ordinal }: { track: MusicSection['track
   )
 }
 
-const clipsWord = (n: number): string => (n === 1 ? 'clip' : 'clips')
 
 /** Samples in one beat at the first tempo of the section (120 BPM when it has none). */
 const firstTempoSamplesPerBeat = (section: MusicSection, sr: number): number => Math.round((60 / (section.tempoMap?.[0]?.bpm ?? 120)) * sr)
@@ -514,7 +509,6 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
   const labsClipMenuOn = (): boolean =>
     labsFlagEnabled(STRIP_SILENCE_LABS_ID) || labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)
-  const pendingRemove = usePendingRemoveTrack()
   const addTrackMenuItems = useMemo((): MenuItem[] => {
     if (!addTrackMenu) return []
     const after = addTrackMenu.afterTrackId
@@ -1456,34 +1450,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           onApply={applyTrackImport}
         />
       )}
-      {pendingRemove && (
-        <Dialog
-          title={`Delete “${pendingRemove.name}”?`}
-          size="S"
-          icon="warn"
-          danger={{ object: pendingRemove.name }}
-          onClose={cancelPendingRemoveTrack}
-          actions={
-            <>
-              <Button autoFocus data-testid="arr-delete-track-cancel" onClick={cancelPendingRemoveTrack}>Cancel</Button>
-              <Button
-                kind="danger"
-                data-testid="arr-delete-track-confirm"
-                onClick={() => {
-                  const why = confirmPendingRemoveTrack()
-                  if (why) setNote(why)
-                }}
-              >
-                Delete track
-              </Button>
-            </>
-          }
-        >
-          <p data-testid="arr-delete-track-msg">
-            This track has {pendingRemove.clips} {clipsWord(pendingRemove.clips)}. Delete removes the track and its clips from the arrangement (the audio files stay). Undo brings the track back.
-          </p>
-        </Dialog>
-      )}
+      <RemoveTrackDialog onRefused={setNote} />
     </div>
   )
 }

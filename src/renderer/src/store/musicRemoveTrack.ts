@@ -16,6 +16,13 @@ export function trackClipCount(section: MusicSection, trackId: string): number {
   return audio + midi
 }
 
+/** Routing a removal changes: tracks that played into a group (they go back to master) and sends into a return (they are dropped). */
+export function routingImpact(section: MusicSection, trackId: string): { tracks: number; sends: number } {
+  const tracks = section.tracks.filter((x) => x.id !== trackId && x.output?.to === trackId).length
+  const sends = section.tracks.reduce((n, x) => n + (x.sends ?? []).filter((v) => v.to === trackId).length, 0)
+  return { tracks, sends }
+}
+
 export function removeTrackNeedsConfirm(section: MusicSection, trackId: string): boolean {
   return trackClipCount(section, trackId) > 0
 }
@@ -27,7 +34,7 @@ export function runRemoveTrack(trackId: string): string | null {
   return why
 }
 
-export type PendingRemoveTrack = { id: string; name: string; clips: number }
+export type PendingRemoveTrack = { id: string; name: string; clips: number; kind: 'bus' | 'aux' | 'other'; routedTracks: number; sends: number }
 
 let pending: PendingRemoveTrack | null = null
 const listeners = new Set<() => void>()
@@ -42,8 +49,11 @@ export function requestRemoveTrack(section: MusicSection, trackId: string): stri
   const t = section.tracks.find((x) => x.id === trackId)
   if (!t) return 'No such track.'
   const clips = trackClipCount(section, trackId)
-  if (clips === 0) return runRemoveTrack(trackId)
-  pending = { id: t.id, name: t.name, clips }
+  const kind = t.type === 'bus' || t.type === 'aux' ? t.type : 'other'
+  // Group and return strips always ask: removing one changes the routing of other strips.
+  if (clips === 0 && kind === 'other') return runRemoveTrack(trackId)
+  const { tracks, sends } = routingImpact(section, trackId)
+  pending = { id: t.id, name: t.name, clips, kind, routedTracks: tracks, sends }
   emit()
   return null
 }

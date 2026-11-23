@@ -29,6 +29,8 @@ import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../.
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
+import { requestRemoveTrack } from '../../store/musicRemoveTrack'
+import { RemoveTrackDialog } from './RemoveTrackDialog'
 import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
@@ -434,7 +436,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
   )
 }
 
-function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
+function StripTools({ section, track, folded, pinIndex, setWhy, children }: { section: MusicSection; track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
   const [presetMode, setPresetMode] = useState<'save' | 'apply' | null>(null)
   return (
     <DetailsMenu className="mx-menu" data-testid="mixer-menu" summaryLabel={`Strip menu of ${track.name}`} summaryTitle="Details, style, note, hide and pin of this strip">
@@ -485,6 +487,11 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
           <Button className="mx-preset" data-testid="mixer-preset-apply" aria-label={`Apply a preset to ${track.name}`} title="Apply a saved preset to this strip (one undo step)" disabled={track.locked === true} onClick={() => setPresetMode('apply')}>Apply preset…</Button>
         </>
       )}
+      {track.type === 'bus' || track.type === 'aux' ? (
+        <Button className="mx-delete" kind="danger" data-testid="mixer-delete-track" disabled={track.locked === true || isViewWindow()} aria-label={`Delete ${track.type === 'bus' ? 'group' : 'return'} track ${track.name}`} title={track.type === 'bus' ? 'Delete this group track; its tracks go back to the master output (Undo restores it)' : 'Delete this return track; sends to it are removed (Undo restores them)'} onClick={() => setWhy(requestRemoveTrack(section, track.id))}>
+          {track.type === 'bus' ? 'Delete group track…' : 'Delete return track…'}
+        </Button>
+      ) : null}
       {presetMode ? <TrackPresetDialog mode={presetMode} trackId={track.id} trackName={track.name} onClose={() => setPresetMode(null)} /> : null}
       {children}
     </div>
@@ -659,7 +666,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       </div>
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {track.frozen ? <FrozenControl section={section} track={track} setWhy={setWhy} /> : null}
-      <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+      <StripTools section={section} track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
         {track.type !== 'folder' ? (
           <StripSnapshotAb section={section} trackId={track.id} trackName={track.name} locked={track.locked === true} />
         ) : null}
@@ -905,6 +912,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   }
   return (
     <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+      {docked ? null : <RemoveTrackDialog />}
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer</h3>
         {!docked ? (

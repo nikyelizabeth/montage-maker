@@ -1,51 +1,29 @@
 ﻿## STATE (updated 2026-11-22 by Claude)
-Last commit: see git log (NODE-comp UI + held commands)
-Done: CP1; core model/validate/evaluate/cache/layers mapping (nodecomp 11/11); node view UI (NodeCompPanel in Layers inspector, nodeEdit.ts pure edits, 4 held nodecomp.* commands, CSS, command-map doc, shortcut + inventory fixtures); nodecompEdit 5/5; gate suite (qaUi, shortcutSnapshot, automation, uiSecurity, commands, nodecomp*) 92/92
-Next action: none (NODE-comp done; UIREVIEW-NODE-comp queued in planning/queue). Harness nodecomp-ui.mjs ALL PASS, 7 theme shots, full npm test 7244 pass / 0 fail, build ok, report planning/reports/NODE-comp.md.
+Last commit: see git log (FIX-mixer-remove-group-return)
+Done: strip-menu Delete, confirm with routing counts, shared RemoveTrackDialog, tests, help line
+Next action: take Mirage + Light 1366x768 harness shots of the strip menu (follow-up 3600a-FIX-mixer-remove-shots)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: NODE-comp
+Id: FIX-mixer-remove-group-return
 Release: 1.8.4b
 Lane: A
-Model: opus
-Agents: claude,cursor
-Size: large
+Model: sonnet
+Agents: claude
+Size: small
 Overlap-ok: yes
-Depends: 3D-scene-render
-Owns: src/shared/nodecomp/ (new: model, layerâ†”node mapping, evaluator, per-node content-hash cache, README); src/renderer/src/components/nodecomp/ (node view UI); src/shared/commands.ts + menuModel.ts (node-view commands only); test/nodecomp*.test.ts; planning/app/shots/nodecomp-* via harness; docs/MAP.md if regenerated; planning/reports/NODE-comp.md
-Must-not-touch: 3D viewport/inspector files owned by 3D-UI; expression package (EXPR); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; second compositor process
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/nodecomp*.test.ts; fixtures: lossless layerâ†”node round-trip for supported set, node-only badge when unmappable, cache invalidation, CPU/GPU parity tolerances vs layer view; harness for UI; full suite before final if CSS/tokens
-Patent: none known
+Owns: src/renderer/src/components/music/Mixer.tsx (strip header/context menu only); src/renderer/src/store/musicRemoveTrack.ts; src/renderer/src/store/musicTrackCommands.ts; src/shared/music/model.ts (removeTrack op routing cleanup only); related tests + one harness check/shots
+Must-not-touch: native/; audio engine RT code; docs/automation/exposed-commands.json; lane B help files except the one Mixer help line; stable data
 
-# Goal
-Ship **node-based compositing** as an alternative **view** of the same compositing data: model, engine with per-node caching + GPU path/CPU fallback, and UI. Fold old 4998r/s/t. One evaluator; never a second compositing truth.
+## Why (owner report 2026-11-22 21:45)
+"Return and group in mixer don't have a way to remove them." Add group track / Add return track exist (music.addGroupTrack / music.addReturnTrack), and music.removeTrack can remove a track only if it is the selected track or the single picked strip; group (bus) and return (aux) strips have no visible Delete, so in practice they cannot be removed.
 
-# Acceptance
-- Supported layer stacks map losslessly to nodes and back; graphs that cannot show as layers open node-only with a clear badge.
-- Evaluator matches layer-view output within documented tolerances; cache keyed by content hash.
-- UI: create/connect/select/disable nodes; undoable; themes + taskbar-safe; Ctrl K commands.
-- Protected: node caches sealed; lock clears; decoy denied.
-- Feature flag respects `compositing3d` / compositing availability â€” no fake empty graph that claims AE parity.
-
-# Done when
-Tests + harness evidence; ready for UIREVIEW-NODE-comp.
-
-# Checkpoints
-1. Confirm Owns disjoint from 3D-UI / EXPR. Done when plan written.
-2. Implement model + engine + UI. Done when acceptance fixtures pass.
-3. Typecheck + tests + harness; commit.
-
-# Manager rules (1.8.4b 3D + node + expressions)
-- Additive only; protected plaintext forbidden; no GPL/AGPL; no OBS/libobs.
-- RT audio never waits; nothing in exposed-commands.json; decoy unchanged.
-- PREP asks manager for runner version; R Depends PREP + R-release-1.8.4.
-
-# Manager decisions
-- Merge 4998r/s/t; if overrun, split NODE+EXPR to 1.8.4d per 90-DEFERRED â€” never ship stub evaluator.
-
-## Manager notes
-- 3D-scene-render-b left CP4 (GPU) gated; build on the CPU/software path and keep GPU-only parts behind the same gate. Shared ui components; run test/ui/qaUi.test.ts before finishing.
+## Fix
+1. Give every group and return strip a visible way to remove it: a Delete item in the strip's header/"..." menu and right-click menu ("Delete group track..." / "Delete return track..."), and make Ctrl K "Delete track" / the Edit menu work when that strip is selected or picked.
+2. Routing safety: removing a group reroutes every track whose output was that group back to the master (or the group's own output); removing a return deletes all sends that target it. Show a confirm that names how many tracks/sends are affected; one Undo restores the track, its routing and sends exactly.
+3. No audio glitch: the removal goes through the normal command/op path (no RT-thread allocation changes).
+4. Tests: remove group with routed tracks (rerouted, undo restores), remove return with sends (sends gone, undo restores), remove from strip menu and from Ctrl K with picked strip. Harness shot of the strip menu (Mirage + Light) at 1366x768. Help: one line in the mixer help page.
+Shared ui components only; before finishing run test/ui/qaUi.test.ts test/shortcutSnapshot.test.ts test/automation.test.ts and the music mixer/routing tests; typecheck; full npm test once at the end. On-screen checks in the background or on desktop 2-4 only.
