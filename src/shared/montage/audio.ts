@@ -333,6 +333,36 @@ function subtract(taken: [number, number][], a: number, b: number): [number, num
   return out.filter(([x, y]) => y - x > 1e-4)
 }
 
+/** Join/scene-edge fades of a clip event (behaviour-preserving extraction). */
+function joinFades(o: { head: number; tail: number; w0: number; f0: number; frames: number; offF: number; F: number; st: { head: number; tail: number }; sf1: number; at: number }): Fade[] {
+  const { head, tail, w0, f0, frames, offF, F, st, sf1, at } = o
+  const fades: Fade[] = []
+  if (head > 0 && w0 === f0) fades.push({ type: 'in', start: 0, length: head / F })
+  if (tail > 0) fades.push({ type: 'out', start: (f0 + frames - tail - w0) / F, length: tail / F })
+  if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
+  if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
+  return fades
+}
+
+/** Shared-once: push only the parts of an event not already sounding (behaviour-preserving extraction). */
+function pushSharedPieces(
+  events: AudioEvent[],
+  taken: [number, number][],
+  base: AudioEvent,
+  span: { at: number; duration: number; rate: number; fades: Fade[] },
+  withEnd: (at: number, duration: number, fades: Fade[]) => Fade[]
+): void {
+  const { at, duration, rate, fades } = span
+  subtract(taken, at, at + duration).forEach(([x, y], k) => {
+    const shift = x - at
+    let src = base.in + shift * rate
+    if (base.loop) src %= base.loop
+    const f = fades.map((d) => ({ ...d, start: d.start - shift }))
+    const kfK = base.kfDb && shift ? volumeKeys({ volume: base.kfDb }, shift) : base.kfDb
+    events.push({ ...base, ...(kfK ? { kfDb: kfK } : {}), key: k ? `${base.key}#${k}` : base.key, at: x, in: src, duration: y - x, fades: withEnd(x, y - x, f) })
+  })
+}
+
 function take(taken: [number, number][], a: number, b: number): void {
   taken.push([a, b])
   taken.sort((p, q) => p[0] - q[0])
@@ -460,10 +490,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           let duration = (w1 - w0) / F
           let fades: Fade[] = []
           const { head, tail } = trims(ci)
-          if (head > 0 && w0 === f0) fades.push({ type: 'in', start: 0, length: head / F })
-          if (tail > 0) fades.push({ type: 'out', start: (f0 + frames - tail - w0) / F, length: tail / F })
-          if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
-          if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
+          fades = joinFades({ head, tail, w0, f0, frames, offF, F, st, sf1, at })
           const rate = clipSpeed(clip)
           let inPoint = (clip.audioFrom ? clip.audioFrom.in : clip.in ?? 0) + ((w0 - f0) / F) * rate
           const natural = item.naturalDuration ?? null
@@ -510,15 +537,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           // The same file already sounding (a mirror, or the same video in another panel) isn't heard twice.
           const taken = sharedTaken.get(item.path) ?? []
           sharedTaken.set(item.path, taken)
-          const pieces = subtract(taken, at, at + duration)
-          pieces.forEach(([x, y], k) => {
-            const shift = x - at
-            let src = base.in + shift * rate
-            if (base.loop) src %= base.loop
-            const f = fades.map((d) => ({ ...d, start: d.start - shift }))
-            const kfK = base.kfDb && shift ? volumeKeys({ volume: base.kfDb }, shift) : base.kfDb
-            events.push({ ...base, ...(kfK ? { kfDb: kfK } : {}), key: k ? `${base.key}#${k}` : base.key, at: x, in: src, duration: y - x, fades: withEnd(x, y - x, f) })
-          })
+          pushSharedPieces(events, taken, base, { at, duration, rate, fades }, withEnd)
           take(taken, at, at + duration)
         })
       }
