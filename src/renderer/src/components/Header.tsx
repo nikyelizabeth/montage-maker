@@ -341,13 +341,18 @@ export function Header(p: Props): React.JSX.Element {
     // FIX-NOTES-panel-review: the tight song-loaded Music Video bar moves Notes into More instead of dropping TIMECODE.
     ...(barFit.overflow.includes('notes')
       ? [{ label: 'Notes', checked: notesPanelState.open, onSelect: () => void runCommand('notes.togglePanel') } as MenuItem]
-      : [])
+      : []),
+    // OWNER-ui-fixes-mixer-studio: Save/Import/Text/Effects/Mixer that do not fit the Advanced bar stay in More.
+    ...buildHeaderOverflowMore([], p.mode, p.onMode, p.onEstimate, p.assistantOpen, p.onAssistant, layout.toolsOverflow, tools)
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
   // FIX-NOTES-panel-review #1: the Notes button is Primary on the Video, Music and Music Video bars at every width (budgeted
   // by studioBarLayout); it is also reachable from Tools > Notes and Ctrl K. Hidden while the project is locked.
   const notesButton = barFit.notes ? <HeaderNotesButton open={notesPanelState.open} /> : null
   const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
+  const advancedToolRow = (
+    <HeaderToolRow row={2} layoutToolsRow={layout.toolsRow} tools={tools} layoutTools={layout.tools} layoutToolLabels={layout.toolLabels} />
+  )
   const studioBar = (
     <HeaderMontageStudioBar
       pagePill={pagePillNull}
@@ -370,6 +375,8 @@ export function Header(p: Props): React.JSX.Element {
       notesButton={notesButton}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
+      toolRow={advancedToolRow}
+      layoutToolsLen={layout.tools.length}
     />
   )
   const playerQ = usePlayerQueue()

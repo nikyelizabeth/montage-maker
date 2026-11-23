@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { inspectorRegistry } from '../../../../shared/inspector'
 import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type MusicSource, type MusicTrack } from '../../../../shared/music/model'
-import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
+import { musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
 import { readEnvelope } from '../../../../shared/music/clipEnvelope'
@@ -9,9 +9,9 @@ import { clipAnchorCommand, clipEnvelopeCommand, clipGainCommand, duplicateClipC
 import { arrangementApplyGroupFades } from './ArrangementHandlers'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
-import { uiCmd, useUi } from '../../store/viewUi'
 import { Button, Select, Switch, TextField as UiTextField } from '../../ui'
-import { InspectorShell } from '../InspectorShell'
+import { EmptyState } from '../EmptyState'
+import type { EmptyModel } from '../../../../shared/emptyStates'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
 import { TransposeControls } from './TransposeControls'
@@ -27,7 +27,6 @@ import { labsFlagEnabled } from '../LabsSettingsSection'
 import { SAMPLE_PENCIL_LABS_ID } from '../../../../shared/music/samplePencil'
 import { RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
 import { musicCommandWithAutomationFollow } from '../../store/automationFollow'
-import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { getDocumentSerial } from '../../store/project'
@@ -47,14 +46,25 @@ import { ObjectPanner } from './ObjectPanner'
 import './musicInspector.css'
 
 /**
- * Inspector of the Music Studio (DAW-B9d): the song, the selected audio track, or the selected audio clip, in the same Inspector
- * shell as the video Inspector (categories, search, pins). Only what the music ops can change is editable; every field is committed
- * once (Enter or leaving the field) as one undo step. Docked in the Music workspace only.
+ * Lower-panel Clip / Song content for the Music Studio (DAW-B9d + OWNER-ui-fixes-music-lower-panel).
+ * Clip and Song are separate tabs: Song never appears under Clip, and the old General overview that only
+ * linked to Song is gone. Fields commit on Enter/blur as one undo step. Kinds stay registered for any
+ * shared Inspector surfaces that still read the music registry.
  */
 registerMusicInspector(inspectorRegistry)
 
-const OPEN = { quick: true, advanced: true }
 type Props = { section: MusicSection }
+/** Lower-panel Clip vs Song: each tab owns its own content (owner 2026-11-23 shots 12–13). */
+export type MusicInspectorPanel = 'clip' | 'song'
+
+const CLIP_EMPTY: EmptyModel = {
+  id: 'music-clip',
+  icon: '✂',
+  title: 'Select a clip',
+  text: 'Click a clip in the arrangement to edit its start, gain, fades and source here. Song tempo and time signature live in the Song tab.',
+  srText: 'No clip selected. Select a clip in the arrangement to edit clip properties.',
+  actions: []
+}
 
 /** A number committed on Enter or blur; Escape puts the old value back. */
 function NumberField({ label, value, min, max, step = 1, onCommit, testId }: { label: string; value: number; min?: number; max?: number; step?: number; onCommit: (v: number) => void; testId?: string }): React.JSX.Element {
@@ -227,32 +237,73 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
  */
 export { focusClipField } from './focusFields'
 
-export function MusicInspector({ section }: Props): React.JSX.Element {
-  const ui = useUi()
+export function MusicInspector({ section, panel = 'clip' }: Props & { panel?: MusicInspectorPanel }): React.JSX.Element {
   const sel = useMusicSelection()
-  const kind = musicKindOf(sel, section)
+  const selectionKind = musicKindOf(sel, section)
+  // Song tab: only song fields (no General overview that merely links to Song). Clip tab: never Song.
   // Take over the shared Inspector kind while the Music workspace shows this panel; give it back after.
   useEffect(() => {
     const before = getInspectorKind()
     return () => setInspectorKind(before)
   }, [])
-  useEffect(() => setInspectorKind(kind), [kind])
+  useEffect(() => {
+    if (panel === 'song') setInspectorKind('musicProject')
+    else if (selectionKind === 'audioClip' || selectionKind === 'midiNotes') setInspectorKind(selectionKind)
+  }, [panel, selectionKind])
   const clipId = sel.clips[sel.clips.length - 1]
   const clipFound = useMemo(() => section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === clipId), [section, clipId])
   const track = section.tracks.find((t) => t.id === sel.track)
   const midi = section.midi?.clips.find(c => c.id === sel.midi?.clipId)
-  const defs: Record<string, SectionDef> = {
-    [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
+  const hasClipSelection = Boolean(clipFound) || Boolean(midi && sel.midi)
+
+  if (panel === 'song') {
+    return (
+      <div className="music-inspector" data-testid="music-inspector" data-kind="musicProject" data-panel="song">
+        <h3 className="music-section-title">Song</h3>
+        <SongBody section={section} />
+      </div>
+    )
   }
-  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <><div className="inspector-fields" data-testid="inspector-track-notes"><TrackNotesButton track={track} surface="inspector" /></div><TrackBody track={track} format={section.master.format} /></> }
+
+  if (!hasClipSelection) {
+    return (
+      <div className="music-inspector" data-testid="music-inspector" data-kind="none" data-panel="clip">
+        <EmptyState model={CLIP_EMPTY} compact />
+      </div>
+    )
+  }
+
+  // Clip tab: show the selected clip (or MIDI notes) directly — no Song defs, no General overview tab.
+  if (midi && sel.midi && selectionKind === 'midiNotes') {
+    return (
+      <div className="music-inspector" data-testid="music-inspector" data-kind="midiNotes" data-panel="clip">
+        <h3 className="music-section-title">MIDI notes</h3>
+        <p className="muted small">{midiSelectionSummary(midi, sel.midi.noteIds ?? [])}</p>
+        <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi.noteIds.join(',')}`} clip={midi} ids={sel.midi.noteIds ?? []} serial={getDocumentSerial()} />
+      </div>
+    )
+  }
+
   if (clipFound) {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
-    defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }
+    return (
+      <div className="music-inspector" data-testid="music-inspector" data-kind="audioClip" data-panel="clip">
+        <h3 className="music-section-title">Clip</h3>
+        <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} />
+        {track ? (
+          <>
+            <h3 className="music-section-title">{track.name}</h3>
+            <div className="inspector-fields" data-testid="inspector-track-notes"><TrackNotesButton track={track} surface="inspector" /></div>
+            <TrackBody track={track} format={section.master.format} />
+          </>
+        ) : null}
+      </div>
+    )
   }
-  if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: midiSelectionSummary(midi, sel.midi?.noteIds ?? []), open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
+
   return (
-    <div className="music-inspector" data-testid="music-inspector" data-kind={kind}>
-      <InspectorShell defs={defs} ids={Object.values(MUSIC_SECTIONS)} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+    <div className="music-inspector" data-testid="music-inspector" data-kind="none" data-panel="clip">
+      <EmptyState model={CLIP_EMPTY} compact />
     </div>
   )
 }

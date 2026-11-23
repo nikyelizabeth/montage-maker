@@ -3,7 +3,7 @@
   "counts": {
     "commands": 586,
     "menuEntries": 260,
-    "withShortcut": 138,
+    "withShortcut": 140,
     "localShortcuts": 159,
     "commandSearchOnly": 334,
     "dynamicMenus": 4,
@@ -9624,7 +9624,7 @@
       "shortLabel": null,
       "category": "Playback",
       "menus": [],
-      "shortcut": null,
+      "shortcut": "Home",
       "also": [],
       "scope": "music",
       "local": false,
@@ -9648,6 +9648,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -9671,7 +9672,7 @@
       "menus": [
         "Edit > Playback > Record MIDI on the selected track"
       ],
-      "shortcut": null,
+      "shortcut": "R",
       "also": [],
       "scope": "music",
       "local": false,
@@ -9698,6 +9699,7 @@
       "primaryLocation": "Music transport",
       "secondaryAccess": [
         "menu",
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [

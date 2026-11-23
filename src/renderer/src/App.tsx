@@ -1093,10 +1093,23 @@ export default function App(): React.JSX.Element {
   // Theme and accent: the open profile's choice; before unlock (or with no settings) the neutral default, never the profile's own.
   useAppearance(settings?.ui.appearance, unlocked && !!settings)
   const motion = settings?.ui.motion
+  const a11yReduce = settings?.ui.appearance?.reduceMotion
   useEffect(() => {
-    if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
-    else delete document.documentElement.dataset.motion
-  }, [motion])
+    const root = document.documentElement
+    // Accessibility Always/Never owns data-motion when set; otherwise App ui.motion (or OS via CSS).
+    if (a11yReduce === true) {
+      root.dataset.motion = 'reduce'
+      root.dataset.reduceMotion = 'true'
+      return
+    }
+    if (a11yReduce === false) {
+      root.dataset.motion = 'full'
+      root.dataset.reduceMotion = 'false'
+      return
+    }
+    if (motion === 'reduce' || motion === 'full') root.dataset.motion = motion
+    else delete root.dataset.motion
+  }, [motion, a11yReduce])
   const hoverPref = settings?.ui.hoverPreview
   useEffect(() => {
     const apply = (): void => setHoverAutoplay(hoverPref !== 'off' && !reducedMotion())

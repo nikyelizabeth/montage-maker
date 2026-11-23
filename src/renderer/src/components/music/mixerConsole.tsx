@@ -8,7 +8,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { mixSnapshotsUnreadable, recallSnapshotCommand } from '../../../../shared/music/mixerSnapshot'
-import { Button } from '../../ui'
+import { Button, SegmentedControl } from '../../ui'
 import { DetailsMenu } from '../../ui/DetailsMenu'
 import { registerCommands, runCommand } from '../../store/commands'
 import { musicCommand } from '../../store/musicEdits'
@@ -85,26 +85,29 @@ export function useConsoleCommands(active: boolean): void {
   }, [active])
 }
 
-/** Header CONSOLE switcher (MixerV3.png): Mixing · Recording · Mastering · Live · More ▾ (Vocal; later consoles as labels). */
+/** Header CONSOLE switcher (MixerV3.png): Mixing · Recording · Mastering · Live as a shared SegmentedControl; More ▾ (Vocal; later consoles as labels). */
 export function ConsoleSwitcher(): React.JSX.Element {
   const st = useMixerConsole()
   const inMore = MORE_CONSOLES.includes(st.id)
+  const primary = inMore ? null : st.id
   return (
     <span className="mx-console" role="group" aria-label="Console workspace" data-testid="mixer-console" data-console={st.id}>
-      <span className="mx-console-label small muted" aria-hidden="true">CONSOLE</span>
-      {PRIMARY_CONSOLES.map((id) => {
-        const c = consoleLayout(id)
-        return (
-          <Button key={id} kind="ghost" className="mx-console-btn" data-testid={`mixer-console-${id}`} selected={st.id === id} title={`${c.title}. Layout only: no level or route changes.`} onClick={() => setMixerConsole(id)}>
-            {c.label}
-          </Button>
-        )
-      })}
+      <SegmentedControl
+        showLabel
+        label="CONSOLE"
+        className="mx-console-seg"
+        value={primary}
+        onChange={(id) => setMixerConsole(id)}
+        items={PRIMARY_CONSOLES.map((id) => {
+          const c = consoleLayout(id)
+          return { id, label: c.label, title: `${c.title}. Layout only: no level or route changes.`, testId: `mixer-console-${id}` }
+        })}
+      />
       <DetailsMenu
         className="mx-menu mx-console-more"
         data-testid="mixer-console-more"
-        summaryClassName={`btn mx-console-btn${inMore ? ' is-selected' : ''}`}
-        summary={inMore ? `${consoleLayout(st.id).label} ▾` : 'More ▾'}
+        summaryClassName={`btn mx-console-btn mx-more-sum${inMore ? ' is-selected' : ''}`}
+        summary={inMore ? <>{consoleLayout(st.id).label} <span aria-hidden="true">▾</span></> : <>More <span aria-hidden="true">▾</span></>}
         summaryLabel="More console workspaces"
         summaryTitle="More console workspaces"
       >
@@ -189,7 +192,11 @@ export function ConsolePanel(p: { section: MusicSection; channels: readonly Cons
       <section className="mx-console-panel" data-testid="mixer-console-panel" data-console="mastering" aria-label="Mastering console">
         {head('Master chain')}
         <ol className="mx-console-chain" data-testid="mixer-master-chain">
-          {chain.length === 0 ? <li className="small muted">No effects on the master yet</li> : chain.map((x, i) => (
+          {chain.length === 0 ? (
+            <li className="small muted" data-testid="mixer-master-chain-empty">
+              No effects on the master yet. Use Effects on Master… to add inserts, or open Mastering tools.
+            </li>
+          ) : chain.map((x, i) => (
             <li key={x.id} className={x.bypass ? 'is-bypassed' : undefined}>{i + 1} · {INSERT_NAMES[x.type] ?? x.type}{x.bypass ? ' (bypassed)' : ''}</li>
           ))}
         </ol>

@@ -1,3 +1,16 @@
+/* OWNER-ui-fixes-music-lower-panel: shared inset for every tab (matches .lower-tabs / music-inspector). */
+.lower-panel-body {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: max(12px, var(--font-sm));
+}
+.lower-panel-body .music-inspector {
+  /* Body already insets; avoid double padding from the older music-inspector rule. */
+  padding-inline: 0;
+}
+
 /* FIX-OWNER-music-mixer-tools-resize: lower body height must follow --lower-h (styles.css had height:auto + flex grow). */
 .music-main > .lower-panel[data-open='true'] {
   flex: 0 0 auto;

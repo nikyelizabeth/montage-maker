@@ -306,6 +306,9 @@ export function HeaderMontageStudioBar(p: {
   notesButton?: React.ReactNode
   undoLabel?: string | null
   redoLabel?: string | null
+  /** OWNER-ui-fixes-mixer-studio: same Save/Import/Text/Effects/Mixer cluster as Quick (shared HeaderToolRow). */
+  toolRow?: React.ReactNode
+  layoutToolsLen?: number
 }): React.JSX.Element {
   // B2 (ADR-001): a studio with a registered descriptor (Music Video) declares its bar slots; Video has none yet (G2) and
   // keeps today's bar: spacer before the name, no centre transport, Export = file.export.
@@ -329,6 +332,8 @@ export function HeaderMontageStudioBar(p: {
       )}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
+      {p.toolRow && (p.layoutToolsLen ?? 0) > 0 ? <span className="header-divider" aria-hidden /> : null}
+      {p.toolRow}
       {renderStudioBarActions(
         { mode: p.barFit.mode, estimate: p.barFit.estimate, notes: !!p.notesButton, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
         {

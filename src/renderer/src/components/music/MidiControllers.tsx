@@ -3,6 +3,7 @@ import type { MidiClip, MidiControl } from '../../../../shared/music/midi'
 import { controllerLaneEvents, controllerValueMax, orderedMidiControls, parseSysExPayload, type ControllerLane } from '../../../../shared/music/midiControllers'
 import { midiControlCommand } from '../../store/musicEdits'
 import { getDocumentSerial } from '../../store/project'
+import { Popover } from '../../ui'
 
 const PAGE = 32, LANE_H = 100
 const TYPES: { value: MidiControl['type']; label: string }[] = [
@@ -47,12 +48,15 @@ export function MidiControllers({ clip, tick, ticksPerPixel, width }: { clip: Mi
   }
   return <details className="midi-controllers" data-testid="midi-controllers">
     <summary>Controller lane and event list · {events.length} saved events</summary>
-    <p className="muted small">Saved MIDI data. Events are discrete values, not an interpolated audio curve. No MIDI output, SysEx transmission, MIDI2 or MPE is enabled here.</p>
     <div className="arr-toolbar">
       <label>Lane <select data-testid="midi-lane-type" value={lane.type} onChange={e=>setLane({...lane,type:e.target.value as ControllerLane['type']})}>{TYPES.filter(t=>t.value!=='sysex').map(t=><option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
       <label>Channel <input data-testid="midi-lane-channel" type="number" min={1} max={16} value={lane.channel+1} onChange={e=>{const v=Number(e.target.value);if(Number.isInteger(v)&&v>=1&&v<=16)setLane({...lane,channel:v-1})}} /></label>
       {['cc','polyPressure'].includes(lane.type)&&<label>{lane.type==='cc'?'CC number':'Note number'} <input data-testid="midi-lane-number" type="number" min={0} max={127} value={lane.number??1} onChange={e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=0&&n<=127)setLane({...lane,number:n})}} /></label>}
       <button data-testid="midi-new-event" onClick={newEvent}>New event</button><button data-testid="midi-delete-event" disabled={!clip.events.some(e=>e.id===selected)} onClick={remove}>Delete selected event</button>
+      <Popover label="About controller events" trigger={<span aria-hidden="true">i</span>} testId="midi-controllers-info">
+        <p>Saved MIDI data. Events are discrete values, not an interpolated audio curve. No MIDI output, SysEx transmission, MIDI2 or MPE is enabled here.</p>
+        <p>The lane follows the piano roll&apos;s horizontal scroll and zoom. Double-click empty lane space to add a snapped value; use the event list/form for precise keyboard editing. The built-in instrument responds to modulation, volume, expression, sustain and pitch bend; other controllers are kept but make playback and export refuse until removed.</p>
+      </Popover>
     </div>
     <svg className="midi-controller-lane" data-testid="midi-controller-lane" role="img" aria-label={`Controller lane, channel ${lane.channel+1}, ${inLane.length} values in the visible piano time range. Use the event list and form below to edit.`} viewBox={`0 0 ${Math.max(1,width)} ${LANE_H}`} preserveAspectRatio="none" height={LANE_H} onDoubleClick={e=>{
       if(e.target!==e.currentTarget)return
@@ -65,7 +69,6 @@ export function MidiControllers({ clip, tick, ticksPerPixel, width }: { clip: Mi
       {drawn.map(event=><g key={event.id}><line x1={(event.tick-tick)/ticksPerPixel} x2={(event.tick-tick)/ticksPerPixel} y1={LANE_H} y2={LANE_H-(event.value??0)/max*LANE_H} /><circle data-event-id={event.id} cx={(event.tick-tick)/ticksPerPixel} cy={Math.max(3,Math.min(LANE_H-3,LANE_H-(event.value??0)/max*LANE_H))} r={selected===event.id?5:3} onClick={()=>select(event)}><title>Tick {event.tick}, value {event.value}; edit in event list</title></circle></g>)}
     </svg>
     {inLane.length>drawn.length&&<p className="warn">Dense lane: drawing the last 1024 of {inLane.length} visible values. Every event remains in the paged list and saved file.</p>}
-    <p className="muted small">The lane follows the piano roll's horizontal scroll and zoom. Double-click empty lane space to add a snapped value; use the event list/form for precise keyboard editing. The built-in instrument responds to modulation, volume, expression, sustain and pitch bend; other controllers are kept but make playback and export refuse until removed.</p>
     <div className="arr-toolbar"><button disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Previous events</button><span data-testid="midi-event-page">Page {currentPage+1} of {pages} · {events.length} events</span><button disabled={currentPage+1>=pages} onClick={()=>setPage(currentPage+1)}>Next events</button></div>
     <div className="midi-event-table"><table><caption>MIDI events ordered by tick; equal ticks keep saved order</caption><thead><tr><th>Edit</th><th>Tick</th><th>Channel</th><th>Type</th><th>Number</th><th>Value / SysEx bytes</th></tr></thead><tbody>{events.slice(currentPage*PAGE,(currentPage+1)*PAGE).map(event=><tr key={event.id} data-testid="midi-event-row" data-event-id={event.id}><td><button data-testid="midi-event-edit" aria-pressed={selected===event.id} onClick={()=>select(event)}>Edit event</button></td><td>{event.tick}</td><td>{event.channel+1}</td><td>{event.type}</td><td>{['cc','polyPressure'].includes(event.type)?event.number:'—'}</td><td>{event.type==='sysex'?`${event.data?.length??0} bytes`:event.value}</td></tr>)}</tbody></table></div>
     {draft&&<form data-testid="midi-event-form" onSubmit={e=>{e.preventDefault();apply()}}>

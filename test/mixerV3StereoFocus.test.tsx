@@ -35,9 +35,9 @@ const root = createRoot(host)
 after(async () => { await act(async () => root.unmount()) })
 
 test('stereo field chip text: no reading = "—", correlation + balance otherwise, state from the correlation label', () => {
-  assert.equal(model.stereoFieldChip(null, null).text, 'Field —')
+  assert.equal(model.stereoFieldChip(null, null).text, 'Field: none')
   assert.equal(model.stereoFieldChip(null, 0.4).state, 'none')
-  assert.equal(model.stereoFieldChip(Number.NaN, 0).text, 'Field —')
+  assert.equal(model.stereoFieldChip(Number.NaN, 0).text, 'Field: none')
   const ok = model.stereoFieldChip(0.92, 0)
   assert.equal(ok.text, 'Field +0.92 · C')
   assert.equal(ok.state, 'ok')
@@ -62,11 +62,11 @@ test('fullscreen geometry stays under the menu row and leaves room; Esc order is
 test('chip reads the engine master scopes; Bass mono is disabled with the reason on its wrapper', async () => {
   await act(async () => root.render(h('div', null, h(ui.StereoFieldChip), h(ui.BassMonoButton))))
   const chip = host.querySelector('[data-testid="mixer-monbar-field"]') as HTMLButtonElement
-  assert.equal(chip.textContent, 'Field —')
+  assert.equal(chip.textContent, 'Field: none')
   assert.ok(meterCb, 'subscribed to audio meters (broadcast only)')
   await act(async () => { meterCb!({ loudness: { scopes: { correlation: 0.88, balance: 0.05 } } }) })
-  // A reading that fails the protocol check (no `on` flag) is dropped: the chip stays at "—", never a made-up value.
-  assert.equal(chip.textContent, 'Field —')
+  // A reading that fails the protocol check (no `on` flag) is dropped: the chip stays at "none", never a made-up value.
+  assert.equal(chip.textContent, 'Field: none')
   const bass = host.querySelector('[data-testid="mixer-monbar-bass-mono"]') as HTMLButtonElement
   assert.equal(bass.disabled, true)
   assert.equal((host.querySelector('[data-testid="mixer-monbar-bass-mono-tip"]') as HTMLElement).title, model.BASS_MONO_REASON)

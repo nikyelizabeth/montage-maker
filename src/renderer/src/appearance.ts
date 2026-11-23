@@ -24,8 +24,12 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   root.dataset['accent'] = a.custom ? 'custom' : a.accent
   root.dataset['daw'] = a.daw ?? 'mirage'
   // Accessibility: absent reduceMotion follows Windows (the CSS media query); explicit true/false overrides it.
+  // Always/Never also write data-motion so the styles.css blanket (and lock shake) see one pipeline with App ui.motion.
   if (a.reduceMotion === undefined) delete root.dataset['reduceMotion']
-  else root.dataset['reduceMotion'] = String(a.reduceMotion)
+  else {
+    root.dataset['reduceMotion'] = String(a.reduceMotion)
+    root.dataset.motion = a.reduceMotion ? 'reduce' : 'full'
+  }
   if (a.colorBlindTracks) root.dataset['colorBlind'] = 'true'
   else delete root.dataset['colorBlind']
   if (a.highContrast) root.dataset['contrast'] = 'high'

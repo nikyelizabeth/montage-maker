@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
 import { ACCENTS, ACCENT_COLORS, KINDS, SURFACES, contrast, type ResolvedTheme } from '../src/shared/appearance'
+import { FONT_SIZE, MIN } from '../src/shared/designTokens'
 
 /**
  * UI11 accessibility baseline: WCAG AA contrast over the design tokens in every theme and accent, plus static checks that
@@ -9,8 +10,30 @@ import { ACCENTS, ACCENT_COLORS, KINDS, SURFACES, contrast, type ResolvedTheme }
  * Remaining Q4 work (high-contrast theme, scalable timeline text, full keyboard audit script) is for 1.6.19.
  */
 const css = readSource(new URL('../src/renderer/src/styles.css', import.meta.url))
+const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
 const src = (p: string): string => readSource(new URL(`../src/renderer/src/${p}`, import.meta.url))
 const THEMES: ResolvedTheme[] = ['dark', 'light']
+
+test('readable text floor: --font-xs and --font-min are at least 12px', () => {
+  assert.ok(FONT_SIZE.xs >= 12)
+  assert.ok(MIN.font >= 12)
+  assert.match(tokens, /--font-xs:\s*12px/)
+  assert.match(tokens, /--font-min:\s*12px/)
+})
+
+test('hit targets: overview toggle, detached-rail and kf-head icon buttons use --hit-target-min', () => {
+  const overview = css.match(/\.tl-overview-toggle\s*\{([^}]*)\}/)
+  assert.ok(overview, 'tl-overview-toggle rule')
+  assert.match(overview[1], /min-width:\s*var\(--hit-target-min\)/)
+  assert.match(overview[1], /min-height:\s*var\(--hit-target-min\)/)
+  assert.match(overview[1], /font-size:\s*max\(12px,\s*var\(--font-xs\)\)/)
+  const rail = css.match(/\.detached-rail\s+\.icon-btn\s*\{([^}]*)\}/)
+  assert.ok(rail, 'detached-rail .icon-btn rule')
+  assert.match(rail[1], /min-width:\s*var\(--hit-target-min\)/)
+  assert.match(rail[1], /min-height:\s*var\(--hit-target-min\)/)
+  assert.match(css, /\.kf-head\s+\.icon-btn,\s*\.kf-head\s+button\s*\{[^}]*min-width:\s*var\(--hit-target-min\)/)
+  assert.match(css, /\.kf-head\s+\.icon-btn,\s*\.kf-head\s+button\s*\{[^}]*min-height:\s*var\(--hit-target-min\)/)
+})
 
 test('AA text: label on the accent fill is 4.5:1 in every theme and accent', () => {
   const bad: string[] = []
@@ -67,14 +90,23 @@ test('focus rings: global :focus-visible, forced-colors and no bare outline remo
   assert.deepEqual(bad, [], 'outline:none on a control with no replacement focus style')
 })
 
-test('reduced motion: both the preference and the in-app setting switch animations and transitions off', () => {
+test('reduced motion: data-motion and data-reduce-motion both switch animations and transitions off', () => {
   const i = css.indexOf(":root[data-motion='reduce'] *")
   assert.ok(i > 0)
-  const m = css.slice(i, i + 700)
+  const m = css.slice(i, i + 900)
+  assert.match(m, /:root\[data-reduce-motion='true'\] \*/)
   assert.match(m, /animation-duration:\s*0\.001ms\s*!important/)
   assert.match(m, /transition-duration:\s*0\.001ms\s*!important/)
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'))
-  assert.ok(css.includes(":root:not([data-motion='full'])"))
+  assert.ok(css.includes(":root:not([data-motion='full']):not([data-reduce-motion='false'])"))
+  // Lock shake is gated on the same attributes (not only the blanket duration hack).
+  assert.match(css, /:root\[data-motion='reduce'\]\s+\.lock-box\s+\.shake\s+\.login-form/)
+  assert.match(css, /:root\[data-reduce-motion='true'\]\s+\.lock-box\s+\.shake\s+\.login-form/)
+  const appearance = src('appearance.ts')
+  assert.match(appearance, /dataset\.motion\s*=\s*a\.reduceMotion\s*\?\s*'reduce'\s*:\s*'full'/)
+  const app = src('App.tsx')
+  assert.match(app, /a11yReduce/)
+  assert.match(app, /dataset\.motion\s*=\s*'reduce'/)
 })
 
 test('tooltips: the tooltip surface uses theme tokens and a readable size', () => {
@@ -82,7 +114,7 @@ test('tooltips: the tooltip surface uses theme tokens and a readable size', () =
   if (!m) return // tooltips drawn by the native title attribute follow the OS
   assert.ok(/var\(--text\)/.test(m[1]) || /var\(--accent-fg\)/.test(m[1]), 'tooltip text colour is a token')
   const size = m[1].match(/font-size:\s*([\d.]+)px/)
-  if (size) assert.ok(Number(size[1]) >= 11, 'tooltip font size >= 11px')
+  if (size) assert.ok(Number(size[1]) >= 12, 'tooltip font size >= 12px')
 })
 
 /** Opening tags of <button ...> in a TSX source, with the text up to the closing tag. */

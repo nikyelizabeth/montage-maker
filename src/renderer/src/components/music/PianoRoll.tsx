@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
+import { Popover } from '../../ui'
+import { EmptyState } from '../EmptyState'
+import type { EmptyModel } from '../../../../shared/emptyStates'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { MULTI_CLIP_MIDI_LABS_ID, editMultiClipNotes, editPianoNotes, ghostNotesFromOtherTracks, multiClipVisibleNotes, noteRefKey, pianoNoteRange, pianoPoint, visiblePianoNotes, type MultiNoteEdit, type NoteEdit, type NoteRef, type PianoViewport } from '../../../../shared/music/pianoRoll'
@@ -37,6 +40,14 @@ import { labsFlagEnabled } from '../LabsSettingsSection'
 
 const KEY_W = 44, STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const MIDI_EMPTY: EmptyModel = {
+  id: 'music-midi',
+  icon: '🎹',
+  title: 'No notes yet',
+  text: 'Create a MIDI clip, then double-click the grid or use Add note. The note list and controller list stay collapsed so the piano roll keeps the space.',
+  srText: 'MIDI editor has no notes. Create a MIDI clip or add a note.',
+  actions: [{ id: 'new-clip', label: 'New MIDI clip', title: 'Create a MIDI clip on a MIDI track', primary: true }]
+}
 const SCALE_LABEL: Record<ScaleName, string> = {
   major: 'Major', naturalMinor: 'Natural minor', harmonicMinor: 'Harmonic minor', dorian: 'Dorian', phrygian: 'Phrygian',
   lydian: 'Lydian', mixolydian: 'Mixolydian', majorPentatonic: 'Major pentatonic', minorPentatonic: 'Minor pentatonic',
@@ -285,7 +296,12 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const pageCount = Math.max(1, Math.ceil((clip?.notes.length ?? 0) / PAGE)), currentPage = Math.min(page, pageCount - 1)
   const allVisible = shown ? visiblePianoNotes(shown, view) : [], visible = allVisible.slice(-1024)
   const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
-  const help = <span className="piano-help btn" data-testid="piano-help" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span>
+  const help = (
+    <Popover label="Piano roll help" trigger={<span aria-hidden="true">i</span>} testId="piano-help">
+      <p>Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here.</p>
+      <p>Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).</p>
+    </Popover>
+  )
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
       <h3 className="music-section-title">Piano roll</h3>{!inView && help}<Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
@@ -316,6 +332,11 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
       {inView && help}
     </div>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
+    {(!clip || clip.notes.length === 0) && (
+      <EmptyState model={MIDI_EMPTY} compact handlers={{ 'new-clip': create }}>
+        {clip ? <Button data-testid="midi-empty-add-note" onClick={() => add()}>Add note</Button> : null}
+      </EmptyState>
+    )}
     {clip && <>
       <div className="piano-ruler" aria-hidden="true">{Array.from({length: beatCount}, (_, i) => firstBeat + i).filter(beat => beat * 480 < clip.lengthTicks).map(beat => <span key={beat} style={{insetInlineStart: (beat * 480 - view.tick) / zoom + KEY_W}}>Beat {beat + 1} · {beat * 480}</span>)}</div>
       <div ref={scroller} className="piano-scroll" data-testid="piano-scroll" tabIndex={0} role="group" aria-label="Note grid. Insert adds; arrows move; Shift Left or Right resizes; Delete removes; Control A selects all. Note list below offers the same selection."
@@ -354,7 +375,9 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
       <MpeExpressionLanes clip={clip} scrollX={scroll.x} ticksPerPixel={zoom} width={size.w} selected={selected} />
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
       <p role="status" data-testid="midi-selection-count">{ids.length} {plural(ids.length)} selected · {clip.notes.length} {plural(clip.notes.length)} total</p>
-      <details><summary>Note list (keyboard and accessible selection)</summary>
+      {/* Collapsed by default so the piano roll keeps vertical space (owner 2026-11-23 shot 9). */}
+      <details data-testid="midi-note-list">
+        <summary>Note list (keyboard and accessible selection)</summary>
         <div className="arr-toolbar"><Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</Button><span>Page {currentPage + 1} of {pageCount}</span><Button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</Button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>
       </details>

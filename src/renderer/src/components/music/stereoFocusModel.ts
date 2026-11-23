@@ -12,8 +12,8 @@ export function stereoFieldChip(correlation: number | null, balance: number | nu
   const c = typeof correlation === 'number' && Number.isFinite(correlation) ? Math.max(-1, Math.min(1, correlation)) : null
   if (c === null) {
     return {
-      text: 'Field —',
-      title: 'Stereo field of the master: no reading. It shows while music plays and Loudness and scopes is on (Tools › Mastering).',
+      text: 'Field: none',
+      title: 'Stereo field of the master: no reading yet. It shows while music plays and Loudness and scopes is on (Tools › Mastering).',
       state: 'none',
     }
   }

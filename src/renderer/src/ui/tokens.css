@@ -38,7 +38,7 @@
   --radius-pill: 999px;
   --border-thin: 1px;
   --border-thick: 2px;
-  --font-xs: 11px;
+  --font-xs: 12px;
   --font-sm: 12px;
   --font-md: 13px;
   --font-lg: 15px;
@@ -68,7 +68,7 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --hit-target-min: 24px;
-  --font-min: 11px;
+  --font-min: 12px;
   --row-height: 28px;
   --control-pad: 1;
 }

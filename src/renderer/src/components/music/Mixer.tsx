@@ -1248,7 +1248,8 @@ function MixerViewMenu({ docked, view, faderTop, nav }: { docked: boolean; view:
     <DetailsMenu
       className="mx-menu mx-view-menu"
       data-testid="mixer-view-menu"
-      summaryClassName="btn"
+      summaryClassName="btn mx-view-sum"
+      summary={<>View <span aria-hidden="true">▾</span></>}
       summaryLabel="Mixer view options"
       summaryTitle={docked ? 'Fader height, fader top and strip width' : 'Fader height, fader top and the channel list'}
     >

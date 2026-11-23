@@ -1,7 +1,36 @@
-/* DAW-D12b cp3: drum rack grid. Colours, radii and type come from the design tokens (ui/tokens.css). */
+/* DAW-D12b cp3 + OWNER-ui-fixes-music-lower-panel: step grid fills width; settings never clip. */
 .drum-editor { display: flex; flex-direction: column; gap: var(--control-pad); min-width: 0; }
-.drum-grid { display: flex; flex-direction: column; gap: var(--control-pad); overflow-x: auto; }
-.drum-row { display: flex; align-items: center; gap: var(--control-pad); }
-.drum-row-name { min-width: 7.5rem; font-size: var(--font-sm); color: var(--text); }
-.drum-step { min-width: 2.25rem; min-height: var(--hit-target-min); padding: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
-.drum-step-settings { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--control-pad); }
+.drum-editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--control-pad); }
+.drum-unfinished { margin: 0; }
+.drum-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-pad);
+  width: 100%;
+  min-width: 0;
+}
+.drum-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7.5rem) repeat(var(--drum-steps, 16), minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+.drum-row-name {
+  font-size: max(12px, var(--font-sm));
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drum-step {
+  min-width: 0;
+  width: 100%;
+  min-height: max(24px, var(--hit-target-min));
+  padding: 0;
+  font-size: max(12px, var(--font-xs));
+  font-variant-numeric: tabular-nums;
+}
+.drum-step-settings { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--control-pad); min-width: 0; }
+.drum-step-settings .muted { font-size: max(12px, var(--font-sm)); }

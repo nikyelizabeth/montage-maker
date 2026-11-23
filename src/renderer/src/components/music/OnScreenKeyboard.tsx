@@ -4,7 +4,7 @@ import {
   CHORD_KEYS, PAD_KEYS, chordIndexForKey, diatonicChords, padIndexForKey, padNames, padPitch, parseModePrefs, strumOffsets, KEYBOARD_MODES,
   type ChordVoicing, type KeyboardMode, type KeyMode, type ModePrefs, type Strum, type TrackKind
 } from '../../../../shared/music/keyboardModes'
-import { Button, SegmentedControl, Select, Slider } from '../../ui'
+import { Button, SegmentedControl, Select, Slider, Switch } from '../../ui'
 import { PITCH_CLASS_NAMES } from '../../../../shared/music/scales'
 import {
   SCALE_ASSISTS, SCALE_ASSIST_LABEL, assistPitch, bendFromPosition, chordName, inKey, keyScaleFor, modFromPosition,
@@ -237,30 +237,38 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
         </span>
       </div>
       <div className="osk-bar">
-        <div className="osk-seg" role="group" aria-label="Keyboard mode" data-testid="osk-modes">
-          {KEYBOARD_MODES.map(m => (
-            <Button key={m} selected={mode === m} data-testid={`osk-mode-${m}`}
-              onClick={() => { held.releaseAll(); setMp({ ...mp, modes: { ...mp.modes, [trackKind]: m } }) }}>{MODE_LABEL[m]}</Button>
-          ))}
+        <div data-testid="osk-modes">
+          <SegmentedControl<KeyboardMode>
+            label="Mode"
+            showLabel
+            className="osk-modes"
+            value={mode}
+            onChange={(m) => { held.releaseAll(); setMp({ ...mp, modes: { ...mp.modes, [trackKind]: m } }) }}
+            items={KEYBOARD_MODES.map((m) => ({ id: m, label: MODE_LABEL[m], testId: `osk-mode-${m}` }))}
+          />
         </div>
         <Button title="Octave down (Z)" aria-label="Octave down" onClick={() => setPrefs({ ...prefs, octave: clampOctave(prefs.octave - 1) })}>−</Button>
         <span className="osk-val" data-testid="osk-octave">Oct {prefs.octave}</span>
         <Button title="Octave up (X)" aria-label="Octave up" onClick={() => setPrefs({ ...prefs, octave: clampOctave(prefs.octave + 1) })}>+</Button>
         <Slider label="Vel" className="osk-vel" value={prefs.velocity} min={1} max={127} reset={100} onChange={v => setPrefs({ ...prefs, velocity: clampVelocity(v) })} />
-        <SegmentedControl<VelocityMode> label="Velocity mode" value={prefs.velocityMode} onChange={v => setPrefs({ ...prefs, velocityMode: v })}
+        <SegmentedControl<VelocityMode> label="Velocity" showLabel value={prefs.velocityMode} onChange={v => setPrefs({ ...prefs, velocityMode: v })}
           items={[{ id: 'fixed', label: 'Fixed' }, { id: 'position', label: 'Click position' }, { id: 'curve', label: 'Curve' }]} />
 
-        <Button selected={prefs.sustain} title="Hold notes (Tab)" onClick={() => { if (prefs.sustain) held.releaseAll(); setPrefs({ ...prefs, sustain: !prefs.sustain }) }}>Hold</Button>
-        <Button selected={prefs.computerKeys} title="Play with the computer keys" onClick={() => setPrefs({ ...prefs, computerKeys: !prefs.computerKeys })}>Computer keys</Button>
-        <Button selected={latch} title="Latch: click a key to keep it sounding, click again to release" data-testid="osk-latch"
-          onClick={() => { if (latch) held.releasePrefix('latch:'); setLatch(!latch) }}>Latch</Button>
-        <SegmentedControl<string> label="Scale display" className="osk-assist" value={assist} onChange={v => setAssist(parseScaleAssist(v))}
+        <div className="osk-toggles" role="group" aria-label="Play options">
+          <Switch label="Hold" title="Hold notes (Tab)" checked={prefs.sustain} testId="osk-hold"
+            onChange={(on) => { if (!on) held.releaseAll(); setPrefs({ ...prefs, sustain: on }) }} />
+          <Switch label="Computer keys" title="Play with the computer keys" checked={prefs.computerKeys} testId="osk-computer-keys"
+            onChange={(on) => setPrefs({ ...prefs, computerKeys: on })} />
+          <Switch label="Latch" title="Latch: click a key to keep it sounding, click again to release" checked={latch} testId="osk-latch"
+            onChange={(on) => { if (!on) held.releasePrefix('latch:'); setLatch(on) }} />
+        </div>
+        <SegmentedControl<string> label="Scale display" showLabel className="osk-assist" value={assist} onChange={v => setAssist(parseScaleAssist(v))}
           items={SCALE_ASSISTS.map(a => ({ id: a, label: SCALE_ASSIST_LABEL[a], testId: `osk-assist-${a}` }))} />
         {assist !== 'off' && mode !== 'chords' && (
           <>
             <Select<string> label="Key" value={String(mp.keyRoot)} onChange={v => setMp({ ...mp, keyRoot: Number(v) })}
               options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))} />
-            <SegmentedControl<KeyMode> label="Scale" value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
+            <SegmentedControl<KeyMode> label="Scale" showLabel value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
               items={[{ id: 'major', label: 'Major' }, { id: 'minor', label: 'Minor' }]} />
           </>
         )}
@@ -270,11 +278,11 @@ export function OnScreenKeyboard({ octaves = 3, sink = null, litPitches = [], tr
           <div className="osk-bar">
             <Select<string> label="Key" value={String(mp.keyRoot)} onChange={v => setMp({ ...mp, keyRoot: Number(v) })}
               options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))} />
-            <SegmentedControl<KeyMode> label="Scale" value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
+            <SegmentedControl<KeyMode> label="Scale" showLabel value={mp.keyMode} onChange={v => setMp({ ...mp, keyMode: v })}
               items={[{ id: 'major', label: 'Major' }, { id: 'minor', label: 'Minor' }]} />
-            <SegmentedControl<ChordVoicing> label="Voicing" value={mp.voicing} onChange={v => setMp({ ...mp, voicing: v })}
+            <SegmentedControl<ChordVoicing> label="Voicing" showLabel value={mp.voicing} onChange={v => setMp({ ...mp, voicing: v })}
               items={[{ id: 'triad', label: 'Triad' }, { id: 'seventh', label: '7th' }, { id: 'ninth', label: '9th' }]} />
-            <SegmentedControl<Strum> label="Strum" value={mp.strum} onChange={v => setMp({ ...mp, strum: v })}
+            <SegmentedControl<Strum> label="Strum" showLabel value={mp.strum} onChange={v => setMp({ ...mp, strum: v })}
               items={[{ id: 'off', label: 'Strum off' }, { id: 'up', label: 'Strum up' }, { id: 'down', label: 'Strum down' }]} />
           </div>
           <div className="osk-chord-row">

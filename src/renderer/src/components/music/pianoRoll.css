@@ -67,8 +67,10 @@
 .midi-controller-lane line, .midi-controller-lane circle { stroke: var(--accent); fill: var(--accent); }
 .midi-controller-lane text { fill: var(--muted); font-size: var(--font-xs); pointer-events: none; }
 .midi-event-table { overflow-x: auto; }
-.osk { --osk-w: calc(100% / var(--osk-n)); display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.osk { --osk-w: calc(100% / var(--osk-n)); display: flex; flex-direction: column; gap: 8px; padding: 0; min-width: 0; }
 .osk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
+.osk-toggles { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.osk-toggles .ui-label { font-size: max(12px, var(--font-xs)); }
 .osk-held { color: var(--muted); font-size: var(--font-xs); min-inline-size: 6ch; }
 .osk-help-wrap { position: relative; margin-inline-start: auto; }
 .osk-help { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; inline-size: 260px; padding: 8px; background: var(--panel); border: 1px solid var(--border); font-size: var(--font-xs); }

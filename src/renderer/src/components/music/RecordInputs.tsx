@@ -11,6 +11,7 @@ import { liveLatencyText, lowLatencyLiveTracks } from '../../../../shared/music/
 import { readMusic } from '../../../../shared/music/model'
 import { sourceFromSpec, stripSourceSpec, type RecordSource } from '../../../../shared/music/recordRouting'
 import { Button } from '../../ui'
+import { InfoTip } from '../InfoTip'
 import { LevelMeter } from './Strip'
 import { inputPresetsUiEnabled, MultiInputSetup } from './MultiInputSetup'
 import { RecordSourcePicker } from './RecordSourcePicker'
@@ -196,8 +197,12 @@ export function RecordInputs(): React.JSX.Element | null {
 
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
-      <p className="muted small">Protected recordings are saved encrypted, and they are added to the arrangement as encrypted audio.</p>
-      <p className="muted small">New recordings are moved earlier by the latency shown below (your measured round trip, else the driver's report); without either they are placed as recorded.</p>
+      <h4 className="mx-name">
+        Recording inputs
+        <InfoTip topic="recording inputs">
+          Protected recordings are saved encrypted and added to the arrangement as encrypted audio. New takes are moved earlier by the latency shown below (your measured round trip, else the driver&apos;s report); without either they are placed as recorded.
+        </InfoTip>
+      </h4>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
           <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'Recovered recording: this one was interrupted.' : `${recoverable.length} recovered recordings were interrupted.`}</strong>
