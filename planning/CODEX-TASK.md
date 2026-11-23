@@ -1,33 +1,48 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (MX-racksd3)
-Done: cp1, cp2 (request shape; needs-native), cp3
-Next action: none (native follow-up listed in planning/reports/MX-racksd3.md)
+Last commit: (this commit) MX-midi-fx cp1+2a: pure midiFx devices + setMidiFx command
+Done: cp1 audit (patch plan = reports/MX-midi-fx.md); cp2a pure devices/planner/snapshot/validator (src/shared/music/midiFx.ts), `track.midiFx` + `setMidiFx` command, test/midi-fx.test.ts 9/9
+Next action: build the MIDI FX strip/panel (renderer, shared ui components, modelled on RackPanel.tsx + musicEdits.ts setRack helper), then run the qaUi test set from AGENT-PROMPT item 8; native live path only if needed (queue file 2300a12b-MX-midi-fx-ui.md)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (tree has unrelated baseline/styles.css/nodeEdit.ts changes from others; not committed)
 
 # Task
 
-Status: done
-Id: MX-racksd3
+Status: ready
+Id: MX-midi-fx
 Release: 1.8.7
 Lane: A
 Model: opus
 Agents: claude
-Size: small
+Size: large
 Overlap-ok: yes
-Depends: MX-racksd2
-Owns: src/shared/plugins/pluginStateProtocol.ts; src/shared/plugins/pluginEditorProtocol.ts; src/main/audioPluginSlots.ts (rack slots); src/main/audioPlaybackIpc.ts (rack macro params); test/music-racks*.test.ts; docs/MAP.md; planning/reports/MX-racksd3.md
-Must-not-touch: native audio-service unless a native check is needed (then name it in the report); docs/help; stable checkout/data; runner scripts
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/music-racks*.test.ts test/pluginState*.test.ts test/pluginEditor*.test.ts; full npm test before last commit
+Depends: MX-contract
+Owns: src/shared/music/ MIDI FX devices (note echo, chord generator, randomizer, velocity curve, note length) + rack chaining on existing note-repeat/arp; native MIDI FX path only as needed; src/renderer MIDI FX strip/panel only; test/midi-fx*.test.ts; docs/MAP.md if regenerated; planning/reports/MX-midi-fx.md
+Must-not-touch: other MX-* UI files; docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; replacing note-repeat as greenfield; RT alloc/lock
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/midi-fx*.test.ts; seeded MIDI fixtures exact; native via hw.ps1 if engine path touched
+Patent: none known â€” record if any
 
 # Goal
-Finish the rack plugins' state and editors, and macro plugin parameters (deferred in MX-racksd2).
+Ship **MIDI FX rack** (MS-7): note echo, chord generator, randomizer, velocity curve, note length **plus** existing arpeggiator/note-repeat. Fold draft 508009 / hold 5090.
+
+# Acceptance
+- Exact seeded MIDI fixtures (deterministic); bypass/order/undo; additive project fields.
+- Does not allocate/lock on the audio thread; host-timer fallback remains honest when engine path inactive.
+- Behind `musicStudio`; nothing in exposed-commands.json.
+
+# Done when
+Targeted tests quote real output; typecheck green; ledger gaps for MIDI FX closed.
 
 # Checkpoints
-1. State/editor validators accept rack slots -2..-4 (RACK_SLOT_MIN) for instrument tracks only (never the master); saved state of rack plugins 2-4 restores. Done when protocol tests show -4..-1 pass and -5 fails.
-2. Macro `pluginParam` targets: fold with `foldRackMacros().params` and send to the layer's running slot as a parameter set (find the existing plugin param request; if none exists, record it as needs-native and stop at the request shape). Done when a test shows one param send per changed macro target.
-3. Full npm test, MAP, report.
+1. Audit MX-contract + noteRepeat + piano-roll transforms. Done when patch plan written.
+2. Implement devices + chain UI. Done when seeded fixtures pass.
+3. Typecheck + tests; MAP; commit.
 
-# Manager decisions (already made)
-- Rack slot k = plugin slot -1 - k; protocol 42, no bump; layers past 4 pass through.
-- A rack with no running plugin plays as a normal instrument track (built-in voice), as before.
+# Manager rules (1.8.7 Music expansion)
+- Additive only; no RT alloc/lock; reuse note-repeat; no GPL.
+- PREP version = next after 1.8.6 (ask manager if unclear).
+
+# Manager decisions
+- Extend arp/note-repeat; do not re-queue DAW-D note-repeat as greenfield.
+
+## Manager notes
+- Apply every must-fix item for this feature from planning/reports/MX-contract.md (approve-with-changes). Use shared ui components; run test/ui/qaUi.test.ts before finishing.
