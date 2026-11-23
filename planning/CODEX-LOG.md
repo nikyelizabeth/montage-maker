@@ -73,3 +73,5 @@ PLACEHOLDER
 2026-11-22 | FIX-mixer-owner-pass-review | claude | see git log | done | Agent: claude; docked tools cap 35vh, floating panel widened, dock help line to InfoTip; typecheck clean, gate 113/113, npm test 7262 (0 fail); review 1600c queued
 2026-11-22 | UIREVIEW-FIX-mixer-owner-pass-review | Claude | 48bd52135 | done | Agent: Claude; verdict FAIL (medium): docked strip output row clipped, 1366 tools below fold; fix parked in queue-hold/3600
 2026-11-22 | FIX-ui-owner-pass-studios-repro2 | claude | see git log | done | Agent: claude; Documents create messages to toast, owner-pass shots x3 sizes, 1-item layout not reproduced; gate 113/113
+2026-11-22 | FIX-ui-owner-pass-shell-shots | claude | see git log | done | Agent: claude; 16 shots (Home/Library/Jobs/Export Advanced, Mirage+Light, 2 sizes) read, no CSS defect, chip/Finished count not exercised on fresh data
+2026-11-22 | UIREVIEW-ui-owner-pass-studios | claude | see git log | done | Agent: claude; verdict FAIL (medium): rebuild banner on fresh fixture, Light contrast of selected doc, step-2/Tools-open unverified; fix queued 1600t9e

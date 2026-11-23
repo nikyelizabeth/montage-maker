@@ -1,32 +1,23 @@
-﻿## STATE (updated 2026-11-22 by claude)
-Last commit: see git log
-Done: cp1 shots (Mirage+Light x 3 sizes), cp2 decision recorded, cp3 toast, cp4 tests
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: FIX-ui-owner-pass-studios-repro2
+Id: UIREVIEW-ui-owner-pass-studios
 Release: 1.8.4b
 Lane: A
 Model: opus
-Agents: claude
 Size: small
-Overlap-ok: yes
-Depends: FIX-ui-owner-pass-studios-repro
-Owns: components/documents/DocumentsWorkspace.tsx (status line); preview background / 1-item layout files; harness checks + shots under planning/app/shots/owner-pass-*; planning/design/DESIGN-DECISIONS.md
-Must-not-touch: native/; docs/automation/exposed-commands.json; mixer files; stable data; project format
+Depends: FIX-ui-owner-pass-studios, FIX-ui-owner-pass-studios-repro2
+Owns: planning/reports/UIREVIEW-ui-owner-pass-studios.md, planning/design/DESIGN-DECISIONS.md (append only)
+Must-not-touch: src/, native/, stable data
 
 ## Goal
-Remaining checkpoints of FIX-ui-owner-pass-studios-repro (see planning/reports/FIX-ui-owner-pass-studios-repro.md).
+Independent review (template planning/templates/UIREVIEW-TEMPLATE.md) of FIX-ui-owner-pass-studios. Read the owner shots planning/reports/owner-shots-20261122/documents-editor.png, video-quick.png, video-advanced.png, musicvideo-advanced.png and the app shots planning/app/shots/owner-pass-*.png. Check: page gutter in Documents and Video Quick at 1366/2560/5120 wide; Documents tools collapsed with pressed-look toggles; Quick shows one step only, duration value + unit on one row; stale-rebuild banner only when needed; 1-item preview layout/background.
+NOTE: the builder could not run the harness, so shots may be missing; report that as the first finding.
 
-## Checkpoints
-1. Harness shots via planning/hw.ps1 (one check file, Mirage + Light; 1366x768, 2560x1440, 5120x1440 for padding): Documents, Video Quick, Video Advanced, Music Video. Done when planning/app/shots/owner-pass-*.png exist and gutters are visible; Read them.
-2. 1-item preview: reproduce the 2-panel layout with one item in the harness; single full panel or documented keep in DESIGN-DECISIONS.md. Done when shot + decision recorded.
-3. Documents "Created text document." into the status strip/toast (small shared hook). Done when a test or shot shows it outside the workspace.
-4. qaUi/shortcut/automation/uiSecurity tests + typecheck.
+## Rules
+One review + at most one fix round (review-loop cap).
 
-## Manager decisions
-- Banner (item 4 of parent): tested, not reproduced, no code change; do not revisit without an owner project that shows it.
+
+## Moved from lane B (2026-11-22T22:45:20)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
