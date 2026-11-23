@@ -41,6 +41,8 @@ import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 import { arrangementUsesMulticam, cleanMulticam, MULTICAM_FEATURE } from '../oplayer/multicam'
 import { DOCUMENTS_FEATURE, documentsFeatureUsed, type ProjectDocumentsBlock } from '../documents/projectDocuments'
+import { arrangementUsesThreeD, COMPOSITING_3D_FEATURE } from '../scene3d/project'
+import { cleanVariations, usesVariations, VARIATIONS_FEATURE } from '../variations/model'
 
 export const PROJECT_VERSION = 4
 
@@ -77,7 +79,9 @@ export const KNOWN_FEATURES: readonly string[] = [
   VECTOR_MASK_FEATURE,
   ADJUSTMENT_LAYER_FEATURE,
   'documents-workspace',
-  MULTICAM_FEATURE
+  MULTICAM_FEATURE,
+  VARIATIONS_FEATURE,
+  COMPOSITING_3D_FEATURE
 ]
 
 /**
@@ -94,10 +98,12 @@ export function deriveRequires(p: {
   media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
+  variations?: unknown
 }): string[] {
   const a = p.arrangement
   const out: string[] = []
   if (p.notes) out.push('notes')
+  if (usesVariations(cleanVariations(p.variations))) out.push(VARIATIONS_FEATURE)
   if (documentsFeatureUsed(p.documents)) out.push(DOCUMENTS_FEATURE)
   if (a.markers?.length) out.push('markers')
   if (a.lyrics?.length) out.push(LYRICS_FEATURE)
@@ -129,7 +135,8 @@ export function deriveRequires(p: {
     [LUMA_KEY_FEATURE, arrangementUsesLumaKey],
     [VECTOR_MASK_FEATURE, arrangementUsesVectorMasks],
     [ADJUSTMENT_LAYER_FEATURE, arrangementUsesAdjustmentLayers],
-    [MULTICAM_FEATURE, arrangementUsesMulticam]
+    [MULTICAM_FEATURE, arrangementUsesMulticam],
+    [COMPOSITING_3D_FEATURE, arrangementUsesThreeD]
   ]
   const stampArrangement = (arr: Arrangement): void => {
     for (const [feature, uses] of arrangementFeatures) if (uses(arr) && !out.includes(feature)) out.push(feature)
@@ -170,6 +177,7 @@ export function withRequires<T extends {
   media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
+  variations?: unknown
 }>(p: T): T {
   const { requires: _old, ...rest } = p
   const r = deriveRequires(p)
@@ -340,6 +348,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const sequences = cleanSequences((raw as Partial<Project>).sequences)
   const mainSeqName = (raw as Partial<Project>).mainSequenceName
   const gameAudio = cleanGameAudioProject((raw as Partial<Project>).gameAudio)
+  // Explicit copy (this function rebuilds a fixed object and would otherwise drop it). Never written into a file that lacks it.
+  const variations = cleanVariations((raw as Partial<Project>).variations)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
@@ -354,7 +364,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {}),
     ...(notes ? { notes } : {}),
-    ...(gameAudio ? { gameAudio } : {})
+    ...(gameAudio ? { gameAudio } : {}),
+    ...(variations ? { variations } : {})
   }
 }
 

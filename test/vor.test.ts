@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { COMPOSITE } from '../src/shared/montage/blendOps'
 import { FILTER_HELP } from '../src/shared/montage/filters'
 import { TRANSITION_LABELS, txSettings } from '../src/shared/montage/txmath'
-import { OPERATIONS, backendFor, operation, skippableOnPlayback } from '../src/shared/vor/registry'
+import { SCENE3D_OPERATIONS, OPERATIONS, backendFor, operation, skippableOnPlayback } from '../src/shared/vor/registry'
 import type { TransitionKind } from '../src/shared/types'
 
 const fixtures = JSON.parse(readFileSync('docs/benchmarks/parity-fixtures.json', 'utf8')).fixtures as Record<string, { harness: string; need?: string; filter?: string }>
@@ -98,4 +98,20 @@ test('every registered operation has a parity fixture, and nothing extra is list
 
 test('the ARCH-3 parity script reads the registry fixtures', () => {
   if (parityScript !== null) assert.ok(parityScript.includes('parity-fixtures.json'))
+})
+
+test('3D pass ops are declared with real files/symbols and a tolerance note, and stay out of OPERATIONS until GPU parity lands', () => {
+  assert.deepEqual(SCENE3D_OPERATIONS.map((o) => o.id), ['scene3d.rasterise', 'scene3d.eval'])
+  for (const o of SCENE3D_OPERATIONS) {
+    assert.equal(o.group, 'scene3d')
+    assert.ok(o.version >= 1 && o.parity.id === o.id)
+    assert.ok(!operation(o.id), `${o.id} must not be in OPERATIONS yet`)
+    assert.equal(backendFor(o, 'cpu').level, 'native', `${o.id} cpu path`)
+    for (const i of o.impls) {
+      assert.ok(existsSync(i.file), `${o.id}: ${i.file}`)
+      assert.ok(readFileSync(i.file, 'utf8').includes(i.symbol), `${o.id}: ${i.symbol}`)
+    }
+    for (const p of o.params) assert.ok(p.drivers.includes('constant'), `${o.id}.${p.id}`)
+  }
+  assert.ok(SCENE3D_OPERATIONS[0].tolerance.knownDifference)
 })

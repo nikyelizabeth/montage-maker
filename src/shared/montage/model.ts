@@ -726,6 +726,12 @@ export interface Layer {
   gain?: number
   /** Keyframes (times from the overlay's start; see `keyframes.ts`). */
   kf?: KeyframeMap
+  /**
+   * 3D pass (flag `compositing3d`): the scene this overlay renders (layers, meshes, camera, lights, tracks; textures are
+   * not stored in the project). Absent = ordinary 2D overlay. Optional and additive: kept whole on open/save, stamped
+   * via `requires: compositing3d`. See `scene3d/project.ts`.
+   */
+  threeD?: import('../scene3d/types').Scene3D
 }
 
 /** The inputs generation reads. */

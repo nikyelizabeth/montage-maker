@@ -1,0 +1,145 @@
+{
+ "at": "2026-11-23T02:31:51.150Z",
+ "size": "1366x768",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-create-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-delete-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-bar-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-manager-hc-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "no switcher before a variation exists",
+   "pass": true
+  },
+  {
+   "name": "Ctrl K finds \"New variation…\" and opens the create form",
+   "pass": true
+  },
+  {
+   "name": "the manager lists Vertical as the only variation and shows it",
+   "pass": true
+  },
+  {
+   "name": "switcher appears in the studio bar showing \"Vertical\"",
+   "pass": true,
+   "detail": {
+    "sw": "<span class=\"variation-switcher\" data-testid=\"variation-switcher\"><span class=\"ui-tooltip-anchor\"><button type=\"button\" class=\"ui-btn ui-btn-secondary\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-",
+    "bars": [
+     "header:1366",
+     "studio-bar:1366",
+     "region-head:298",
+     "section-head:0",
+     "section-head:265"
+    ],
+    "dialogs": []
+   }
+  },
+  {
+   "name": "inspector shows the Variation section for the selected clip",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "clip is \"Inherited from master\"",
+   "pass": true
+  },
+  {
+   "name": "preview (resolver) shows the variation length 1.5 s; master length unchanged",
+   "pass": true,
+   "detail": {
+    "master": {
+     "id": "h1p0.0",
+     "duration": 3,
+     "clips": 1
+    },
+    "v": {
+     "id": "h1p0.0",
+     "duration": 1.5,
+     "clips": 1
+    }
+   }
+  },
+  {
+   "name": "clip is \"Overridden here\"",
+   "pass": true
+  },
+  {
+   "name": "Next variation shows the master (original length)",
+   "pass": true,
+   "detail": {
+    "id": "h1p0.0",
+    "duration": 3,
+    "clips": 1
+   }
+  },
+  {
+   "name": "manager opens from Ctrl K",
+   "pass": true
+  },
+  {
+   "name": "no conflict while the master is unchanged",
+   "pass": true
+  },
+  {
+   "name": "a variation does not raise the \"Rebuild\" notice by itself (same as before it existed)",
+   "pass": true,
+   "detail": {
+    "rebuildBefore": true,
+    "rebuildNow": true
+   }
+  },
+  {
+   "name": "delete asks to confirm and names the master as safe",
+   "pass": true
+  },
+  {
+   "name": "after delete the preview is the master and no switcher remains",
+   "pass": true,
+   "detail": {
+    "id": "h1p0.0",
+    "duration": 3,
+    "clips": 1
+   }
+  },
+  {
+   "name": "switcher fits inside the studio bar (no overflow) at this size",
+   "pass": true,
+   "detail": {
+    "left": 754.78125,
+    "right": 870.640625,
+    "width": 115.859375,
+    "inBar": true,
+    "barWidth": 1366,
+    "clipped": false
+   }
+  },
+  {
+   "name": "M4 inspector: state badge, Length and Reset to master visible without scrolling; one short line",
+   "pass": true,
+   "detail": {
+    "badge": true,
+    "length": true,
+    "reset": true,
+    "note": "Other sections edit the master.",
+    "text": "LengthLength in this variation (seconds)SetReset to masterOverride in this variationLeave outFrame1080×1920 (preview shows master)Other sections edit the master"
+   }
+  },
+  {
+   "name": "manager shows without the ⓘ popover",
+   "pass": true
+  }
+ ]
+}

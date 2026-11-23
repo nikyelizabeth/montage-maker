@@ -39,4 +39,5 @@ Under the words, **Fillers and pauses** lists filler words ("um", "uh", "er", �
 ## Related
 
 - [Automatic captions](../settings/captions.md) — how a Library item gets its transcript
-- Tutorial: **Overlays, titles and scripts** → *Edit by transcript (Advanced)*
+- Tutorial: [Captions and cut by transcript](../tutorials/captions-and-transcript.md)
+- In-app Help topic **Overlays, titles and scripts** → *Edit by transcript (Advanced)*

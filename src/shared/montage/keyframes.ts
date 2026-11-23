@@ -63,7 +63,12 @@ export const KF_PROPS = {
   maskW: { min: 0.01, max: 2 },
   maskH: { min: 0.01, max: 2 },
   maskFeather: { min: 0, max: 1 },
-  maskOpacity: { min: 0, max: 1 }
+  maskOpacity: { min: 0, max: 1 },
+  /** 3D pass (flag `compositing3d`, layers with `threeD`): extra placement of the 3D layer group / camera. Stamped via `requires`. */
+  posZ: { min: -1000, max: 1000 },
+  rotX: { min: -3600, max: 3600 },
+  rotY: { min: -3600, max: 3600 },
+  camFov: { min: 1, max: 170 }
 } as const
 export type KfProp = keyof typeof KF_PROPS
 export const KF_PROP_NAMES = Object.keys(KF_PROPS) as KfProp[]
@@ -72,11 +77,13 @@ export type KeyframeMap = Partial<Record<KfProp, Keyframe[]>>
 export type KfKind = 'clip' | 'panel' | 'layer' | 'text' | 'music'
 const VISUAL: KfProp[] = ['x', 'y', 'scale', 'rotation', 'opacity']
 const MASK_KF: KfProp[] = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather', 'maskOpacity']
+/** 3D channels: only overlay layers can carry them; any key on them stamps `compositing3d` (see scene3d/project.ts). */
+export const THREE_D_KF: KfProp[] = ['posZ', 'rotX', 'rotY', 'camFov']
 /** Which properties each kind of item can animate. */
 export const KF_ALLOWED: Record<KfKind, readonly KfProp[]> = {
   clip: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'volume', 'fx', ...MASK_KF],
   panel: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'fx', ...MASK_KF],
-  layer: [...VISUAL, ...MASK_KF],
+  layer: [...VISUAL, ...MASK_KF, ...THREE_D_KF],
   text: VISUAL,
   music: ['volume']
 }

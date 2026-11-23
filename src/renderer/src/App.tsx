@@ -55,7 +55,7 @@ import { LiveWorkspace } from './components/live/LiveWorkspace'
 import { useLiveStudioFlag } from './store/liveStudioFlag'
 import { useImageStudioFlag } from './store/imageStudioFlag'
 import { ImageWorkspace } from './components/image/ImageWorkspace'
-import { newMathDocument, newMindMapDocument, newPdfDocument, newTextDocument } from './store/documentsEdits'
+import { newMathDocument, newMindMapDocument, newPdfDocument, newStoryboardDocument, newTextDocument } from './store/documentsEdits'
 import { RelinkDialog } from './components/RelinkDialog'
 import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
 import { HomePage, NamePrompt } from './components/HomePage'
@@ -218,6 +218,7 @@ import { LyricsHost } from './components/LyricsHost'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
+import { VariationsHost } from './components/VariationsHost'
 import { MixerPanel } from './components/MixerPanel'
 import { PodcastHost } from './components/podcast/PodcastDialog'
 import { HistoryPanel } from './components/HistoryPanel'
@@ -2513,6 +2514,12 @@ export default function App(): React.JSX.Element {
         newMindMapDocument()
       }
     },
+    'documents.newStoryboard': {
+      run: () => {
+        openPage('documents')
+        newStoryboardDocument()
+      }
+    },
     'documents.newMath': {
       run: () => {
         openPage('documents')
@@ -3573,6 +3580,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+        {unlocked && <VariationsHost />}
         {showSearch && unlocked && (
           <CommandSearch
             ctx={cmdCtx}

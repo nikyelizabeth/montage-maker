@@ -432,6 +432,13 @@
       "File"
     ]
   },
+  "variation.manage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.create": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.duplicate": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.switch": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.delete": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.resolveConflict": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
+  "variation.resetClip": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "file.saveUnencrypted": {
     "shortcut": null,
     "also": [],
@@ -834,6 +841,13 @@
     "menu": []
   },
   "documents.newMindMap": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.newStoryboard": {
     "shortcut": null,
     "also": [],
     "scope": "global",

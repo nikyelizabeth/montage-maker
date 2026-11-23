@@ -1,0 +1,181 @@
+{
+ "at": "2026-11-23T02:30:40.619Z",
+ "size": "1366x768",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\var-conflict-hc-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "create form opens from Ctrl K",
+   "pass": true
+  },
+  {
+   "name": "inspector Variation section visible",
+   "pass": true
+  },
+  {
+   "name": "variation overrides the clip length to 1.5 s",
+   "pass": true,
+   "detail": {
+    "master": {
+     "id": "h1p0.0",
+     "duration": 3,
+     "clips": 1
+    },
+    "v": {
+     "id": "h1p0.0",
+     "duration": 1.5,
+     "clips": 1
+    }
+   }
+  },
+  {
+   "name": "master shown (original length)",
+   "pass": true,
+   "detail": {
+    "id": "h1p0.0",
+    "duration": 3,
+    "clips": 1
+   }
+  },
+  {
+   "name": "master edit applied (Lift changed the master clip)",
+   "pass": true,
+   "detail": {
+    "lifted": true,
+    "m": {
+     "id": "h1p0.0",
+     "duration": 3,
+     "clips": 1
+    },
+    "m2": {
+     "id": null,
+     "duration": null,
+     "clips": 0
+    }
+   }
+  },
+  {
+   "name": "manager opens",
+   "pass": true
+  },
+  {
+   "name": "Check against master lists a conflict",
+   "pass": true,
+   "detail": "Master vs minephoto01.png · Panel 1 · 0:00Removed from the master, kept hereMasterremovedMinelength 1.5 sKeep mineTake master"
+  },
+  {
+   "name": "H1 conflict row names the clip by media, panel and time (no internal id)",
+   "pass": true,
+   "detail": {
+    "item": "photo01.png · Panel 1 · 0:00",
+    "master": "removed",
+    "mine": "length 1.5 s"
+   }
+  },
+  {
+   "name": "M2 conflict row shows Master: removed and Mine: length 1.5 s",
+   "pass": true,
+   "detail": {
+    "item": "photo01.png · Panel 1 · 0:00",
+    "master": "removed",
+    "mine": "length 1.5 s"
+   }
+  },
+  {
+   "name": "dialog fits the window",
+   "pass": true,
+   "detail": {
+    "top": 169.0625,
+    "bottom": 598.921875,
+    "left": 403,
+    "right": 963,
+    "width": 560,
+    "vw": 1366,
+    "vh": 768
+   }
+  },
+  {
+   "name": "M3 studio-bar badge reads \"1 conflict\" with an accessible name",
+   "pass": true,
+   "detail": {
+    "text": "1 conflict",
+    "aria": "1 conflict with the master: show them",
+    "title": "1 conflict with the master. Click to choose.",
+    "tag": "BUTTON"
+   }
+  },
+  {
+   "name": "M3 badge opens the conflict list",
+   "pass": true
+  },
+  {
+   "name": "M1 honest frame label matches the variation canvas (1080×1920, preview shows master) in the manager row and the switcher tip",
+   "pass": true,
+   "detail": {
+    "row": "1080×1920 · preview shows master",
+    "switcher": "Show the master or a variation in the preview. Frame 1080×1920: the preview still shows the master frame.",
+    "header": "1920×1080 · 30 fps"
+   }
+  },
+  {
+   "name": "L3 manager keeps its width with and without the conflict list",
+   "pass": true,
+   "detail": {
+    "box0": {
+     "width": 560
+    },
+    "box": {
+     "top": 169.0625,
+     "bottom": 598.921875,
+     "left": 403,
+     "right": 963,
+     "width": 560,
+     "vw": 1366,
+     "vh": 768
+    },
+    "box2": {
+     "width": 560
+    }
+   }
+  },
+  {
+   "name": "Take master: conflict gone and the variation follows the master (clip removed)",
+   "pass": true,
+   "detail": {
+    "conflicts": 0,
+    "clip": {
+     "id": null,
+     "duration": null,
+     "clips": 0
+    }
+   }
+  },
+  {
+   "name": "Undo raises the conflict again (badge back)",
+   "pass": true,
+   "detail": {
+    "again": "1 conflict"
+   }
+  },
+  {
+   "name": "Keep mine: conflict gone, variation keeps its own 1.5 s clip, badge gone",
+   "pass": true,
+   "detail": {
+    "conflicts": 0,
+    "clip": {
+     "id": "h1p0.0",
+     "duration": 1.5,
+     "clips": 1
+    },
+    "badge": false
+   }
+  }
+ ]
+}

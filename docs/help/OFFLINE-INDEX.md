@@ -52,7 +52,16 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | documents-workspace | Documents workspace | [documents/workspace.md](documents/workspace.md) | draft, recover, outline, lyric, wiki | DOC-workspace |
 | documents-pdf | PDF annotate and visual stamps | [documents/pdf-annotate.md](documents/pdf-annotate.md) | PDF, annotate, stamp, form fill | Visual stamp is not a legal signature |
 | documents-script | Script, mind maps and math | [documents/script-mind-math.md](documents/script-mind-math.md) | screenplay, mind map, LaTeX, KaTeX | DOC-script-math-maps |
+| documents-storyboard | Storyboard boards | [documents/storyboard-boards.md](documents/storyboard-boards.md) | storyboard, shot strip, New storyboard, brainstorm | CA-boards; no script-to-rough-cut |
 | documents-chords | Document sections and chord links | [documents/chord-sections.md](documents/chord-sections.md) | chord, section, arrangement marker | DOC-chord |
+| captions | Automatic captions | [settings/captions.md](settings/captions.md) | captions, whisper, SRT, VTT, style preset, burn-in | CA-caption-polish |
+| edit-by-transcript | Edit by transcript | [video/edit-by-transcript.md](video/edit-by-transcript.md) | transcript, cut words, fillers, pauses | CA-text-edit |
+| podcast-interview | Podcast interview | [video/podcast-interview.md](video/podcast-interview.md) | podcast, speakers, LUFS, chapters | CA-podcast; no publish |
+| take-stacks | Take stacks | [video/take-stacks.md](video/take-stacks.md) | take stacks, swap, split, confirm | CA-take-stacks |
+| tutorial-captions-transcript | Captions and cut by transcript | [tutorials/captions-and-transcript.md](tutorials/captions-and-transcript.md) | captions, transcript, cut | 1.8.3 journey |
+| tutorial-podcast | Podcast interview setup | [tutorials/podcast-interview.md](tutorials/podcast-interview.md) | podcast tutorial | 1.8.3 journey |
+| tutorial-take-stacks | Stack interview takes | [tutorials/take-stacks.md](tutorials/take-stacks.md) | take stacks tutorial | 1.8.3 journey |
+| tutorial-storyboard | Plan shots on a storyboard board | [tutorials/storyboard-boards.md](tutorials/storyboard-boards.md) | storyboard tutorial | 1.8.3 journey |
 | image-index | Image help index | [image/README.md](image/README.md) | image, photo, studio, export | Hub for Image Studio + Library culling |
 | image-studio | Image Studio | [image/image-studio.md](image/image-studio.md) | open, export, quick edit | Dev flag |
 | image-masks | Local adjustments and masks | [image/masks.md](image/masks.md) | mask, brush, lasso, feather | Local tab |

@@ -3,7 +3,7 @@
  * through `store.edit` + `applyDocumentOp` so undo/redo stays in project history — no editor-private
  * persistence.
  */
-import type { BoardCard, BoardLink } from '../../../shared/documents/board'
+import { emptyStoryboard, type BoardCard, type BoardLink } from '../../../shared/documents/board'
 import { applyDocumentOp, type DocumentOp } from '../../../shared/documents/ops'
 import { createBlankPdfBody } from '../../../shared/documents/pdfBake'
 import type { PdfAnnotation, PdfDocumentBody, PdfVisualSignature } from '../../../shared/documents/pdfDocument'
@@ -97,6 +97,31 @@ export function newMindMapDocument(name?: string): string {
   })
   if ('refused' in r) return ''
   return id
+}
+
+/** A storyboard board: same `mind-map` document kind, `layout: 'storyboard'` (ordered shot strip). Returns '' on refusal. */
+export function newStoryboardDocument(name?: string): string {
+  const id = `map-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const profileId = legacyMeta().profileId
+  const isProtected = store.getState().protection !== null
+  const r = runDocumentOp({
+    type: 'documents.createMindMap',
+    id,
+    name: name ?? 'Untitled storyboard',
+    profileId,
+    protected: isProtected,
+    board: emptyStoryboard(id, profileId, isProtected)
+  })
+  if ('refused' in r) return ''
+  return id
+}
+
+export function reorderMindMapCards(id: string, order: string[]): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.mindMap.reorder', id, order })
+}
+
+export function retitleMindMapCard(id: string, cardId: string, title: string): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.mindMap.retitleCard', id, cardId, title })
 }
 
 export function newMathDocument(name?: string): string {

@@ -1,0 +1,6 @@
+export * from './types'
+export { SCENE3D_LIMITS } from './limits'
+export { evalScene, Scene3DError } from './eval'
+export { validateScene, validateRenderOptions, shadowTriangleCount } from './validate'
+export { renderCpu, type CpuRender } from './cpu/rasterize'
+export * as scene3dMath from './math'

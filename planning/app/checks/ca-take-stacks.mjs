@@ -67,6 +67,9 @@ try {
   const t1 = await panelText()
   const s3 = await clip()
   log('Split without a free lane says so and changes nothing', /No free lane/i.test(t1 ?? '') && s3.alts.length === 2, { t1, s3 })
+  const vis1 = await app.ev(`const q = (re) => [...document.querySelectorAll('[data-testid=take-stack] button, [data-testid=take-stack] p')].find((x) => re.test(x.textContent)); const inView = (el) => { if (!el) return false; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight }; return { confirm: inView(q(/^Confirm take$/)), originals: inView(q(/^Originals stay in the library/)), note: inView(document.querySelector('[data-testid=take-stack-note]')) }`)
+  log('Confirm take, originals line and split-refuse note are in view at 1280x800', vis1.confirm && vis1.originals && vis1.note, vis1)
+  await app.shot(path.join(shotsDir, 'ca-takes-split-refuse.png'))
 
   await btn(/^Confirm take$/)
   const s4 = await clip()
@@ -81,6 +84,33 @@ try {
     const vis = await app.ev(`const d = document.querySelector('[data-testid=take-stack]'); const r = d?.getBoundingClientRect(); return { open: !!d, w: r ? Math.round(r.width) : 0 }`)
     log(`section readable in ${t.id}`, vis.open && vis.w > 100, vis)
     await app.shot(path.join(shotsDir, `ca-takes-${t.id}.png`))
+  }
+
+  // Empty and protected states: fresh projects (a unique name has no take group; a protected take is left out of suggestions).
+  for (const sc of [
+    { id: 'empty', mutate: (pj) => { pj.media.length = 1; pj.media[0].name = 'solo_shot.mp4' }, expect: /No take groups found/i },
+    { id: 'protected', mutate: (pj) => { pj.media[2].path = 'mmlib:00000000-0000-4000-8000-000000000003.mp4' }, expect: /interview.*2 takes/i }
+  ]) {
+    await app.stop()
+    app = await startFresh({ port: 9394, env: { MM_TEST_WINDOW_SIZE: '1280x800' }, cwd: empty })
+    const p2 = await app.makeProject({ name: 'ca-take-stacks-' + sc.id, resolution: '1280x720', fps: 30, sceneLength: 3,
+      panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { width: 640, height: 360, naturalDuration: 3, kind: 'video' } }] })
+    const j2 = JSON.parse(readFileSync(p2, 'utf8'))
+    const b2 = j2.media[0]
+    b2.name = 'interview_take1.mp4'
+    j2.media.push({ ...b2, id: 'tk2', name: 'interview_take2.mp4' }, { ...b2, id: 'tk3', name: 'interview_take3.mp4' })
+    sc.mutate(j2)
+    writeFileSync(p2, JSON.stringify(j2))
+    await app.open(p2)
+    await app.ev(`${clickJs} const b = [...document.querySelectorAll('nav.home-tabs button')].find((x) => x.textContent.trim() === 'Video Studio'); if (b) clk(b); await sleep(1500); return !!b`)
+    await app.ev(`${clickJs} const adv = [...document.querySelectorAll('button')].find((b) => /^Advanced$/.test(b.textContent.trim())); if (adv) { clk(adv); await sleep(600) }
+      const sc = window.__mmPreview.project.arrangement.scenes[0]; const p = sc.panels.find((x) => x.mirrorOf === null); const c = p.clips.find((x) => x.sourceId);
+      window.__mmSel.set([sc.id + '/' + p.id + '/' + c.id]); await sleep(400);
+      const tab = [...document.querySelectorAll('button,[role="tab"]')].find((b) => /^Selection$/.test((b.textContent || '').trim())); if (tab) clk(tab); await sleep(300);
+      const g = [...document.querySelectorAll('details')].find((d) => /^Take stacks$/i.test((d.querySelector('summary')?.textContent || '').trim())); if (g) { g.open = true; g.scrollIntoView({ block: 'center' }) } await sleep(400); return 1`)
+    const tx = await panelText()
+    log(`${sc.id} state text`, sc.expect.test(tx ?? ''), tx)
+    await app.shot(path.join(shotsDir, `ca-takes-${sc.id}.png`))
   }
 } catch (e) {
   log('check ran', false, String(e?.message ?? e))

@@ -66,6 +66,7 @@ export const OWNER_RULES: readonly (readonly [string, Owner])[] = [
   ['preview.', 'video'],
   ['playback.', 'video'],
   ['timeline.', 'video'],
+  ['variation.', 'video'],
   ['player.', 'player']
 ]
 
@@ -95,6 +96,14 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'file.cover': 'advanced',
   'file.restoreBackup': 'rare',
   'file.versionHistory': 'advanced',
+  // Linked variations (VAR-UI-manager): the switcher is secondary in the studio bar; managing/conflicts are advanced; kind settings rare.
+  'variation.switch': 'secondary',
+  'variation.manage': 'secondary',
+  'variation.create': 'advanced',
+  'variation.duplicate': 'advanced',
+  'variation.delete': 'advanced',
+  'variation.resolveConflict': 'advanced',
+  'variation.resetClip': 'advanced',
   'file.saveUnencrypted': 'rare',
   'file.export': 'primary',
   'file.newBrowserWindow': 'advanced',
