@@ -289,6 +289,8 @@ export interface AudioTrack {
   eq?: Eq | null
   /** Narration is listed apart in the mixer; it plays on the music track like any other. */
   role?: 'narration'
+  /** Podcast interview mode (CA-podcast): which speaker slot (1 or 2) this track holds. Additive optional field. */
+  speaker?: 1 | 2
   /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
   game?: GameMetadata
 }

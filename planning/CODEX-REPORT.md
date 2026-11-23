@@ -1,13 +1,9 @@
-# CODEX-REPORT — FIX-CA-text-edit-review
-Agent: claude-opus
+# CODEX-REPORT: CA-podcast
+
+Agent: claude
 Result: done
 
-Journey: "cut a talking clip by its words" (Edit by transcript, Advanced) works end to end in the harness (select, Delete / Cut selection / Ctrl K, fillers and pauses, undo); no regressions (full npm test green).
+Podcast interview dialog (Ctrl K > "Podcast interview..."): two speaker slots mapped to existing audio tracks, -16 LUFS podcast target with measure/predict/apply, chapter lines applied as markers in one undo step. Details, decisions, test output and deferrals: `planning/reports/CA-podcast.md`.
 
-See planning/reports/FIX-CA-text-edit-review.md for full detail.
-
-## Summary
-M2 keys stopped in the word list (`transcriptKeyAction` + stopPropagation), M1 roving tabindex, M3/L2 token-based `transcript-*` CSS (selection = accent fill), M5 `text.cutTranscriptSelection` (local Delete, held from automation), H1 help page `docs/help/video/edit-by-transcript.md` + Tutorial section, M4 harness at 1280x800 in Mirage/Light/Gray/HC + Quick + fillers: ALL PASS 20. Typecheck clean; targeted 59/59; full suite green after adding the command-map row; build OK.
-
-## Commits
-- see CODEX-LOG line FIX-CA-text-edit-review
+Evidence: typecheck clean; `test/podcast.test.ts` 5/5; UI gate set 118/118; harness `ca-podcast.mjs` ALL PASS 13 @1280x800 (4 themes). Full `npm test` not run (not the last A feature of the stage).
+Follow-ups: UIREVIEW-CA-podcast queued; help page + tutorial belong to lane B.

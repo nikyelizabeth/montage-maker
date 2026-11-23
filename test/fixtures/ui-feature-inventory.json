@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 509,
+    "commands": 510,
     "menuEntries": 247,
     "withShortcut": 138,
     "localShortcuts": 152,
-    "commandSearchOnly": 270,
+    "commandSearchOnly": 271,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -15125,6 +15125,42 @@
       "primaryLocation": "Menu: Edit > Clip > Add title",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "podcast.open",
+      "label": "Podcast interview...",
+      "shortLabel": "Podcast",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PodcastDialog registerCommands(open)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

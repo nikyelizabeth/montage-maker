@@ -219,6 +219,7 @@ import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
+import { PodcastHost } from './components/podcast/PodcastDialog'
 import { HistoryPanel } from './components/HistoryPanel'
 import { EditIndexPanel } from './components/EditIndexPanel'
 import { VideoScopesPanel } from './components/VideoScopesPanel'
@@ -3124,6 +3125,7 @@ export default function App(): React.JSX.Element {
           ))}
 
         {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
+        <PodcastHost />
         {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
         {view === 'montage' && !projectLock && editIndexOpen && !detached.includes('editIndex') && <EditIndexPanel />}
         {view === 'montage' && !projectLock && videoScopesOpen && <VideoScopesPanel />}

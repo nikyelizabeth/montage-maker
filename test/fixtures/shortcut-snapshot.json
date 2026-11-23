@@ -2673,6 +2673,13 @@
       "Edit > Clip"
     ]
   },
+  "podcast.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "text.cutTranscriptSelection": {
     "shortcut": "Delete",
     "also": [],
