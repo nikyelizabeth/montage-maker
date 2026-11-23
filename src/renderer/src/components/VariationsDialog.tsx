@@ -8,31 +8,20 @@ import { Badge, Button, Dialog, ListRow, Notice, Select, TextField } from '../ui
 import { InfoTip } from './InfoTip'
 import './VariationsDialog.css'
 import type { ConflictRecord } from '../../../shared/conflicts/model'
-import { collectItems } from '../../../shared/variations/model'
-import * as projectStore from '../store/project'
 import {
-  VARIATION_KINDS, VARIATION_KIND_LABEL, checkConflicts, createNewVariation, duplicateVariation, removeVariation, renameVariation, resolveVariationConflict,
-  setVariationsDialog, switchVariation, useVariations, useVariationsDialog, type VariationKind
+  VARIATION_KINDS, VARIATION_KIND_LABEL, checkConflicts, conflictSides, createNewVariation, duplicateVariation, itemLabelFor, removeVariation, renameVariation,
+  resolveVariationConflict, setVariationsDialog, switchVariation, useVariations, useVariationsDialog, type VariationKind
 } from '../store/variations'
 
 export const CONFLICT_TEXT: Record<ConflictRecord['kind'], string> = {
   'both-changed': 'Changed in the master and in this variation',
-  'removed-in-master': 'Removed from the master, but this variation still has its own version',
-  'removed-in-overlay': 'Changed in the master, but left out of this variation'
-}
-
-/** A readable name for an override key ("clip:ab.1" -> the clip's title or "Clip ab.1"). */
-export function itemLabel(key: string): string {
-  const item = collectItems(projectStore.getState().project.arrangement).get(key)
-  const title = item && typeof item.value.title === 'string' ? item.value.title : ''
-  const id = key.slice(key.indexOf(':') + 1)
-  const kind = key.startsWith('text:') ? 'Text' : key.startsWith('layer:') ? 'Layer' : 'Clip'
-  return title || `${kind} ${id}`
+  'removed-in-master': 'Removed from the master, kept here',
+  'removed-in-overlay': 'Changed in the master, left out here'
 }
 
 export function VariationsDialog(): React.JSX.Element | null {
   const intent = useVariationsDialog()
-  const { block, active } = useVariations()
+  const { block, active, project } = useVariations()
   const [mode, setMode] = useState<'list' | 'create' | 'delete'>('list')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<VariationKind>('vertical-9x16')
@@ -87,18 +76,18 @@ export function VariationsDialog(): React.JSX.Element | null {
 
   const conflicts = active?.conflicts ?? []
   return (
-    <Dialog title="Variations" size="M" onClose={close} headExtra={<InfoTip topic="Variations">A variation follows the master and stores only your own changes. Pick a row to show it in the preview. Edits you make in the master reach every variation unless that clip is overridden; then a conflict is listed and you choose.</InfoTip>}
+    <Dialog title="Variations" size="M" className="variation-dialog" onClose={close} headExtra={<InfoTip topic="Variations">A variation follows the master and stores only your own changes. Pick a row to show it in the preview. Edits you make in the master reach every variation unless that clip is overridden; then a conflict is listed and you choose.</InfoTip>}
       actions={<>
         <Button data-testid="variation-new" onClick={() => setMode('create')}>New variation…</Button>
         <Button kind="primary" onClick={close}>Close</Button>
       </>}>
       <div data-testid="variation-list" role="list" className="variation-list">
-        <ListRow current={!active} onClick={() => run(() => switchVariation(null))}>
+        <ListRow current={!active} selected={!active} onClick={() => run(() => switchVariation(null))}>
           <span>Master</span> {!active ? <Badge tone="accent">Showing</Badge> : null} <Badge>{overlays.length} variation{overlays.length === 1 ? '' : 's'}</Badge>
         </ListRow>
         {overlays.map((o) => (
-          <ListRow key={o.id} current={active?.id === o.id} onClick={() => run(() => switchVariation(o.id))}>
-            <span data-testid="variation-row">{o.name}</span> <Badge>{VARIATION_KIND_LABEL[o.kind]}</Badge>
+          <ListRow key={o.id} current={active?.id === o.id} selected={active?.id === o.id} onClick={() => run(() => switchVariation(o.id))}>
+            <span data-testid="variation-row">{o.name}</span> {o.name !== VARIATION_KIND_LABEL[o.kind] ? <Badge>{VARIATION_KIND_LABEL[o.kind]}</Badge> : null}
             {active?.id === o.id ? <Badge tone="accent">Showing</Badge> : null}
             {o.conflicts.length ? <Badge tone="warn">{o.conflicts.length} conflict{o.conflicts.length === 1 ? '' : 's'}</Badge> : null}
             {Object.keys(o.overrides).length ? <Badge>{Object.keys(o.overrides).length} changed</Badge> : null}
@@ -117,15 +106,23 @@ export function VariationsDialog(): React.JSX.Element | null {
           </div>
           <div data-testid="variation-conflicts" aria-label="Conflicts with the master">
             {conflicts.length ? <strong>Master vs mine</strong> : <p>No conflicts: this variation follows the master.</p>}
-            {conflicts.map((c) => (
+            {conflicts.map((c) => {
+              const sides = conflictSides(project, active, c)
+              return (
               <div key={c.id} className="variation-conflict" data-testid="variation-conflict">
-                <div><strong>{itemLabel(c.itemId)}</strong> — {CONFLICT_TEXT[c.kind]}</div>
+                <div><strong data-testid="variation-conflict-item">{itemLabelFor(project, active, c.itemId)}</strong></div>
+                <div className="muted small">{CONFLICT_TEXT[c.kind]}</div>
+                <dl className="variation-sides">
+                  <dt>Master</dt><dd data-testid="variation-conflict-master">{sides.master}</dd>
+                  <dt>Mine</dt><dd data-testid="variation-conflict-mine">{sides.mine}</dd>
+                </dl>
                 <div className="variation-actions">
                   <Button data-testid="variation-keep-mine" onClick={() => run(() => resolveVariationConflict(c.id, 'keep-overlay'))}>Keep mine</Button>
                   <Button data-testid="variation-take-master" onClick={() => run(() => resolveVariationConflict(c.id, 'take-master'))}>Take master</Button>
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       ) : null}

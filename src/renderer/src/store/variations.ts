@@ -8,7 +8,9 @@ import { castDraft } from 'immer'
 import { useSyncExternalStore } from 'react'
 import { withRequires } from '../../../shared/montage/migrate'
 import { MAIN_SEQUENCE_ID } from '../../../shared/montage/model'
-import type { ConflictChoice } from '../../../shared/conflicts/model'
+import { stableStringify, type ConflictChoice, type ConflictRecord } from '../../../shared/conflicts/model'
+import { formatClock } from '../../../shared/extract'
+import { panelLabel } from '../../../shared/montage/panelName'
 import type { Project } from '../../../shared/types'
 import {
   MAX_VARIATIONS, VARIATION_KINDS, cleanVariations, collectItems, createVariation, deleteVariation, excludeItem, itemKey, overrideItem, propagate,
@@ -222,13 +224,76 @@ export function checkConflicts(): string | null {
   })
 }
 
+// ---- Conflict labels (H1/M2 of the UI review): human names and both sides, never raw ids ----
+
+const fmtSeconds = (n: number): string => `${Math.round(n * 100) / 100} s`
+
+/**
+ * A readable name for an item key: clip -> "<media name> · <panel> · <start>", text/layer -> "<name> · <start>".
+ * The master item is used when it exists, otherwise the variation's own copy (and its stored place). Never shows ids.
+ */
+export function itemLabelFor(p: Project, o: VariationOverlay | null, key: string): string {
+  const master = collectItems(p.arrangement).get(key)
+  const own = o?.overrides[key]
+  const v = (master?.value ?? own?.value ?? {}) as Record<string, unknown>
+  const kind = key.slice(0, key.indexOf(':'))
+  if (kind === 'clip') {
+    const loc = master?.loc ?? own?.loc
+    const scene = loc ? p.arrangement.scenes.find((s) => s.id === loc.sceneId) : undefined
+    const panel = scene?.panels.find((pn) => pn.id === loc?.panelId)
+    const src = typeof v.sourceId === 'string' ? p.media.find((m) => m.id === v.sourceId) : undefined
+    const what = src?.name || (v.generator ? 'Generated clip' : v.sourceId === null ? 'Black filler' : 'Clip')
+    const parts = [what]
+    if (panel) parts.push(panelLabel(panel.index, p.panels?.[panel.index]))
+    if (typeof v.start === 'number') parts.push(formatClock((scene?.start ?? 0) + v.start))
+    return parts.join(' · ')
+  }
+  const what = typeof v.name === 'string' && v.name.trim() ? v.name.trim() : kind === 'text' ? 'Text' : 'Overlay'
+  return typeof v.start === 'number' ? `${what} · ${formatClock(v.start)}` : what
+}
+
+const FIELD_LABEL: Record<string, (v: unknown, p: Project) => string> = {
+  duration: (v) => (typeof v === 'number' ? `length ${fmtSeconds(v)}` : 'length'),
+  start: (v) => (typeof v === 'number' ? `starts ${formatClock(v)}` : 'start'),
+  sourceId: (v, p) => `media ${(typeof v === 'string' && p.media.find((m) => m.id === v)?.name) || 'none'}`,
+  inPoint: (v) => (typeof v === 'number' ? `from ${fmtSeconds(v)}` : 'in point'),
+  name: (v) => `name "${String(v ?? '')}"`
+}
+
+/** Short description of one version, listing only the fields that differ from `other` (max 3, the rest as "other settings"). */
+function describe(p: Project, v: Record<string, unknown>, other: Record<string, unknown> | null): string {
+  const keys = Object.keys({ ...v, ...(other ?? {}) }).filter((k) => k !== 'id' && (!other || stableStringify(v[k]) !== stableStringify(other[k])))
+  if (!other) return typeof v.duration === 'number' ? FIELD_LABEL.duration(v.duration, p) : 'own version'
+  if (!keys.length) return 'same as the other side'
+  const known = keys.filter((k) => FIELD_LABEL[k]).slice(0, 3).map((k) => FIELD_LABEL[k](v[k], p))
+  if (known.length < keys.length) known.push('other settings')
+  return known.join(', ')
+}
+
+/** Both sides of a conflict for the "Master vs mine" row, e.g. { master: 'removed', mine: 'length 1.5 s' }. */
+export function conflictSides(p: Project, o: VariationOverlay, c: ConflictRecord): { master: string; mine: string } {
+  const m = collectItems(p.arrangement).get(c.itemId)?.value ?? null
+  const own = o.overrides[c.itemId]?.value ?? null
+  if (c.kind === 'removed-in-master') return { master: 'removed', mine: own ? describe(p, own, null) : 'own version' }
+  if (c.kind === 'removed-in-overlay') return { master: m ? `changed: ${describe(p, m, null)}` : 'changed', mine: 'left out' }
+  return { master: m ? describe(p, m, own) : 'changed', mine: own ? describe(p, own, m) : 'own version' }
+}
+
+/** The frame a variation targets, and whether the preview shows it (it does not yet: the resolver keeps the master's frame). */
+export function variationFrame(p: Project, o: VariationOverlay | null): { label: string; inPreview: boolean } | null {
+  if (!o?.canvas) return null
+  const r = resolveVariation(p, o)
+  const shown = r.ok ? r.project.render?.resolution : undefined
+  return { label: `${o.canvas.w}×${o.canvas.h}`, inPreview: shown === `${o.canvas.w}x${o.canvas.h}` }
+}
+
 export function resolveVariationConflict(conflictId: string, choice: ConflictChoice): string | null {
   return onActive(choice === 'take-master' ? 'Take master version' : 'Keep variation version', (o, p) => resolveConflict(o, p.arrangement, conflictId, choice))
 }
 
-export function useVariations(): { block: VariationsBlock | undefined; active: VariationOverlay | null; count: number } {
+export function useVariations(): { block: VariationsBlock | undefined; active: VariationOverlay | null; count: number; project: Project } {
   const p = useSyncExternalStore(store.subscribe, () => store.getState().project)
-  return { block: blockOf(p), active: activeOverlay(p), count: blockOf(p)?.overlays.length ?? 0 }
+  return { block: blockOf(p), active: activeOverlay(p), count: blockOf(p)?.overlays.length ?? 0, project: p }
 }
 
 export const hasVariations = (): boolean => usesVariations(currentBlock())

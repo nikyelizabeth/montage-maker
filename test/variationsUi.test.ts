@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as store from '../src/renderer/src/store/project'
 import {
-  checkConflicts, createNewVariation, duplicateVariation, itemInfo, nextVariation, overrideClip, previewProject, removeVariation, resetClipToMaster,
+  checkConflicts, conflictSides, createNewVariation, duplicateVariation, itemInfo, itemLabelFor, variationFrame, nextVariation, overrideClip, previewProject, removeVariation, resetClipToMaster,
   resolveVariationConflict, setClipExcluded, setOverrideDuration, switchVariation, activeOverlay
 } from '../src/renderer/src/store/variations'
 import { COMMANDS } from '../src/shared/commands'
@@ -74,6 +74,39 @@ test('master change raises a conflict; resolving is explicit, undoable, and neve
   assert.equal(itemInfo(store.getState().project, itemKey('clip', id))?.state, 'inherited')
   store.undo()
   assert.equal(activeOverlay()?.conflicts.length, 1)
+})
+
+test('conflict rows name the clip without ids and show both sides', () => {
+  const id = load()
+  createNewVariation('V', 'custom')
+  assert.equal(setOverrideDuration(id, 1.5), null)
+  store.edit('Master edit', (d) => { d.arrangement.scenes[0].panels[0].clips[0].duration = 3.5 })
+  checkConflicts()
+  let p = store.getState().project
+  let o = activeOverlay()!
+  const c = o.conflicts[0]
+  const label = itemLabelFor(p, o, c.itemId)
+  assert.match(label, /^[abc] · Panel 1 · 0:00$/)
+  assert.ok(!label.includes(id))
+  assert.deepEqual(conflictSides(p, o, c), { master: 'length 3.5 s', mine: 'length 1.5 s' })
+  // master removes the clip: the label comes from the variation's own copy
+  resolveVariationConflict(c.id, 'keep-overlay')
+  store.edit('Lift', (d) => { d.arrangement.scenes[0].panels[0].clips.splice(0, 1) })
+  checkConflicts()
+  p = store.getState().project
+  o = activeOverlay()!
+  const gone = o.conflicts[0]
+  assert.equal(gone.kind, 'removed-in-master')
+  assert.equal(itemLabelFor(p, o, gone.itemId), label)
+  assert.deepEqual(conflictSides(p, o, gone), { master: 'removed', mine: 'length 1.5 s' })
+})
+
+test('variation frame is reported honestly (preview keeps the master frame)', () => {
+  load()
+  createNewVariation('', 'vertical-9x16')
+  assert.deepEqual(variationFrame(store.getState().project, activeOverlay()), { label: '1080×1920', inPreview: false })
+  createNewVariation('', 'custom')
+  assert.equal(variationFrame(store.getState().project, activeOverlay()), null)
 })
 
 test('duplicate and delete touch only the overlay', () => {

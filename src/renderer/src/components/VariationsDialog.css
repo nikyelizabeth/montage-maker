@@ -27,15 +27,36 @@
   gap: var(--space-2, 8px);
 }
 
+/* L3: the manager keeps one width whether or not the conflict list shows (no layout jump). */
+.variation-dialog {
+  width: min(560px, calc(100vw - 2 * var(--space-4, 16px)));
+}
+
 .variation-conflict {
   display: flex;
   flex-direction: column;
   gap: var(--space-1, 4px);
-  padding: var(--space-2, 8px);
+  padding: var(--space-2, 8px) var(--space-3, 12px);
   border: 1px solid var(--border);
   border-radius: var(--radius-md, 6px);
   color: var(--text);
   font-size: var(--font-md);
+}
+
+.variation-sides {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1, 4px) var(--space-2, 8px);
+  margin: 0;
+}
+
+.variation-sides dt {
+  color: var(--muted);
+}
+
+.variation-sides dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .variation-switcher {
