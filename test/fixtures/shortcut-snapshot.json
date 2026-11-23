@@ -946,6 +946,20 @@
     "local": false,
     "menu": []
   },
+  "documents.writingMode": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.toggleInspector": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "documents.insertSectionLink": {
     "shortcut": null,
     "also": [],

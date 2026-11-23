@@ -1,15 +1,15 @@
-# CODEX-REPORT: FIX-NOTES-timeline-review
+# CODEX-REPORT: NOTES-suite-docs
 
 Agent: claude-opus
 Result: done
 
-Journey status: unchanged (no stage regressed). Harness paused: checked against boards ProjectNotes.png / ProjectNotes-video.png from code and tests.
+Journey status: no journey regressed; Documents create/edit/find/recovery/tools keep their behaviour and testids; writing mode,
+inspector collapse and page width added (SuiteUI-documents gaps 71–80 / 391–400 / 601–620 / 831–840).
 
-Full report: planning/reports/FIX-NOTES-timeline-review.md
-
-- cp1: NOTES lane point chips show their first line (auto width 24 to 140 px, capped by the room to the next note, else stacked).
-- cp2: the video clip-note tag shows the note (else the name). Note on clip… and tag double-click open an inline clip-note editor focused on the note.
-- cp3: "Notes lane · on/off" and "Badges · on/off" chips in the Music / Music Video arrangement toolbar (Advanced or Notes panel open, hidden in Quick), run through the command registry. With the lane on and no notes, the empty lane shows its "+".
-- Tests: notesTimeline 8/8, UI gate 113/113, npm test 7631 tests, 7619 pass, 0 fail, 12 skipped; build ok; typecheck ok; MAP regenerated.
-- Re-review already queued: planning/queue/2170a05b-UIREVIEW-NOTES-timeline-b.md (so no duplicate -fix file was written).
-- Not done: per-type chip colour (no "cue" type in the schema, which is Must-not-touch).
+Full report: planning/reports/NOTES-suite-docs.md
+- Writing mode (Esc leaves), collapsible right Inspector with stats card + existing Tools, page width Narrow/Medium/Wide/Full,
+  metadata line above the text, active tab underline, quieter find row, stats line. Two held Ctrl K commands.
+- Tests: typecheck ok; documentsWritingMode 4/4; UI gate + document tests 144/0; full npm test 7656 pass / 1 fail (command map
+  doc row missing) → fixed, commands.test 29/0; build ok; docs:map regenerated.
+- Harness paused: no app shots; fidelity table from code in the report.
+- UIREVIEW-NOTES-suite-docs is in queue-hold: manager can release it now that this task is done.

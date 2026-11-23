@@ -1,53 +1,50 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (POST-ADR (Claude))
-Done: cp1 audit, cp2 cue model + loop + sync + UI, cp3 typecheck/tests/qaUi/MAP
-Next action: none; manager places UIREVIEW-POST-ADR (2400b20); check test/protectedStreams.test.ts failures (not touched by this task)
-Failing: protectedStreams.test.ts "response cut by a lock" (fetch bad port) and "ffmpeg decodes moov-at-end" (leases released 1 !== 0), unrelated files, baseline not checked
+﻿## STATE (updated 2026-11-23 by claude-opus)
+Last commit: (this commit) NOTES-suite-docs: Documents writing mode, collapsible inspector, page width, metadata + stats
+Done: cp1 (chrome per board; harness paused, fidelity table from code), cp2 (shared components/tokens, 2 held commands, UI gate tests pass), cp3 (report)
+Next action: none — task done; UIREVIEW waits in queue-hold for the manager
+Failing: none (design:check fails on pre-existing mixerCustomize.tsx / styles.css, not touched)
 Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Id: POST-ADR
-Release: 1.8.9
-Lane: A
 Model: opus
-Agents: claude
-Size: large
-Overlap-ok: yes
-Depends: POST-contract
-Owns: src/shared/music/adrCues.ts (new); src/shared/music/model.ts (+ additive ADR cue/take fields only); src/shared/music/punch.ts / recording.ts (extend only â€” never fork); src/main/recordingStore.ts / recordingProtectionCopy.ts (ADR take recovery only); src/renderer/src/components/music/AdrCue*.tsx (new); src/renderer/src/components/music/AdrLoop*.tsx (new); src/shared/commands.ts registry entries for ADR; test/adr*.test.ts / recording recovery fixtures; docs/spec/audio-post-adr.md (implement against); docs/MAP.md if regenerated; planning/reports/POST-ADR.md
-Must-not-touch: Foley/SFX/conform/delivery/spectral UI files (other POST-*); docs/help (lane B); docs/automation/exposed-commands.json; stable checkout/data; runner scripts; rebuilding punch/recordingStore as a second recorder; hardware device settings; CF-conform
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<adr-related>.test.ts; recording-recovery tests must pass; full npm test + build before final if last A recording commit of stage; test/ui/qaUi.test.ts before finishing (UI)
-Patent: record ADR/timebase notes in report
+Agents: claude-opus
+Id: NOTES-suite-docs
+Release: project-notes
+Lane: A
+Size: medium
+Depends: NOTES-all-view
+Owns: src/renderer/src/components/documents/, src/renderer/src/components/notes/, src/renderer/src/components/LyricsHost.tsx, src/renderer/src/components/lyricsPanel.tsx (Documents / SuiteUI-documents writing mode + lyrics items 601–620 / 831–840 only — keep bounded), src/shared/commands.ts (docs/notes commands only), planning/app/checks/ (notes/docs checks only), planning/app/shots/ (new shots only), planning/reports/NOTES-suite-docs.md, docs/help/ only if this slice adds in-app ? links, test/ (related only)
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; planning/queue/ and queue-b/ existing files (new hold files OK); destructive note migration; network/AI; native/; duplicate a separate Suite docs redesign outside Notes
 
 # Goal
-Ship **ADR**: cue list (stable ids, character/line/timecode), picture-locked loop record reusing punch/recordingStore, sync-to-original alignment, and recording-loss recovery. Fold drafts 516003â€“516007 + queue-hold cue-ui/ADR-loop/ADR-sync/ADR-recovery.
+**Suite slice 13 (Docs) attached to Notes (2170)** — do not fork a duplicate Suite docs release.
+Board: SuiteUI-documents.png (plus ProjectNotes boards where overlapping).
+Items: 71–80, 391–400, **601–620**, covered **831–840** (lyrics → Notes; SuiteUI map 618/620 stay lyrics here — MusicStudio-eval #618/#620 live on SUITE-plugins in suite-polish-2).
+Refs: SuiteUI-NOTES.md, DESIGN-suite-ui-consistency-d.md, ProjectNotes-NOTES.md.
+Unfinished features must not be clickable.
 
-# Acceptance
-- Create/edit/delete cues with undo; finite validation; additive save/load; old projects without ADR byte-stable on resave.
-- Loop record: explicit Start, visible recording indicator, one-click Stop; takes bound to project; crash-recoverable via recordingStore.
-- Sync-to-original produces undoable alignment; never modifies source media.
-- Protected projects: ADR audio + cue text never plaintext on disk/shared cache.
-- UI: registry commands (Ctrl K), shared tokens/components, keyboard alternatives, all themes; menu row preserved.
-- Behind Music/post surfaces only as contract specifies; nothing in exposed-commands.json.
-- Must pass test/ui/qaUi.test.ts before finishing.
+## Checkpoints
+1. Documents writing-mode chrome matches SuiteUI-documents at Mirage + Light + HC, 1366 and 2560. Done when: harness shots + fidelity table.
+2. Shared components/tokens; register commands (never note body in descriptors). AGENT-PROMPT UI gate tests before final commit.
+3. Report planning/reports/NOTES-suite-docs.md; git add -f shots.
 
-# Done when
-Targeted + recovery tests quote real output; typecheck green; ledger gaps for ADR closed; UIREVIEW may follow.
-
-# Checkpoints
-1. Audit POST-contract + punch/recordingStore/timebase. Done when patch plan named.
-2. Implement cue model + loop + sync + recovery + UI. Done when acceptance fixtures pass.
-3. Typecheck + targeted tests + qaUi; MAP; commit; queue note for UIREVIEW-POST-ADR (manager places).
-
-# Manager rules (1.8.9 Audio post-production)
-- Additive only; no RT alloc/lock; no GPL; OWNER-PRESENT for real-mic claims.
-- Explicit start + visible indicator + one-click Stop; never change hardware settings.
-- PREP version = next after 1.8.8 (ask manager if unclear); R Depends PREP + R-release-1.8.8.
+## Platform fit
+- Reuses: Documents panel/dock, Notes contract, command registry
+- Registers: docs/notes commands only
+- Specialised: Documents writing mode; lyrics notes stay sealed
+- Tests: harness vs SuiteUI-documents; UI gate tests
+- New shared pattern?: no
+- Workflow: write/edit documents and lyrics notes without leaving the suite
+- Priority tier: Primary Documents; Secondary lyrics follow; Advanced All-notes
+- Map: ui inventory if new commands
+- Deviations: Flexible only; DESIGN-DECISIONS.md
 
 # Manager decisions
-- Merge cue-model + cue-ui + ADR-loop + ADR-recovery + ADR-sync into one Id; do not re-queue punch/recordingStore as greenfield.
+- Owner approved SuiteUI 2026-11-23; Docs attaches to Notes — no duplicate Suite docs release.
+- UIREVIEW 2170a08a-UIREVIEW-NOTES-suite-docs queued. Cap applies.
+- REVIEW-project-notes Depends updated to include this slice + UIREVIEW.
 
-## Manager notes
-- Apply must-fix items for this feature from planning/reports/POST-contract.md. Use shared ui components; run test/ui/qaUi.test.ts before finishing.
+# Done when
+Checkpoints green; Status done.

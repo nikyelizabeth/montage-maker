@@ -25,7 +25,20 @@ import {
 } from '../../../../shared/documents/workspace'
 import { recoveryOffers } from '../../../../shared/documents/recovery'
 import { markdownPreviewSafe, safeViewerFor } from '../../../../shared/documents/viewers'
-import { Button, TextArea, TextField } from '../../ui'
+import { Button, IconButton, SegmentedControl, TextArea, TextField } from '../../ui'
+import { registerCommands } from '../../store/commands'
+import {
+  PAGE_WIDTHS,
+  documentStats,
+  formatReadTime,
+  loadPageWidth,
+  metadataLine,
+  pageWidthMax,
+  savePageWidth,
+  statsLine,
+  type PageWidth
+} from './documentChrome'
+import './documents.css'
 import { EmptyState } from '../EmptyState'
 import { useProjectState } from '../../store/project'
 import { pushToastNotification } from '../../store/notifications'
@@ -137,13 +150,29 @@ interface TextDocumentPanelProps {
     setShowVersions: SetBool
     setShowChordTrack: SetBool
   }
+  writing: boolean
+  inspectorOpen: boolean
+  setInspectorOpen: SetBool
+  pageWidth: PageWidth
+  kind: string
 }
 
 function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
   const { doc, body, block, ws, setWs, editableText, hits, scenes, scriptPreview, caret, setCaret, onText, setStatus, show, setShow } = p
+  const { writing, inspectorOpen, setInspectorOpen, pageWidth, kind } = p
+  const stats = useMemo(() => documentStats(body.text), [body.text])
+  const maxPx = pageWidthMax(pageWidth)
+  // Find/replace stays out of the way in writing mode unless a search is active.
+  const showFind = !writing || ws.findQuery.length > 0
+  const inspector = !writing && inspectorOpen
   return (
-    <>
-      <div className="row documents-find" data-testid="documents-find" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+    <div className={`documents-page${inspector ? ' has-inspector' : ''}`}>
+    <div className="documents-page-main" style={maxPx ? { maxWidth: maxPx } : undefined} data-testid="documents-page" data-page-width={pageWidth}>
+      <p className="documents-meta" data-testid="documents-meta">
+        {metadataLine(kind, pageWidth, doc.kind === 'script-document' && scenes.length ? [`${scenes.length} scene${scenes.length === 1 ? '' : 's'}`] : [])}
+      </p>
+      {showFind && (
+      <div className="row documents-find" data-testid="documents-find">
         <TextField label="Find" value={ws.findQuery} onChange={(v) => setWs((s) => setFindReplace(s, { findQuery: v }))} data-testid="documents-find-query" />
         <TextField
           label="Replace"
@@ -157,6 +186,7 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         </Button>
         <span className="muted small">{hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : ''}</span>
       </div>
+      )}
 
       {doc.kind === 'script-document' && scenes.length > 0 && (
         <nav aria-label="Scenes" data-testid="documents-script-scenes" className="muted small" style={{ marginBottom: 8 }}>
@@ -170,7 +200,7 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         value={body.text}
         disabled={!editableText}
         maxLength={TEXT_DOCUMENT_MAX}
-        rows={18}
+        rows={writing ? 28 : 18}
         spellCheck
         placeholder={
           body.format === 'script'
@@ -191,6 +221,38 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         onKeyUp={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
       />
 
+      {body.format === 'markdown' && (
+        <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+          {markdownPreviewSafe(body.text) || '(empty)'}
+        </pre>
+      )}
+
+      {body.format === 'script' && scriptPreview.length > 0 && (
+        <pre data-testid="documents-script-split-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+          {scriptPreview.map((line, i) => `${i + 1}. ${line}`).join('\n')}
+        </pre>
+      )}
+
+      <p className="documents-stats muted small" data-testid="documents-stats" aria-live="off">
+        {statsLine(stats)} · {body.text.length.toLocaleString()} / {TEXT_DOCUMENT_MAX.toLocaleString()}
+        {body.attachments?.length ? ` · ${body.attachments.length} attachment ref(s)` : ''}
+      </p>
+    </div>
+
+      {/* Inspector stays mounted when collapsed (hidden) so its Ctrl K toggles keep working. */}
+      <aside className="documents-inspector" data-testid="documents-inspector" aria-label="Document inspector" hidden={!inspector}>
+        <div className="documents-inspector-head">
+          <h3>Inspector</h3>
+          <IconButton label="Collapse inspector" data-testid="documents-inspector-collapse" onClick={() => setInspectorOpen(false)}>
+            ⇥
+          </IconButton>
+        </div>
+        <dl className="documents-inspector-card" data-testid="documents-inspector-stats">
+          <div><dt>Words</dt><dd>{stats.words.toLocaleString()}</dd></div>
+          <div><dt>Characters</dt><dd>{stats.characters.toLocaleString()}</dd></div>
+          <div><dt>Lines</dt><dd>{stats.lines.toLocaleString()}</dd></div>
+          <div><dt>Reading time</dt><dd>{formatReadTime(stats.readSeconds)}</dd></div>
+        </dl>
       <details className="documents-tools" data-testid="documents-tools">
         <summary>Tools: outline, lyrics, links, tasks, versions, chords</summary>
       <DocumentsTimingAside
@@ -233,24 +295,8 @@ function TextDocumentPanel(p: TextDocumentPanelProps): React.JSX.Element {
         onShowChordTrack={setShow.setShowChordTrack}
       />
       </details>
-
-      {body.format === 'markdown' && (
-        <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
-          {markdownPreviewSafe(body.text) || '(empty)'}
-        </pre>
-      )}
-
-      {body.format === 'script' && scriptPreview.length > 0 && (
-        <pre data-testid="documents-script-split-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
-          {scriptPreview.map((line, i) => `${i + 1}. ${line}`).join('\n')}
-        </pre>
-      )}
-
-      <p className="muted small">
-        {body.text.length.toLocaleString()} / {TEXT_DOCUMENT_MAX.toLocaleString()}
-        {body.attachments?.length ? ` · ${body.attachments.length} attachment ref(s)` : ''}
-      </p>
-    </>
+      </aside>
+    </div>
   )
 }
 
@@ -278,6 +324,51 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const [showTasks, setShowTasks] = useState(false)
   const [showVersions, setShowVersions] = useState(false)
   const [showChordTrack, setShowChordTrack] = useState(false)
+  // NOTES-suite-docs: writing mode hides the list, create row, rename row and inspector; inspector collapses on its own too.
+  const [writingPref, setWriting] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(true)
+  const [pageWidth, setPageWidthState] = useState<PageWidth>(() => loadPageWidth())
+  const setPageWidth = (w: PageWidth): void => {
+    setPageWidthState(w)
+    savePageWidth(w)
+  }
+
+  useEffect(
+    () =>
+      registerCommands({
+        'documents.writingMode': { run: () => setWriting((v) => !v) },
+        'documents.toggleInspector': {
+          run: () => {
+            setWriting(false)
+            setInspectorOpen((v) => !v)
+          }
+        }
+      }),
+    []
+  )
+
+  // Esc leaves writing mode (unless a field/dialog already handled it).
+  useEffect(() => {
+    if (!writingPref) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !e.defaultPrevented) setWriting(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [writingPref])
+
+  // A Ctrl K toggle for an inspector pane (outline, backlinks, chords…) reopens a collapsed inspector so the result is visible.
+  useEffect(() => {
+    const reopen = (e: Event): void => {
+      const d = (e as CustomEvent<unknown>).detail
+      if (typeof d !== 'string' || !d.startsWith('toggle')) return
+      setWriting(false)
+      setInspectorOpen(true)
+    }
+    const names = ['mm-documents-timing', 'mm-documents-graph', 'mm-documents-chord']
+    names.forEach((n) => window.addEventListener(n, reopen))
+    return () => names.forEach((n) => window.removeEventListener(n, reopen))
+  }, [])
 
   useEffect(() => {
     setWs((s) => reconcileTabs({ ...s, readOnly }, block))
@@ -367,10 +458,14 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     setStatus('refused' in r ? 'No matches.' : 'Replaced matches.')
   }
 
-  const headerCreate = showDocumentsHeaderCreate(tree.length)
+  const isText = !!doc && (doc.kind === 'text-document' || doc.kind === 'script-document') && !!body
+  // Writing mode only applies to text/script documents; other kinds always show the full chrome.
+  const writing = writingPref && isText
+  const headerCreate = showDocumentsHeaderCreate(tree.length) && !writing
+  const inspectorCollapsed = isText && !writing && !inspectorOpen
 
   return (
-    <div className="documents-workspace" data-testid="documents-workspace">
+    <div className={`documents-workspace${writing ? ' is-writing' : ''}`} data-testid="documents-workspace" data-writing={writing ? 'true' : undefined}>
       <header className="documents-workspace-bar row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Documents</h2>
         {headerCreate && (
@@ -398,7 +493,31 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
             </Button>
           </>
         )}
-        {protection && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
+        {protection && !writing && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
+        {isText && (
+          <div className="documents-bar-end row">
+            <SegmentedControl<PageWidth>
+              label="Page width"
+              showLabel
+              items={PAGE_WIDTHS.map((w) => ({ id: w.id, label: w.label, title: `Page width: ${w.label.toLowerCase()}`, testId: `documents-width-${w.id}` }))}
+              value={pageWidth}
+              onChange={setPageWidth}
+            />
+            {inspectorCollapsed && (
+              <Button data-testid="documents-inspector-open" title="Show the inspector (stats, outline, links, tasks, versions, chords)" onClick={() => setInspectorOpen(true)}>
+                Inspector
+              </Button>
+            )}
+            <Button
+              selected={writing}
+              data-testid="documents-writing-mode"
+              title={writing ? 'Leave writing mode (Esc)' : 'Writing mode: hide the document list, create buttons and inspector'}
+              onClick={() => setWriting((v) => !v)}
+            >
+              Writing mode
+            </Button>
+          </div>
+        )}
       </header>
 
       <RecoveryOffers offers={offers} setStatus={setStatus} />
@@ -431,8 +550,8 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
           </div>
         </EmptyState>
       ) : (
-        <div className="documents-workspace-body" style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 220px) 1fr', gap: 12, minHeight: 360 }}>
-          <nav aria-label="Document list" data-testid="documents-tree" style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
+        <div className="documents-workspace-body" style={{ display: 'grid', gridTemplateColumns: writing ? '1fr' : 'minmax(160px, 220px) 1fr', gap: 12, minHeight: 360 }}>
+          <nav aria-label="Document list" data-testid="documents-tree" hidden={writing} style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
               {tree.map((n) => (
                 <li key={n.id} style={{ marginBottom: 4 }}>
@@ -461,8 +580,10 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                   return (
                     <Button
                       key={t.documentId}
+                      className="documents-tab"
                       kind={t.documentId === activeId ? 'primary' : 'ghost'}
                       selected={t.documentId === activeId}
+                      aria-current={t.documentId === activeId ? 'page' : undefined}
                       data-testid={`documents-tab-${t.documentId}`}
                       onClick={() => openDoc(t.documentId)}
                     >
@@ -476,7 +597,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
 
             {doc && (
               <>
-                <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+                <div className="row documents-docbar" hidden={writing} style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
                   <TextField
                     label="Name"
                     value={doc.name}
@@ -516,6 +637,11 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                     openDoc={openDoc}
                     show={{ showOutline, showLyrics, showBacklinks, showTasks, showVersions, showChordTrack }}
                     setShow={{ setShowOutline, setShowLyrics, setShowBacklinks, setShowTasks, setShowVersions, setShowChordTrack }}
+                    writing={writing}
+                    inspectorOpen={inspectorOpen}
+                    setInspectorOpen={setInspectorOpen}
+                    pageWidth={pageWidth}
+                    kind={kindLabel(doc.kind, body.format, board)}
                   />
                 )}
 

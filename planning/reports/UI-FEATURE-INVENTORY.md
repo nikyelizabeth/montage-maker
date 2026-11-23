@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 582
+- commands: 585
 - menuEntries: 260
 - withShortcut: 138
 - localShortcuts: 159
-- commandSearchOnly: 330
+- commandSearchOnly: 333
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -145,6 +145,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| ADR cues… | music.adrCues | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › ADR cues… (Labs: ADR cues) |
 | Console: Mixing | music.consoleMixing | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Recording | music.consoleRecording | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -351,6 +352,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Toggle document chord track | documents.toggleChordTrack | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Insert document section link | documents.insertSectionLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Insert document chord link | documents.insertChordLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Documents writing mode | documents.writingMode | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document inspector | documents.toggleInspector | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Sync document chords to arrangement | documents.syncChordMarkers | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked | shared | P | Studio bar page pill |
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
@@ -662,7 +665,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 330 of 582 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 333 of 585 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -733,6 +736,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - documents.toggleChordTrack (Toggle document chord track)
   - documents.insertSectionLink (Insert document section link)
   - documents.insertChordLink (Insert document chord link)
+  - documents.writingMode (Documents writing mode)
+  - documents.toggleInspector (Toggle document inspector)
   - documents.syncChordMarkers (Sync document chords to arrangement)
   - image.editIn (Edit in Image Studio)
   - workspace.image (Image)
@@ -768,6 +773,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.lowLatencyRecord (Low-latency recording)
   - music.recordSource (Record source…)
   - music.controllerMapping (Controller mapping…)
+  - music.adrCues (ADR cues…)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
