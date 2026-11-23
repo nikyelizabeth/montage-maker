@@ -159,6 +159,34 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip',
     // R12b-G4: VCA groups (no summing, folded into members for playback and export) and mixer macros; the Mixer registers both.
     'music.addVca', 'music.addMacro',
+    // MIX-v3-names-fader-trim: reset selected faders / invert polarity of selected strips (setTrack fields that already work; Mixer registers both).
+    'music.mixerResetFaders', 'music.mixerInvertPolarity',
+    // MIX-v3-sections-eq-gate: expand / collapse strip sections (view pref) and EQ bypass of the selected strips (setInserts; Mixer registers all three).
+    'music.mixerExpandSections', 'music.mixerCollapseSections', 'music.mixerEqBypass',
+    // MIX-v3-pin-search-nav: find channel (focus the search), channel list toggle, pin selected strips (view state; Mixer registers all three).
+    'music.mixerFindChannel', 'music.mixerChannelNav', 'music.mixerPinSelected',
+    // MIX-v3-monitor-cues: speakers A/B on the Mix page monitoring bar (existing monitor section in main; MonitorBar registers it).
+    'music.monitorSpeakers',
+    // MIX-v3-snapshots: save mix snapshot / recall next mix snapshot (existing mixerSnapshot commands; SnapshotPills registers both).
+    'music.mixSnapshotSave', 'music.mixSnapshotNext',
+    // MIX-v3-workspaces: console workspaces (layout only; mixerConsole.tsx registers them on the Mix page).
+    'music.consoleMixing', 'music.consoleRecording', 'music.consoleMastering', 'music.consoleLive', 'music.consoleVocal',
+    // MIX-v3-customize-clipboard: Customize panel + strip settings clipboard (mixerCustomize.tsx registers them on the Mix page).
+    'music.mixerCustomize', 'music.mixerCopySettings', 'music.mixerPasteSettings', 'music.mixerPasteSpecial',
+    // MIX-v3-suite-gaps: reset every strip's clip indicator + peak hold (view only; mixerCustomize.tsx registers it with More ▾).
+    'music.mixerResetClips',
+    // MIX-v3-sends-inserts: move the effect being edited earlier / later (InsertStrip.tsx registers them with the strips).
+    'music.fxMoveEarlier', 'music.fxMoveLater',
+    // MIX-v3-meters-loudness: clear the drawn master loudness history (view only; mixerViews.tsx registers it with the loudness card).
+    'music.loudnessHistoryClear',
+    // MIX-v3-routing-dock: routing overview + clear bus highlight (view only; mixerRouting.tsx registers both in the Tools dock).
+    'music.routingOverview', 'music.routingHighlightClear',
+    // MIX-v3-folders-groups: folder from selection / ungroup / groups overview (mixerFolders.tsx; the Mixer registers them).
+    'music.mixerFolderFromSelection', 'music.mixerUngroupFolder', 'music.mixerGroupOverview',
+    // MIX-v3-stereo-focus: fullscreen mixer (view only; mixerStereoFocus.tsx registers it on the Mix page).
+    'music.mixerFullscreen',
+    // MIX-v3-ref-sidechain: reference comparison (Mastering console card) + sidechain key (Inspector track section).
+    'music.mixerReferenceCompare', 'music.mixerSidechain',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

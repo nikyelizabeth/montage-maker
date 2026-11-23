@@ -3,7 +3,7 @@
  * rename, remove) and profile mix templates. Every change to the project is one music command (one undo step) built by the
  * pure helpers in shared/music/mixerSnapshot*.ts; templates are kept by main (mixerSnapshotTemplateStore.ts).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import {
   abActive, abToggleCommand, mixSnapshotsUnreadable, readMixSnapshots, recallSnapshotCommand, removeSnapshotCommand, renameSnapshotCommand,
@@ -16,6 +16,8 @@ import { getState } from '../../store/project'
 import { Button, TextField } from '../../ui'
 import { DetailsMenu } from '../../ui/DetailsMenu'
 import { zoomOf } from '../../../../shared/popover'
+import { registerCommands } from '../../store/commands'
+import { nextPillId, pillTitle, snapshotPills } from './mixSnapshotPills'
 
 const isProtected = (): boolean => getState().protection !== null
 
@@ -127,6 +129,59 @@ export function StripSnapshotAb(p: { section: MusicSection; trackId: string; tra
       ))}
       {msg ? <span className="small" role="status" data-testid="mixer-strip-snapshot-ab-msg">{msg}</span> : null}
     </div>
+  )
+}
+
+/** Saves the current mix as "Mix N" (one undo step); returns the message to show. */
+function quickSave(s: MusicSection): string {
+  const name = `Mix ${readMixSnapshots(s).list.length + 1}`
+  return runResult(saveSnapshotCommand(s, `ms-${crypto.randomUUID().slice(0, 12)}`, name, new Date().toISOString())) ?? `Saved mix "${name}".`
+}
+
+/**
+ * MIX-v3-snapshots (MixerV3.png header "Verse A / Chorus B"): named mix snapshot pills on the Mix page header. Click recalls
+ * (one undo step, same `recallSnapshotCommand` as the Snapshots menu); the pill of the snapshot the mix matches is selected.
+ * Save / Compare / Update / Rename / Remove stay in the Snapshots menu. Registers two held commands while shown (no shortcut).
+ */
+export function SnapshotPills(p: { section: MusicSection }): React.JSX.Element | null {
+  const s = p.section
+  const [msg, setMsg] = useState<string | null>(null)
+  const latest = useRef(s)
+  latest.current = s
+  const readOnly = mixSnapshotsUnreadable(s)
+  const model = snapshotPills(s)
+  useEffect(() => registerCommands({
+    'music.mixSnapshotSave': { run: () => setMsg(quickSave(latest.current)) },
+    'music.mixSnapshotNext': { run: () => {
+      const id = nextPillId(snapshotPills(latest.current).pills)
+      setMsg(id ? runResult(recallSnapshotCommand(latest.current, id)) : 'No saved mixes yet. Save one first.')
+    } }
+  }), [])
+  useEffect(() => {
+    if (!msg) return
+    const t = setTimeout(() => setMsg(null), 6000)
+    return () => clearTimeout(t)
+  }, [msg])
+  if (model.pills.length === 0 && !msg) return null
+  return (
+    <span className="mx-snap-pills" role="group" aria-label="Saved mixes" data-testid="mixer-snap-pills" data-current={model.currentName ?? ''}>
+      {model.pills.map((x) => (
+        <Button
+          key={x.id}
+          className="mx-snap-pill"
+          data-testid="mixer-snap-pill"
+          data-current={x.current}
+          selected={x.current}
+          disabled={readOnly}
+          title={pillTitle(x, readOnly)}
+          onClick={() => { if (!x.current) setMsg(runResult(recallSnapshotCommand(s, x.id))) }}
+        >
+          {x.name}
+        </Button>
+      ))}
+      {model.more > 0 ? <span className="small muted" data-testid="mixer-snap-more" title="More saved mixes are in Snapshots">+{model.more}</span> : null}
+      {msg ? <span className="small" role="status" data-testid="mixer-snap-msg">{msg}</span> : null}
+    </span>
   )
 }
 

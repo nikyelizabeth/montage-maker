@@ -59,6 +59,7 @@ import { StreamHealthPanel } from './StreamHealthPanel'
 import { LiveSetupWizard } from './LiveSetupWizard'
 import { SchedulePanel } from './SchedulePanel'
 import { SwitchRulesPanel } from './SwitchRulesPanel'
+import { applyOperatorSceneTake } from './operatorSceneTake'
 import { GraphicsPanel } from './GraphicsPanel'
 import { SoundboardPanel } from './SoundboardPanel'
 import { createFacadePlayer, createMediaElementFacade, type PadAudioElement } from '../../../../shared/live/soundboardRuntime'
@@ -104,6 +105,122 @@ function CountdownSlider({ active, value, onChange }: { active: boolean; value: 
 
 function TemplateNote({ text }: { text: string | null }): React.JSX.Element | null {
   return text ? <ErrorNotice>{text}</ErrorNotice> : null
+}
+
+/** The program preview: composed canvas (when frames exist or the privacy curtain is on), the curtain slate label, or the layout boxes. */
+function LivePreview({ curtainActive, scene, set, frames, rects, canvasRef }: {
+  curtainActive: boolean
+  scene: LiveSceneSet['scenes'][number] | null
+  set: LiveSceneSet
+  frames: LivePictureFrame[]
+  rects: ReturnType<typeof liveSceneRects>
+  canvasRef: React.RefObject<HTMLCanvasElement | null>
+}): React.JSX.Element {
+  return (
+    <div
+      data-testid="live-preview"
+      role="img"
+      aria-label={curtainActive ? `${LIVE_PRIVACY_SLATE_TITLE}. ${LIVE_PRIVACY_SLATE_SUBTITLE}` : scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
+      style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: curtainActive ? `rgb(${LIVE_PRIVACY_SAFE_SLATE_RGB.join(',')})` : 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }} /* design-check-allow: privacy slate RGB from shared contract */
+    >
+      {frames.length > 0 || curtainActive ? (
+        <canvas
+          ref={canvasRef}
+          data-testid="live-preview-canvas"
+          width={PREVIEW_W}
+          height={PREVIEW_H}
+          style={{ position: 'absolute', inset: 0, width: PREVIEW_W, height: PREVIEW_H }}
+        />
+      ) : null}
+      {curtainActive ? (
+        <div
+          data-testid="live-privacy-slate-label"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            color: LIVE_PRIVACY_SLATE_FG,
+            textAlign: 'center',
+            pointerEvents: 'none',
+            zIndex: 1
+          }}
+        >
+          <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{LIVE_PRIVACY_SLATE_TITLE}</div>{/* design-check-allow: privacy slate display size */}
+          <div style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.2, opacity: 0.92 }}>{LIVE_PRIVACY_SLATE_SUBTITLE}</div>{/* design-check-allow: privacy slate subtitle size */}
+        </div>
+      ) : (
+        rects.map((r, i) => (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              left: r.x,
+              top: r.y,
+              width: r.w,
+              height: r.h,
+              boxSizing: 'border-box',
+              border: 'var(--border-thin) solid var(--accent)',
+              background: frames.length > 0 ? 'transparent' : 'var(--surface-raised)',
+              color: 'var(--text)',
+              fontSize: 'var(--font-xs)',
+              overflow: 'hidden',
+              pointerEvents: 'none'
+            }}
+          >
+            {set.sources.find((s) => s.id === scene?.sources[i])?.label}
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
+/**
+ * Auto-switch evaluator (LV-8): only while armed. Reads existing mic meters; the privacy curtain counts as locked.
+ * No OS focused-app API exists in this build, so app rules see '' and never fire. Never starts Go Live or any network.
+ */
+function useAutoSwitch({ switchCfg, switchState, setSwitchState, setSceneId, setRef, curtainRef }: {
+  switchCfg: LiveSwitchConfig
+  switchState: LiveSwitchState
+  setSwitchState: (s: LiveSwitchState) => void
+  setSceneId: (id: string) => void
+  setRef: React.MutableRefObject<LiveSceneSet | null>
+  curtainRef: React.MutableRefObject<LivePrivacyCurtainState>
+}): void {
+  const switchRef = useRef({ cfg: switchCfg, state: switchState })
+  switchRef.current = { cfg: switchCfg, state: switchState }
+  const activityRef = useRef(false)
+  useEffect(() => {
+    if (!switchState.armed) return
+    const mark = (): void => { activityRef.current = true }
+    window.addEventListener('pointerdown', mark)
+    window.addEventListener('keydown', mark)
+    const t = setInterval(() => {
+      const cur = switchRef.current
+      const sources = setRef.current?.sources ?? []
+      const peaks: Record<string, number> = {}
+      for (const s of sources) if (isMicRunning(s.id)) peaks[s.id] = liveInputs.meter(s.id).peak
+      const activity = activityRef.current
+      activityRef.current = false
+      const r = runSwitchTick({
+        nowMs: Date.now(), cfg: cur.cfg, state: cur.state,
+        sceneIds: (setRef.current?.scenes ?? []).map((s) => s.id),
+        peaks, focusedApp: '', activity, locked: curtainRef.current.active,
+        takeScene: (id) => { setSceneId(id); return true }
+      })
+      switchRef.current = { cfg: cur.cfg, state: r.state }
+      setSwitchState(r.state)
+    }, 250)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('pointerdown', mark)
+      window.removeEventListener('keydown', mark)
+    }
+  }, [switchState.armed])
 }
 
 export function LiveWorkspace(): React.JSX.Element {
@@ -173,36 +290,7 @@ export function LiveWorkspace(): React.JSX.Element {
 
   // Auto-switch evaluator (LV-8): only while armed. Reads existing mic meters; the privacy curtain counts as locked.
   // No OS focused-app API exists in this build, so app rules see '' and never fire. Never starts Go Live or any network.
-  const switchRef = useRef({ cfg: switchCfg, state: switchState })
-  switchRef.current = { cfg: switchCfg, state: switchState }
-  const activityRef = useRef(false)
-  useEffect(() => {
-    if (!switchState.armed) return
-    const mark = (): void => { activityRef.current = true }
-    window.addEventListener('pointerdown', mark)
-    window.addEventListener('keydown', mark)
-    const t = setInterval(() => {
-      const cur = switchRef.current
-      const sources = setRef.current?.sources ?? []
-      const peaks: Record<string, number> = {}
-      for (const s of sources) if (isMicRunning(s.id)) peaks[s.id] = liveInputs.meter(s.id).peak
-      const activity = activityRef.current
-      activityRef.current = false
-      const r = runSwitchTick({
-        nowMs: Date.now(), cfg: cur.cfg, state: cur.state,
-        sceneIds: (setRef.current?.scenes ?? []).map((s) => s.id),
-        peaks, focusedApp: '', activity, locked: curtainRef.current.active,
-        takeScene: (id) => { setSceneId(id); return true }
-      })
-      switchRef.current = { cfg: cur.cfg, state: r.state }
-      setSwitchState(r.state)
-    }, 250)
-    return () => {
-      clearInterval(t)
-      window.removeEventListener('pointerdown', mark)
-      window.removeEventListener('keydown', mark)
-    }
-  }, [switchState.armed])
+  useAutoSwitch({ switchCfg, switchState, setSwitchState, setSceneId, setRef, curtainRef })
 
   useEffect(() => {
     let cancelled = false
@@ -440,18 +528,20 @@ export function LiveWorkspace(): React.JSX.Element {
   }
 
   const recording = rec.recording || programRecording
+  // Operator program cuts share one take helper so auto-switch always disarms (manual wins).
+  const takeProgram = (id: string): void => applyOperatorSceneTake(setSwitchState, setSceneId, id)
 
   if (!set) return <div className="ui-hint" role="status">{error ?? 'Loading Live…'}</div>
 
   return (
     <div data-testid="live-workspace" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 200px) minmax(0, 1fr) minmax(0, 340px)', overflow: 'auto', boxSizing: 'border-box', gap: 'var(--space-3, 12px)', padding: 'var(--space-3, 12px)', height: '100%' }}>
-      <Section title="Scenes" actions={<Button data-testid="live-add-scene" onClick={() => { const r = addScene(set, ''); apply(r); if (!r.error) setSceneId(r.set.scenes[r.set.scenes.length - 1]!.id) }}>Add scene</Button>}>
+      <Section title="Scenes" actions={<Button data-testid="live-add-scene" onClick={() => { const r = addScene(set, ''); apply(r); if (!r.error) takeProgram(r.set.scenes[r.set.scenes.length - 1]!.id) }}>Add scene</Button>}>
         <div role="list" aria-label="Scenes">
           {set.scenes.length === 0 ? <div className="ui-hint">No scenes yet. Add one to start.</div> : null}
           {set.scenes.map((s) => {
             const system = isPrivacySystemScene(s, curtain.safeSceneId)
             return (
-              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => { setSwitchState((st) => manualOverride(st, s.id, Date.now())); setSceneId(s.id) }}>
+              <ListRow key={s.id} selected={s.id === sceneId} current={s.id === sceneId} onClick={() => takeProgram(s.id)}>
                 {s.name}
                 {system ? <Badge tone="neutral">System</Badge> : null}
               </ListRow>
@@ -466,7 +556,12 @@ export function LiveWorkspace(): React.JSX.Element {
               data-testid="live-delete-scene"
               disabled={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId)}
               title={curtain.active && isPrivacySystemScene(scene, curtain.safeSceneId) ? 'System privacy scene cannot be deleted while the curtain is on' : undefined}
-              onClick={() => { edit(removeScene(set, scene.id)); setSceneId(set.scenes.find((s) => s.id !== scene.id)?.id ?? null) }}
+              onClick={() => {
+                edit(removeScene(set, scene.id))
+                const next = set.scenes.find((s) => s.id !== scene.id)?.id ?? null
+                if (next) takeProgram(next)
+                else { setSwitchState((st) => manualOverride(st, null, Date.now())); setSceneId(null) }
+              }}
             >Delete scene</Button>
           </>
         ) : null}
@@ -484,7 +579,7 @@ export function LiveWorkspace(): React.JSX.Element {
               const r = applyLiveTemplate(set, templateId, defaultLiveBrandStyle(), templateId === 'countdown' ? { countdownSec } : {})
               setTemplateNote(r.warnings.length ? r.warnings.join(' ') : r.error)
               apply({ set: r.set, error: r.error }, set)
-              if (!r.error && r.sceneId) setSceneId(r.sceneId)
+              if (!r.error && r.sceneId) takeProgram(r.sceneId)
             }}
           >Apply template</Button>
           <Popover label="About scene templates" trigger="?" testId="live-template-help">
@@ -528,6 +623,7 @@ export function LiveWorkspace(): React.JSX.Element {
           scenes={set.scenes}
           sources={set.sources}
           armed={switchState.armed}
+          locked={curtain.active}
           onChange={(next) => { setSwitchCfgUndo((h) => [...h.slice(-49), switchCfg]); setSwitchCfg(next) }}
           onRearm={() => setSwitchState((st) => rearmSwitch(st, Date.now()))}
           onDisarm={() => setSwitchState((st) => disarmSwitch(st))}
@@ -537,7 +633,7 @@ export function LiveWorkspace(): React.JSX.Element {
           set={set}
           locked={curtain.active}
           musicStudio={false}
-          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) setSceneId(r.sceneId) }}
+          onApply={(r) => { apply({ set: r.set, error: r.error }, set); if (!r.error && r.sceneId) takeProgram(r.sceneId) }}
         />
         <SoundboardPanel
           locked={curtain.active}
@@ -545,7 +641,7 @@ export function LiveWorkspace(): React.JSX.Element {
           player={padPlayer}
           armed
           onEffect={(e) => {
-            if (e.type === 'scene') setSceneId(e.sceneId)
+            if (e.type === 'scene') takeProgram(e.sceneId)
             else if (e.type === 'mute' && set) {
               const src = set.sources.find((s) => s.id === e.sourceId)
               if (src) edit(setSourceAudio(set, src.id, { muted: !src.muted }), set)
@@ -572,7 +668,8 @@ export function LiveWorkspace(): React.JSX.Element {
             onClose={() => setObsImportOpen(false)}
             onApply={(next) => {
               apply({ set: next, error: null }, set)
-              setSceneId(next.scenes[next.scenes.length - 1]?.id ?? sceneId)
+              const id = next.scenes[next.scenes.length - 1]?.id
+              if (id) takeProgram(id)
             }}
           />
         ) : null}
@@ -587,65 +684,7 @@ export function LiveWorkspace(): React.JSX.Element {
             {notifyWarn}
           </Notice>
         ) : null}
-        <div
-          data-testid="live-preview"
-          role="img"
-          aria-label={curtain.active ? `${LIVE_PRIVACY_SLATE_TITLE}. ${LIVE_PRIVACY_SLATE_SUBTITLE}` : scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
-          style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: curtain.active ? `rgb(${LIVE_PRIVACY_SAFE_SLATE_RGB.join(',')})` : 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }} /* design-check-allow: privacy slate RGB from shared contract */
-        >
-          {frames.length > 0 || curtain.active ? (
-            <canvas
-              ref={canvasRef}
-              data-testid="live-preview-canvas"
-              width={PREVIEW_W}
-              height={PREVIEW_H}
-              style={{ position: 'absolute', inset: 0, width: PREVIEW_W, height: PREVIEW_H }}
-            />
-          ) : null}
-          {curtain.active ? (
-            <div
-              data-testid="live-privacy-slate-label"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                color: LIVE_PRIVACY_SLATE_FG,
-                textAlign: 'center',
-                pointerEvents: 'none',
-                zIndex: 1
-              }}
-            >
-              <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{LIVE_PRIVACY_SLATE_TITLE}</div>{/* design-check-allow: privacy slate display size */}
-              <div style={{ fontSize: 16, fontWeight: 400, lineHeight: 1.2, opacity: 0.92 }}>{LIVE_PRIVACY_SLATE_SUBTITLE}</div>{/* design-check-allow: privacy slate subtitle size */}
-            </div>
-          ) : (
-            rects.map((r, i) => (
-              <div
-                key={i}
-                style={{
-                  position: 'absolute',
-                  left: r.x,
-                  top: r.y,
-                  width: r.w,
-                  height: r.h,
-                  boxSizing: 'border-box',
-                  border: 'var(--border-thin) solid var(--accent)',
-                  background: frames.length > 0 ? 'transparent' : 'var(--surface-raised)',
-                  color: 'var(--text)',
-                  fontSize: 'var(--font-xs)',
-                  overflow: 'hidden',
-                  pointerEvents: 'none'
-                }}
-              >
-                {set.sources.find((s) => s.id === scene?.sources[i])?.label}
-              </div>
-            ))
-          )}
-        </div>
+        <LivePreview curtainActive={curtain.active} scene={scene} set={set} frames={frames} rects={rects} canvasRef={canvasRef} />
         {scene ? (
           <SegmentedControl
             label="Layout"

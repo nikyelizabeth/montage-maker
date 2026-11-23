@@ -23,6 +23,12 @@ Open **Snapshots ▾** at the top of the mixer (with the keyboard: Tab to it and
 - Strips added after a snapshot was saved are left as they are; strips that were deleted are skipped.
 - Recall plays and exports the same mix as before: in the check, the exported mix after Recall matched the original export to 0.000 dB.
 
+## Saved mixes in the Mix page header
+
+On the **Mix** page, the first four saved mixes also show as buttons beside **Snapshots ▾** (for example **Verse A** and **Chorus B**). Click one to recall it (one Undo step). The button of the saved mix that the current mix matches exactly is highlighted; when you move a fader, the highlight goes off until the mix matches a saved one again. Hover a button to see how many settings it would change. More than four saved mixes: a **+N** mark says how many more are in **Snapshots ▾**. To save, rename, compare or remove, use **Snapshots ▾**.
+
+**Ctrl K** also has **Save mix snapshot** (saves the current mix as "Mix N"; rename it under **Snapshots ▾**) and **Recall next mix snapshot** (steps through the header buttons). Both work while the Mix page shows; neither has a default key.
+
 ## Protected projects
 
 - A template saved from a **protected project** (one with its own password) is marked **protected**. It is kept only while your profile's encryption is on (encrypted on disk, never as a plain copy); without it, **Save as template** says so and saves nothing.

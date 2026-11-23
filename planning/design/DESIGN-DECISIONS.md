@@ -2,6 +2,148 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 reference comparison + sidechain entry (MIX-v3-ref-sidechain)
+- Task: MIX-v3-ref-sidechain (MixerV3-mastering.png REFERENCE COMPARISON card, MixerV3-inspector.png ROUTING "Sidechain…"; Top-30 items 23, 29)
+- Decision: REFERENCE COMPARISON card on the Mastering console after LOUDNESS HISTORY: Ref A pill + Match LUFS / Width / Tone, from what Reference match really measured (profiles lifted to a memory-only store tied to the open document, shared with the Tools panel). Buttons are disabled with the missing step until reference AND mix are measured; enabled ones open Reference match (moves apply there as one undo step). The board's spec line "layout only in concept" is not built (help text rule); a short measured readout line replaces it.
+- Decision (honest A/B): reference playback is not built, so the console's former **Mix / Reference** button (it toggled a compare state that changes no audio) is now **A/B**, disabled with the reason. The Tools panel's existing Mix/Reference level-match control is unchanged.
+- Decision: the board's channel inspector (Effects / EQ / Dynamics / Sends / Routing tabs) does not exist yet; the sidechain entry goes into the existing Music **Inspector** track section (always available beside the arrangement, works without the mixer mounted) as an inline **Sidechain · Compressor** key picker driving the existing `keyFrom` (same data and undo label as the effect editor's Key source). Disabled with the reason when the track has no compressor/gate. Several keys / key buses stay in the effect editor (Phase 2 routing).
+- Evidence: test/mixerV3RefSidechain.test.tsx; planning/reports/MIX-v3-ref-sidechain.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 stereo field chip, Bass mono, fullscreen mixer (MIX-v3-stereo-focus)
+- Task: MIX-v3-stereo-focus (MixerV3.png mon-bar, MixerV3-live.png focus banner; Top-30 items 20, 21 = owner 281/291/294, 311/312)
+- Decision: **Field** chip at the right end of the monitoring bar = master phase correlation + balance from the engine's `loudness.scopes` (read only; "Field —" without a reading; red out of phase, amber wide). Click opens Tools (full scopes). The board's right-end readout area is used; LUFS/TP stays in the LUFS card (not duplicated).
+- Decision (honest UI): **Bass mono** is on the mon-bar after Mono but **disabled with the reason**: the engine has no crossover/low-mono DSP (none in native/ or shared/music). No fake toggle, no project field. Real DSP = Phase 2 / engine task.
+- Decision: **Fullscreen mixer** = the Mix page fills the window below the header row with the menus (`position: fixed`, view state, memory only). Never OS fullscreen (taskbar-safe rule: the window stays in the work area; menu row rule kept). On the focus banner's right end (board) + held Ctrl K `music.mixerFullscreen` (any workspace). Outside Live the banner shows "Fullscreen" so there is always a visible exit. Esc order: fullscreen → mix focus. Leaving the Mix page ends it.
+- Decision: banner text now "… · Esc exits · audio unchanged" (board wording), still naming what is actually hidden (Add row / studio bars) rather than the board's generic "Unrelated chrome hidden".
+- Not undoable by design: nothing here changes the project (chip read-only, Bass mono disabled, fullscreen view-only).
+- Evidence: test/mixerV3StereoFocus.test.tsx; planning/reports/MIX-v3-stereo-focus.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 folders + folder meter, group badges + Groups overview (MIX-v3-folders-groups)
+- Task: MIX-v3-folders-groups (MixerV3.png, MixerV3-live.png; Top-30 items 18, 19 = owner 266/270, 297/310)
+- Decision: folders already existed in the model (`folder` track, `parent`; folder mute / solo reach members in the engine) but showed as a "saved track" placeholder. Now a real **folder strip**: name, FOLDER · n tracks, Collapse / Expand, a tall **combined meter** = the loudest member peak from the engine's per-track reports (a folder has no audio path; never an invented sum), M / S, menu (Hide, Ungroup folder).
+- Decision (honest UI): the board's folder dB (-6.0 dB) is drawn as the meter's **peak hold readout**, not a volume: folder-level volume (owner 268) has no engine path, so no folder fader is drawn.
+- Decision: **Folder from selected** (Add row + Ctrl K) = one `batch` (addTrack folder at the first picked track's place, folder keeps the picks' common parent, picks parented). Picks with different parents are refused rather than pulled out of a group. **Ungroup** = members move up one level + folder removed, one batch; refused while the folder is muted or soloed (would change what plays). Instrument/MIDI tracks cannot be parented by the model yet: refused with that reason.
+- Decision: **group badges** (board D / V / M) = the group bus the strip's output goes to (outlined in the bus colour) + every VCA controlling it incl. parent VCAs (dashed; VCA colour when set), max 2 + "+n", full names on hover. Folders are not badges (their strip sits next to the members).
+- Decision: **Groups overview** = a read-only panel in the Tools dock after Routing (no dock tab row yet, same as Routing): group buses with routed tracks, VCAs with controlled tracks (nested VCAs indented = hierarchy), folders with members. Actions are view-only: **Select** (mixer selection → move faders together), **Highlight** (buses / folders; the existing routing highlight). Group-level insert bypass, sends, pan linking, nested-VCA editing (Phase 2) are not drawn at all.
+- Decision: commands `music.mixerFolderFromSelection`, `music.mixerUngroupFolder`, `music.mixerGroupOverview` held (Tools, no shortcut, not exposed). Help: docs/help/music/mixer-views.md (+ basics.md wording).
+- Evidence: test/mixerV3FoldersGroups.test.tsx; planning/reports/MIX-v3-folders-groups.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 Routing overview graph + bus highlight (MIX-v3-routing-dock)
+- Task: MIX-v3-routing-dock (MixerV3-ultrawide.png, MixerV3-inspector.png, MixerV3.png; Top-30 item 16)
+- Decision: the board's dock **Routing** tab becomes a **Routing overview** panel inside the existing Tools dock (there is no dock tab row yet; Tools already holds Monitoring / Meters / Mastering / Metronome / Tuner). Docked, undocked and closed modes all keep it mounted so its Ctrl K commands work.
+- Decision: the graph is per-track, not the board's 4 summary boxes (Tracks / Buses / FX / Master / Out): every node and line is a real route from the project (output targets, sends to returns); a dangling output/send draws nothing. Out (hardware output) is not drawn — the mixer has no hardware-output node to read. Read-only: routes are still changed on each strip, so the graph has no drag-to-route (board item 58 stays MIX-v3.1-routing).
+- Decision: highlight targets = groups, returns and folders (board "HIGHLIGHT · FOLDERS": Reverb bus / Drums folder). Feeders = every track whose signal reaches the bus (outputs + sends, through other buses); folder = nested members. Glow uses --accent / --accent-2 box-shadow on strips; view state in memory only (no project, no undo). "Group overview" chip not built (no group-overview feature).
+- Decision: ultrawide (≥ 2560 px) = wide dock: the routing panel spans 3 Tools columns, the graph draws 1.5× (larger labels), the docked Tools body may grow to min(36vh, 520px). A true right-side 520 px dock column (board) is a larger layout change kept for MIX-v3.1 (dock IA).
+- Decision: commands `music.routingOverview`, `music.routingHighlightClear` held (Tools, no shortcut, not exposed to automation). Help added to docs/help/music/mixer-views.md (mixer page; Owns says "only when named" — a feature is not done without help, safest is to document it).
+- Evidence: test/mixerV3RoutingDock.test.tsx; planning/reports/MIX-v3-routing-dock.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 Pk/RMS row + master loudness history (MIX-v3-meters-loudness)
+- Task: MIX-v3-meters-loudness (MixerV3.png, MixerV3-mastering.png; Top-30 items 13, 14)
+- Decision: peak L/R bars, peak hold, RMS bar and the clip latch (click = reset clip, count, max, hold) already existed on strips; this task adds the board's visible **Pk / RMS** text row under the meters (wide strips; docked/narrow strips keep only the spoken readouts). Clip stays the existing red bar above the readouts (board "clip LED").
+- Decision: Master shows **Pk** (output peak hold) and **RMS —**: the engine reports no master RMS, so nothing is invented (board shows a number). Master clip latch stays a ghost slot for the same reason.
+- Decision: loudness history = the engine's short-term LUFS, one point per second, last 2 minutes, memory only (never in the project). Drawn as a small line in the LUFS card beside Master (board: "Master strip + Mastering dock") and as the **Loudness history** card (sparkline + Integrated / Short / TP, Measure, Clear history) in the Mastering console panel. A new measurement clears it; Clear history clears only the drawing.
+- Deviation (Flexible): board puts Master chain | Loudness history | Reference comparison in three columns of the bottom dock; the Mastering console panel stacks the chain row and the history card (the dock tab row does not exist yet). Reference comparison (Match LUFS / Width / Tone) is not built here (Phase 2 / MIX-v3.1-master-loud).
+- Evidence: test/mixerV3MetersLoudness.test.tsx; planning/reports/MIX-v3-meters-loudness.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 strip sends (dest, dB, Pre/Post) + insert BYP / reorder (MIX-v3-sends-inserts)
+- Task: MIX-v3-sends-inserts (MixerV3.png, MixerV3-inspector.png; Top-30 items 11, 12)
+- Decision: standard-width (wide) Mix strips show each send as two lines: destination + dB number, then a Pre/Post toggle beside the level bar (board: "Reverb -18.0 / Post-fader · → Reverb / bar"). The "→ Reverb" echo is dropped (the name is on the line above; 92 px strip). Pre is drawn in the warn colour so a cue-safe send stands out. Narrow (64 px) and docked strips keep the plain bars (the board's compact layout collapses sends anyway). All wide strips reserve the same send height (70 px) so faders still line up.
+- Decision: Pre/Post on the strip is the same `setSend` the effects dialog sends (one undo step); the level stays in the dialog's slider (one editor for send levels; one gesture = one undo step). Locked strips: toggle disabled with the lock reason.
+- Decision: insert chips (built-in effects only) get a ⋮ grip (drag onto another chip of the same strip = move there), Alt+Up / Alt+Down on the focused chip, and a small BYP toggle (always visible when bypassed, else on hover / focus — board shows BYP only on the bypassed chip). Plugin chips get neither: plugin slots have their own dialog and model. No cross-strip effect drag (board item 50 belongs to MIX-v3.1-inserts).
+- Decision: board "Channel · Vox" inspector column is not built (no channel inspector yet); its Effects list (bypass, ↑ ↓ reorder, remove) and Sends list (level, Pre/Post) already exist in **Effects on <track>**, which the chips and send rows open. Slot search / favourites / chain preset in the inspector stay MIX-v3.1-inserts.
+- Decision: Ctrl K `music.fxMoveEarlier` / `music.fxMoveLater` in the Tools category (held from automation by category); not added to Edit › Mixer (src/shared/menuModel.ts is outside Owns).
+- Tier: Primary (send dest/dB/Pre-Post, BYP on bypassed chips) / Secondary (grip, hover BYP, Alt+arrows) / Rare (Ctrl K move commands)
+- Evidence: test/mixerV3SendsInserts.test.tsx; planning/reports/MIX-v3-sends-inserts.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 Customize panel + strip settings clipboard (MIX-v3-customize-clipboard)
+- Task: MIX-v3-customize-clipboard (MixerV3-inspector.png right column, MixerV3.png More ▾; Top-30 items 10, 22; owner items 100, 322-323)
+- Decision: header **More ▾** (after the snapshot pills) holds Customize…, Copy settings, Paste settings, Paste special… (NOTES: Customize / Paste special live under More so the header never overflows). Narrow/wide stays a header button (existing tests and muscle memory); it is also in Customize.
+- Decision: the Customize panel is a 280 px card at the right of the strip board (after the loudness card), not a second inspector column: the product has no channel inspector yet. Each control writes an EXISTING per-profile store (mixerView wide, strip sections, channel list, meter bridge, console workspace), so the panel adds no new preference format and no project data.
+- Decision: board "Standard / Compact / Wide" → the two widths the product has ("Wide strips" / "Narrow strips"); a third width is not built. Meter modes: Peak / RMS / Peak + RMS on the panel (VU and K in Tools › Meters); per-strip LUFS/TP ("Advanced meters") and Spectrum are disabled checkboxes with "not built yet". Board "Accent · Mirage pink" not drawn as a control (NOTES #84 NR: arbitrary accents vs brand); the card says colours follow the app theme and UI scale. Board "Save as template…" → pointer to the existing Views ▾ menu (saved mixer views).
+- Decision: clipboard is session memory only (holds project settings; never localStorage/disk). Copy needs exactly one selected strip; paste targets the other selected strips. Parts: Volume, Pan, Input trim & polarity, Built-in effects (new ids), Sends (replace), Output, Colour & icon. The note is never copied. Plug-ins and Automation are disabled rows in Paste special ("not built yet").
+- Decision: every part is validated against the real music model first; a refused part (strip lock, loop, type) is skipped for that strip only and listed in the status line beside More. The model's lock allows effects and colour/icon, so a locked strip still receives those; level/pan/trim/sends/output stay.
+- Decision: commands in the Tools category so they are held from automation by category (commandMeta HELD list is outside Owns), like MIX-v3-workspaces.
+- Tier: Secondary (More ▾) / Advanced (Customize panel, Paste special) / Rare (Ctrl K: Customize mixer…, Copy / Paste mixer strip settings, Paste special — held)
+- Evidence: test/mixerV3Clipboard.test.tsx; planning/reports/MIX-v3-customize-clipboard.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 console workspaces (MIX-v3-workspaces)
+- Task: MIX-v3-workspaces (MixerV3.png, -recording, -mastering, -live, -vocal; Top-30 items 9, 24, 25)
+- Decision: a workspace is per-profile VIEW state (`mm.mixerConsole`, like the channel-list flag), not project state: switching adds no undo step and never touches the project. "Undo-friendly" = one UI value; the previous workspace is kept so Esc / Exit focus goes back.
+- Decision: CONSOLE switcher in the existing Mix header row after Filter channels: Mixing · Recording · Mastering · Live · More ▾ (Vocal). Board order "Recording · Production · Mixing…" changed to start at the default (Mixing) per the task text; Production, Drum and Video Audio are disabled labels under More with "not built yet" tooltips (Production would only equal Mixing today — no fake destination).
+- Decision: the boards emphasise a dock tab per workspace; the product has no tabbed dock yet (Tools is one scrolling panel). Each workspace adds a small panel under the strips instead, whose buttons run existing commands only (punch, record source, talkback, mastering Mix/Reference, snapshot recall/save, inserts dialog, effect preset save). Moving these into a tabbed dock is a later dock-IA slice.
+- Decision: Live scenes = saved mix snapshots (same `recallSnapshotCommand`, one undo each; "+ Scene" = `music.mixSnapshotSave`). Banks of 8 jump to the first strip of the bank (select + scroll), they never re-map faders. "MCU · opt-in LAN only" drawn as a disabled "Control surface" button (controllers are Phase 3, off by default).
+- Decision: Live mix focus hides only the Add row and the overview navigator (board "unrelated chrome hidden"); the header, monitoring bar, strips and Tools stay. Fullscreen mixer (board) not built: window fullscreen is outside Owns and the taskbar-safe rule.
+- Decision: Live/Vocal open the channel list; Mixing/Recording/Mastering close it on switch (notes: "nav sidebar off on beginner Mixing default"). The user can still toggle it inside any workspace.
+- Decision: Vocal "chain presets": there is no insert-chain preset store yet; "Vocal chain…" opens the inserts of the selected (or first vocal) channel and "Save effect preset…" runs the existing built-in effect preset save. Vocal channels are found by name only (Vox, Vocal, Double, Harmony, BV…).
+- Decision: Mastering reference comparison: only the existing Mix/Reference switch (`music.masteringReferenceAB`, reference playback unfinished, said in the tooltip); "Match LUFS / Width / Tone" not drawn (no such features).
+- Decision: commands in the Tools category so they are held from automation by category (commandMeta HELD list is outside Owns), like MIX-v3-snapshots.
+- Tier: Primary (CONSOLE switcher) / Secondary (workspace panel) / Rare (Ctrl K: Console: Mixing … Vocal — held)
+- Evidence: test/mixerV3Workspaces.test.tsx; planning/reports/MIX-v3-workspaces.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 named mix snapshot pills (MIX-v3-snapshots)
+- Task: MIX-v3-snapshots (MixerV3.png header "Verse A / Chorus B", Top-30 item 8)
+- Decision: named snapshots, Save, Compare, Update, Rename, Remove already exist (MX-8 Snapshots ▾, project-saved, one undo each). The V3 slice adds header pills for the first 4 saved mixes (instant recall via the same `recallSnapshotCommand`), the matching mix's pill selected, "+N" when more exist. No new store, no format change.
+- Decision: pills sit right after Snapshots ▾ in the existing header row, not right-aligned beside Inspector (board): the header has no right-side group / More ▾ yet; moving them is a header-layout change for the workspaces slice.
+- Decision: Compare stays in Snapshots ▾ (board: "Snapshots Compare" under More ▾); there is no More ▾ header menu yet, and Snapshots ▾ already is the overflow for snapshot actions. No second Compare control.
+- Decision: no pills are drawn without saved mixes (no empty placeholder "Verse A"); Save lives in Snapshots ▾ and Ctrl K "Save mix snapshot" (names "Mix N").
+- Decision: status-strip "Verse A" readout (board footer) not built: the status strip is shared chrome outside this task's Owns; `data-current` on the pill group carries the name for a later status slice.
+- Tier: Primary (header pills) / Secondary (Snapshots ▾) / Rare (Ctrl K: Save mix snapshot, Recall next mix snapshot — held, Tools category)
+- Evidence: test/mixerV3Snapshots.test.tsx; planning/reports/MIX-v3-snapshots.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 always-on monitoring bar, Cue 1–4, talkback (MIX-v3-monitor-cues)
+- Task: MIX-v3-monitor-cues (MixerV3.png / -recording, Top-30 items 6, 7)
+- Decision: the Monitor bar sits between the Mix sub-bar and the overview navigator (board: same row order). Main window Mix page only; not in the docked mixer (row-label alignment) nor the pop-out mixer window (audio IPC stays in the main window). Shown only when monitoring is available (musicStudio flag, same gate as Tools › Monitoring); otherwise nothing is drawn (honest UI).
+- Decision: speaker set labels "A · Main / B · Alt" (board "A · Studio"): the app's speaker sets are named Main/Alt everywhere else; renaming is a monitor-section change, not chrome.
+- Decision: "Bass mono" (board) is not drawn: the monitor section has no bass-mono switch (speaker setup has bass management to a Sub, which is different). MISSING-with-reason, no fake control.
+- Decision: the device chip shows only what the `audio:state` broadcast says (driver name for ASIO, driver type for WASAPI whose ids are opaque; pair; rate), so the bar never starts the engine. Click = existing `music.deviceSetup`.
+- Decision: Cue 1–4 pills select which cue the level slider edits (board: pills + one slider). Talkback = click toggle via the existing `toggleTalkback` path ("Talkback · ON" while on); disabled with the reason until a talkback mic is chosen; momentary mode is released on window blur (same rule as the panel). Cue sends, talkback mic/cues, trims stay in Tools › Monitoring ("Set up…" opens it) so no setup control is duplicated.
+- Decision: console workspaces (Recording etc., Top-30 item 9) do not exist yet, so the Recording board's Cue 1–4 + Talkback chrome is surfaced on the always-on bar (both boards show it there); the Recording dock "Headphone mixes · Talkback" box waits for the workspace slice.
+- Tier: Primary (bar) / Secondary (Tools › Monitoring) / Rare (Ctrl K: Speakers A/B (Main/Alt) — held from automation)
+- Evidence: test/mixerV3MonitorBar.test.tsx; planning/reports/MIX-v3-monitor-cues.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 channel search, overview navigator, channel list (MIX-v3-pin-search-nav)
+- Task: MIX-v3-pin-search-nav (MixerV3.png / -vocal / -inspector, Top-30 items 4, 5, 17)
+- Decision: "Filter channels…" search sits in the Mix page sub-bar right after the All/Tracks/Buses/FX pills (board position); it matches every word of the name (any order, case-insensitive) or a track number ("6" / "#6"), and combines with the type pills. Empty result says "No channel matches". The docked mixer has no search, overview or list (row-label column would misalign).
+- Decision: the overview navigator is one colour chip per strip ON SCREEN (follows search/filter/spill, so every chip can scroll somewhere); pinned chips get the amber (--warn) ring, the selected chip the accent outline; a click = existing `revealStrip` (select + scroll). Pin itself is unchanged (session only, existing strip-menu Pin); Ctrl K "Pin or unpin selected mixer strips" added.
+- Decision: console workspaces (Mixing/Vocal/Inspector) do not exist in the app yet (Top-30 item 9, separate slice), so the channel list is a profile preference (`mm.mixerChannelNav`), OFF by default (clean beginner Mixing), turned on from Mixer view options › "Channel list" or Ctrl K. When workspaces land, Vocal/Inspector can switch it on.
+- Decision (safest): bookmarks and history are session-only like pins (track ids are per project; no project-format change); bookmark toggle is a ☆/★ button on each list row. History = the last 4 single-strip picks. A list row whose strip is hidden by the search/type filter/spill brings it back first (clears them) then selects it; a strip hidden by the user (Hide / collapsed folder) is listed disabled with the reason.
+- Tier: Primary (search, overview) / Secondary (channel list, bookmarks, history) / Rare (Ctrl K: Find mixer channel…, Show or hide mixer channel list, Pin or unpin selected mixer strips — held from automation)
+- Evidence: test/mixerV3Nav.test.tsx; planning/reports/MIX-v3-pin-search-nav.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 trim chip label + compact input row (FIX-MIX-v3-names-fader-trim-review)
+- Task: FIX-MIX-v3-names-fader-trim-review (UIREVIEW-MIX-v3-names-fader-trim M1, M2; MixerV3.png / -light / -compact)
+- Decision (M1): the face trim chip reads "Trim -6.0" (board dock style, no "dB") so it cannot be taken for the fader volume. The type-in box holds the number only; "-6", "+3", "-6 dB" and "Trim -6" are accepted. aria-label/title unchanged.
+- Decision (M2): narrow (1366 compact) strips draw no trim/Ø face row: a 64 px strip cannot fit a readable chip plus Ø. Trim stays on the strip menu's drag knob; Ø moves into the strip menu's routing block (narrow only), so each strip still has exactly one Ø at any width. A set trim (T) or inverted polarity (Ø) is marked in the meta row, titled "Input trim -6.0 dB" / "Polarity inverted", so the state is never hidden. Wide strips unchanged.
+- Decision (Claude): the docked mixer (MainV3) is treated like narrow: it already drew no face row, which left it with no Ø at all; it now gets the strip-menu Ø and the meta marks too (safest: no control lost).
+- Tier: Primary (wide: trim chip, Ø; narrow: meta marks) / Secondary (narrow: Ø and trim knob in the strip menu)
+- Evidence: test/mixerV3Strip.test.tsx; planning/reports/FIX-MIX-v3-names-fader-trim-review.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Mixer V3 strip sections, mini EQ + BYP, GATE row (MIX-v3-sections-eq-gate)
+- Task: MIX-v3-sections-eq-gate (MixerV3.png / -inspector / -compact, Top-30 items 2, 3, 28)
+- Decision: section open/closed is ONE state for the whole console (not per strip) so every strip and Master keep the same rows and the faders line up; kept per profile in localStorage (`mm.mixerStripSections`), never project data. The compact board's Master shows inserts/EQ open while the other strips are closed — not reproduced (would break the fader row alignment).
+- Decision: defaults — compact (narrow) strips start with all three sections closed (MixerV3-compact). Standard strips start with inserts and sends OPEN and EQ closed: the standard board draws them all closed, but closing inserts/sends by default would hide working controls from existing users; any choice the user makes is remembered and wins over the default.
+- Decision: a closed section's cap shows a count (inserts or sends it holds) so nothing is silently hidden.
+- Decision: mini EQ draws the first EQ insert (4-band or parametric) from its parameters with the engine's band shapes; markers only on bands that boost/cut (or notch), colours = track palette tokens. Clicking it opens the existing insert editor. BYP toggles every EQ insert of the strip in one `setInserts` (one undo); disabled with the reason when there is no EQ or the strip is locked. No "add EQ" shortcut on the strip (inserts already do that).
+- Decision: GATE row reads the first gate insert's live gain reduction from the engine meters (per-insert `gr`); "—" without a gate or without a reading. Master GATE stays "—" (no master per-insert reading wired). Docked mixer (MainV3) unchanged: no section caps, no GATE row (its row-label column would misalign).
+- Tier: Primary (section caps, BYP, mini EQ, GATE) / Secondary (Ctrl K: Expand / Collapse mixer strip sections, Bypass EQ on selected strips — held from automation)
+- Evidence: test/mixerStripSections.test.ts, test/mixerV3Sections.test.tsx; planning/reports/MIX-v3-sections-eq-gate.md (harness paused: no app shots)
+
+## 2026-11-23 Music — Rack panel Advanced zones + macro target names (FIX-MX-effects-racks-review)
+- Task: FIX-MX-effects-racks-review (from UIREVIEW-MX-effects-racks M1/M2)
+- Decision: per-layer key/velocity/fade/gain sliders live under a shared `Section` titled "Advanced" with `defaultOpen={false}`; plugin Select, Bypass, Add/Remove layer, voice cap/policy and Macros stay outside so they stay reachable in a narrow inspector.
+- Decision: macro "Moves the gain of" options show the layer's plugin slot name, falling back to the layer id when the slot is missing.
+- Tier: Primary = Add rack / plugin / bypass / macros / voice policy; Advanced = zone/fade/gain
+- Evidence: test/music-racks-ui.test.tsx; planning/reports/FIX-MX-effects-racks-review.md (harness paused)
+
+## 2026-11-23 Music — Mixer V3 strip head, fader entry, input row (MIX-v3-names-fader-trim)
+- Task: MIX-v3-names-fader-trim (MixerV3.png / -light / -compact, Top-30 items 1, 15, 26, 27)
+- Decision: strip head = slim meta row (track # = position in the song, icon, one-letter type tag G/R/M/D, ❄ when frozen, pin mark) + name clamped to two lines (no 14-character "K…" cut). Board's drag handle "⠿" not drawn: strips cannot be reordered by drag yet (honest UI). Board's note line under the name (item 8) is out of this slice.
+- Decision: fine mode stays Ctrl/Cmd (drag, wheel, arrows) — the board's status hint says "Alt-drag", but Alt already means "apply to all selected strips" (MX-1b); the selected strip shows a "fine" tag next to its dB value as on the board.
+- Decision: input trim (audio strips, value chip, click to type) and polarity Ø (audio/group/return strips) moved onto the strip face above the inserts; Ø removed from the strip menu (one control per command). Trim drag knob stays in the strip menu. Instrument strips keep an empty row so faders line up.
+- Decision: a mouse press on the fader thumb grabs without jumping, so a double-click on the thumb is one reset = one undo step.
+- Tier: Primary (head, fader value, Ø, trim chip) / Secondary (Ctrl K: Reset selected faders, Invert polarity of selected strips, held from automation)
+- Evidence: test/mixerV3Strip.test.tsx; planning/reports/MIX-v3-names-fader-trim.md (harness paused: no app shots)
+
 ## FIX-instrument-discoverability: Instrument button on instrument/MIDI/drum track headers
 - Task: FIX-instrument-discoverability
 - Decision: Arrange track headers and the track inspector show an "Instrument" button (preset name, "Sampler" when zones exist, "Drum Rack" for drum tracks). It opens the existing InstrumentPicker + SamplerEditor in a dialog (same setInstrument command); drum tracks open the Drum Rack tab. Piano-roll menu entries stay. Hidden on compact lanes so names are not truncated further.
@@ -334,3 +476,11 @@ Format:
 - Decision: the docked tools cap fixed the fader and M/S/R rows but still clips the strip output row and, at 1366x768, hides the tools below the fold. Parked in queue-hold (review-loop cap).
 - Tier: Flexible
 - Evidence: planning/reports/UIREVIEW-FIX-mixer-owner-pass-review.md
+
+## UIREVIEW-NODE-comp-fix: Node view lock = selected layer; draft does not drive preview/export
+- Task: UIREVIEW-NODE-comp-fix · Commit: see report
+- Board said: none (honesty / Layers inspector Node view).
+- We did (accepted from FIX-NODE-comp-review): pass `locked={!!layer?.locked}` into NodeCompPanel (project lock never reaches the panel — App shows the lock card); node-only Notice states preview and export still follow the layer stack until the graph maps again or Back to layers.
+- Why better: Node view cannot bypass a locked layer; creators are not misled that a node-only draft is what they will export.
+- Tier: Flexible
+- Evidence: planning/reports/UIREVIEW-NODE-comp-fix.md; planning/app/shots/nodecomp-{locked,actions,unmapped,*}-*-1366x768.png

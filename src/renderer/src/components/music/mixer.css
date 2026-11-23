@@ -65,6 +65,45 @@
 .mixer .mx-macro-targets { margin: 0; text-align: center; }
 .mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
 .mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }
+/* MIX-v3-snapshots: named mix pills (MixerV3.png "Verse A / Chorus B"); the matching mix uses the shared selected button state. */
+.mixer .mx-snap-pills { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.mixer .mx-snap-pills .mx-snap-pill { white-space: nowrap; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+/* MIX-v3-workspaces: CONSOLE switcher (MixerV3*.png header), mix focus banner (Live) and the workspace panel under the strips.
+   Layout only; the selected workspace uses the shared selected button state. */
+.mixer .mx-console { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.mixer .mx-console-label { margin-right: 4px; letter-spacing: 0.06em; font-weight: 600; }
+.mixer .mx-console-btn { white-space: nowrap; }
+.mixer .mx-console-more > summary { list-style: none; white-space: nowrap; }
+.mixer .mx-console-more > summary::-webkit-details-marker { display: none; }
+.mixer .mx-console-more > summary.is-selected { border-color: var(--accent); color: var(--text); }
+.mixer .mx-focus-banner { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-focus-banner > .small { flex: 1 1 auto; min-width: 0; }
+/* MIX-v3-stereo-focus: fullscreen mixer fills the app window below the menu row (never OS fullscreen: the window stays in the work area). */
+.mixer.mx-fill { position: fixed; inset: var(--mx-fill-top, 0px) 0 0 0; z-index: 30; overflow: auto; background: var(--bg); padding: var(--space-1, 4px) var(--space-2, 8px); }
+.mixer .mx-monbar-end { margin-left: auto; display: inline-flex; align-items: center; }
+.mixer .mx-field-chip.ui-btn { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mixer .mx-field-chip[data-state='none'] { color: var(--muted); }
+.mixer .mx-field-chip[data-state='phase'] { color: var(--danger); }
+.mixer .mx-field-chip[data-state='wide'] { color: var(--warn, var(--accent)); }
+.mixer .mx-focus-tag { padding: 0 6px; border-radius: 3px; font-size: var(--font-xs); font-weight: 700; color: var(--accent-fg); background: var(--accent); }
+.mixer .mx-console-panel { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-console-head { margin: 0; font-size: var(--font-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mixer .mx-console-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.mixer .mx-console-chain { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--font-sm); }
+.mixer .mx-console-chain > li { padding: 2px 6px; border: 1px solid var(--border); border-radius: 3px; }
+.mixer .mx-console-chain > li.is-bypassed { color: var(--muted); border-style: dashed; }
+/* MIX-v3-customize-clipboard: Customize mixer panel (MixerV3-inspector.png right column, 280 px) and the Paste special list. */
+.mixer .mx-board > .mx-customize { flex: none; width: 280px; display: flex; flex-direction: column; gap: 8px; padding: 6px 8px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-mixer, var(--panel-2)); }
+.mixer .mx-customize-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.mixer .mx-customize-card { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.mixer .mx-customize-head { margin: 0; font-size: var(--font-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mx-customize-group { display: grid; gap: 2px; }
+.mixer .mx-more-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.mixer .mx-clip-note { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Live: large M/S/R on every strip (MixerV3-live.png); hit targets grow, the strip layout stays the same. */
+.mixer.mx-big .mx-strip .mu-toggles { gap: 3px; }
+.mixer.mx-big .mx-strip .mu-toggle { min-width: 32px; height: 32px; font-size: var(--font-md); }
+.mixer.mx-big.narrow .mx-strip .mu-toggle { min-width: 26px; height: 30px; }
 /* Meter bridge loudness card beside the Master strip (mixerViews.tsx): same card surface as the strips, values in a tight grid. */
 .mixer .mx-board > .mx-loudness { flex: none; width: 96px; --strip-color: var(--accent); }
 .mixer.docked .mx-board > .mx-loudness { width: 72px; padding: 0 3px 4px; }
@@ -78,6 +117,23 @@
 .mixer .mx-loudness .mx-loud-target.is-on { border-color: var(--ok); }
 .mixer .mx-loudness .mx-loud-target.is-over, .mixer .mx-loudness .mx-loud-target.is-under { border-color: var(--warn); }
 .mixer .mx-loudness .mx-loud-measure { font-size: var(--font-xs); min-height: 24px; padding: 1px 6px; }
+/* MIX-v3-meters-loudness: Pk / RMS row under the meters (MixerV3.png); docked strips keep the spoken readouts only. */
+/* FIX-MIX-v3-meters-loudness-review: never clipped. The row wraps (Pk over RMS) when both don't fit on one line (strips under
+   about 104 px, the 92 px master); narrow and docked strips hide it (narrow strips are 60 px). */
+.mixer .mx-pkrms { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 4px; width: 100%; font-size: var(--font-xs); line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--muted); }
+.mixer .mx-pkrms > span { white-space: nowrap; max-width: 100%; }
+.mixer.docked .mx-pkrms, .mixer.narrow .mx-pkrms { display: none; }
+/* Loudness history: compact line in the LUFS card, full card in the Mastering console (MixerV3-mastering.png). */
+.mixer .mx-loud-spark { display: block; width: 100%; height: 28px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+.mixer .mx-loud-spark.is-compact { height: 18px; }
+.mixer .mx-loud-spark polyline { stroke: var(--ok); stroke-width: 1.5; }
+.mixer .mx-loud-history { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mixer .mx-loud-fields { display: flex; flex-wrap: wrap; gap: 6px; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.mixer .mx-loud-field { flex: 1 1 0; min-width: 9ch; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.mixer .mx-loud-field.is-over { color: var(--danger); border-color: var(--danger); font-weight: 600; }
+/* MIX-v3-ref-sidechain: REFERENCE COMPARISON card (MixerV3-mastering.png), same card rhythm as LOUDNESS HISTORY. */
+.mixer .mx-ref-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mixer .mx-ref-card > p { margin: 0; font-variant-numeric: tabular-nums; }
 .mm-details-menu-panel > .mx-views { min-width: 300px; }
 
 /* MixerV2 GR / WIDTH / PHASE row (real host values or —). */
@@ -293,7 +349,166 @@
   .mixer .mixer-tools[data-mode='docked'] { max-height: 200px; }
   .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: 150px; }
 }
+/* MIX-v3-names-fader-trim (MixerV3.png head): slim meta row (# · icon · type tag · frozen · pin) above a two-line name that is
+   never cut to "K…"; the name block always reserves two lines so fader rows line up across strips. */
+.mixer .mx-meta { align-self: stretch; display: flex; align-items: center; gap: 3px; min-height: 14px; font-size: var(--font-xs); line-height: 1; color: var(--muted); overflow: hidden; }
+.mixer .mx-num { font-variant-numeric: tabular-nums; font-weight: 600; }
+.mixer .mx-meta-icon { font-size: var(--font-xs); }
+.mixer .mx-meta-tag { padding: 0 2px; border: 1px solid var(--border); border-radius: 3px; font-size: var(--font-xs); line-height: 1.1; }
+.mixer .mx-meta-frozen { color: var(--accent); border-color: currentColor; }
+/* FIX-MIX-v3 M2: narrow strips mark a set input trim (T) or inverted polarity (Ø) in the meta row; the controls are in the strip menu */
+.mixer .mx-meta-input { color: var(--accent); border-color: currentColor; }
+/* MIX-v3-suite-gaps (Suite 537): tracks routed straight into a group/return; an empty bus reads muted, never hidden */
+.mixer .mx-meta-feeders { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mixer .mx-meta-feeders.is-empty { color: var(--muted); }
+.mixer .mx-meta-pin { margin-left: auto; color: var(--accent); flex: none; }
+.mixer .mx-name,
+.mixer.narrow .mx-name { white-space: normal; text-overflow: clip; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.2; min-height: 2.4em; overflow-wrap: anywhere; }
+.mixer.narrow .mx-name { max-width: 100%; }
+.mixer.docked .mx-meta { display: none; }
+/* Input trim (value chip) + polarity on the strip face; the same height on every strip (empty on instrument strips). */
+.mixer .mx-input { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 2px; min-height: 20px; }
+.mixer .mx-input .mx-value { font-size: var(--font-xs); padding: 0 2px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mixer .mx-input .mx-value-edit { width: 100%; min-width: 0; box-sizing: border-box; font-size: var(--font-xs); }
+.mixer .mx-input .mx-invert { flex: none; min-width: 0; padding: 0 4px; }
+.mixer .mx-db-row { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 3px; }
+.mixer .mx-fine-tag { font-size: var(--font-xs); color: var(--muted); }
+.mixer.narrow .mx-fine-tag { display: none; }
+/* MIX-v3-sections-eq-gate: section caps (Input / inserts, EQ, Sends) collapse for the whole console; a closed section paints only its cap. */
+.mixer .mx-sec { align-self: stretch; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mixer .mx-sec-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.mixer .mx-sec-cap.ui-btn {
+  flex: 1 1 auto; min-width: 0; min-height: 24px; padding: 0 2px; justify-content: flex-start; gap: 3px;
+  font-size: var(--font-xs); text-transform: uppercase; color: var(--muted); background: transparent; border-color: transparent;
+}
+.mixer .mx-sec-cap.ui-btn:hover { color: var(--text); }
+.mixer .mx-sec-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; text-align: left; min-width: 0; }
+.mixer .mx-sec-count { padding: 0 3px; border: 1px solid var(--border); border-radius: 3px; line-height: 1.1; color: var(--text); }
+.mixer .mx-sec-chev { margin-left: auto; flex: none; }
+.mixer .mx-eq-byp.ui-btn { flex: none; min-width: 0; min-height: 24px; padding: 0 4px; font-size: var(--font-xs); }
+.mixer .mx-mini-eq.ui-btn { align-self: stretch; min-height: 28px; height: 28px; padding: 0; display: block; overflow: hidden; }
+.mixer .mx-mini-eq svg { display: block; width: 100%; height: 28px; }
+.mixer .mx-mini-eq-ref { stroke: var(--border); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
+.mixer .mx-mini-eq-curve { stroke: var(--accent); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }
+.mixer .mx-mini-eq.is-bypassed .mx-mini-eq-curve { stroke: var(--muted); stroke-dasharray: 3 2; }
+.mixer .mx-mini-eq-none { margin: 0; min-height: 28px; display: flex; align-items: center; justify-content: center; font-size: var(--font-xs); }
+.mixer .mx-eq-dot { stroke: var(--panel); stroke-width: 0.75; vector-effect: non-scaling-stroke; }
+.mixer .mx-eq-dot[data-band='1'] { fill: var(--track-1); }
+.mixer .mx-eq-dot[data-band='2'] { fill: var(--track-2); }
+.mixer .mx-eq-dot[data-band='3'] { fill: var(--track-3); }
+.mixer .mx-eq-dot[data-band='4'] { fill: var(--track-4); }
+.mixer .mx-eq-dot[data-band='5'] { fill: var(--track-5); }
+.mixer .mx-eq-dot[data-band='6'] { fill: var(--track-6); }
+.mixer .mx-xmeter-gate[data-has-gate='false'] .mx-xmeter-lab { opacity: 0.7; }
+.mixer.narrow .mx-sec-label { font-size: var(--font-xs); }
+/* MIX-v3-pin-search-nav (MixerV3.png sub-bar + overview, MixerV3-vocal.png sidebar): channel search, overview navigator, channel list. */
+.mixer .mx-search { display: inline-flex; flex: 0 1 200px; min-width: 120px; }
+.mixer .mx-search .ui-search { width: 100%; min-width: 0; }
+.mixer .mx-overview { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-block: 2px; }
+.mixer .mx-ov-chip.ui-btn { min-width: 0; min-height: 0; width: 16px; height: 14px; padding: 0; border-radius: 3px; border: 1px solid transparent; background: var(--strip-color, var(--border)); }
+.mixer .mx-ov-chip.ui-btn:hover { filter: brightness(1.2); }
+.mixer .mx-ov-chip[data-pinned] { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+/* FIX-MIX-v3-pin-search-nav-review L3: selection is an outer box-shadow ring so the shared :focus-visible outline stays visible. */
+.mixer .mx-ov-chip[data-selected] { box-shadow: 0 0 0 2px var(--accent); }
+.mixer .mx-ov-chip[data-pinned][data-selected] { box-shadow: inset 0 0 0 1px var(--warn), 0 0 0 2px var(--accent); }
+.mixer .mx-ov-label { margin-left: var(--space-2, 8px); }
+.mixer .mx-nav { flex: none; width: 184px; align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2, 8px); min-height: 0; overflow-y: auto; padding: var(--space-1, 4px); border-right: 1px solid var(--border); background: var(--panel); }
+.mixer .mx-nav-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.mixer .mx-nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mixer .mx-nav-row { display: flex; align-items: center; gap: 2px; }
+.mixer .mx-nav-jump.ui-btn { flex: 1 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; padding: 0 6px; }
+.mixer .mx-nav-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--strip-color, var(--border)); }
+.mixer .mx-nav-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.mixer .mx-nav-num { flex: none; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.mixer .mx-nav-mark.ui-btn { flex: none; color: var(--muted); }
+.mixer .mx-nav-mark.ui-btn.is-selected { color: var(--warn); }
+.mixer .mx-nav-sec { display: flex; flex-direction: column; gap: 2px; }
+.mixer .mx-nav-cap { font-size: var(--font-xs); text-transform: uppercase; color: var(--muted); font-weight: 600; }
+/* MIX-v3-monitor-cues (MixerV3.png / MixerV3-recording.png mon-bar): always-on monitoring bar under the Mix sub-bar. */
+.mixer .mx-monbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px) var(--space-2, 8px); padding: 2px var(--space-2, 8px); border-block: 1px solid var(--border); background: var(--panel); }
+.mixer .mx-monbar-cap { font-weight: 600; margin-right: var(--space-1, 4px); }
+.mixer .mx-monbar-sep { width: 1px; align-self: stretch; margin-block: 4px; background: var(--border); }
+.mixer .mx-monbar-cues { display: inline-flex; gap: 4px; }
+.mixer .mx-monbar-device.ui-btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mixer .mx-monbar-device[data-state='lost'] { color: var(--danger); }
+.mixer .mx-monbar-device[data-state='closed'] { color: var(--muted); }
+.mixer .mx-monbar-level.ui-slider { flex: 0 1 140px; min-width: 96px; }
+.mixer .mx-monbar-level .ui-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* MIX-v3-sends-inserts (MixerV3-inspector.png SENDS rows): standard-width strips show destination + level, then Pre/Post and
+   the level bar. Every strip of a standard row reserves the same height (cap + SEND_SLOTS rows) so faders still line up. */
+.mixer[data-wide='true']:not(.docked) .mx-sendbars { height: 70px; }
+.mixer .mx-sends-detail > .mx-cap.ui-btn { min-height: 0; min-width: 0; padding: 0; border: 0; line-height: 14px; font-size: var(--font-xs); justify-content: flex-start; }
+.mixer .mx-send { flex: none; display: flex; flex-direction: column; gap: 1px; height: 25px; min-width: 0; }
+.mixer .mx-send.mx-slot-empty { visibility: hidden; }
+.mixer .mx-send .ui-btn { min-height: 0; min-width: 0; padding: 0 2px; border-radius: 3px; font-size: var(--font-xs); line-height: 12px; }
+.mixer .mx-send-open.ui-btn { display: flex; justify-content: space-between; gap: 4px; width: 100%; }
+.mixer .mx-send-dest { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mixer .mx-send-db { flex: none; font-family: var(--font-family-ui); font-variant-numeric: tabular-nums; color: var(--text); }
+.mixer .mx-send-line { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.mixer .mx-send-pp.ui-btn { flex: none; color: var(--muted); border: 1px solid var(--border); }
+.mixer .mx-send.is-pre .mx-send-pp.ui-btn { color: var(--warn); border-color: var(--warn); }
+.mixer .mx-send-line > .mx-sendbar { flex: 1; min-width: 0; }
+.mixer .mx-send-more.ui-btn { min-height: 0; min-width: 0; padding: 0 2px; border: 0; font-size: var(--font-xs); justify-content: flex-start; }
+/* Insert chips: grip (drag to reorder; Alt+Up / Alt+Down on the chip) and BYP toggle (shown when bypassed, on hover / focus). */
+.mixer .mx-chip.has-ctl { display: flex; align-items: center; gap: 2px; padding: 0 2px 0 0; }
+.mixer .mx-chip.has-ctl > .mx-chip-hit { flex: 1; min-width: 0; width: auto; }
+.mixer .mx-chip-grip { flex: none; width: 7px; color: var(--muted); cursor: grab; text-align: center; text-decoration: none; }
+.mixer .mx-chip.is-dragging { opacity: .5; }
+.mixer .mx-chip.is-drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+.mixer .mx-chip-byp.ui-btn { flex: none; min-height: 0; min-width: 0; height: 12px; padding: 0 2px; border: 1px solid var(--border); border-radius: 2px; font-size: var(--font-xs); line-height: 10px; text-decoration: none; color: var(--muted); opacity: 0; }
+.mixer .mx-chip:hover > .mx-chip-byp, .mixer .mx-chip:focus-within > .mx-chip-byp, .mixer .mx-chip.off > .mx-chip-byp { opacity: 1; }
+.mixer .mx-chip.off > .mx-chip-byp.ui-btn { color: var(--warn); border-color: var(--warn); }
 /* Floating Tools: wide enough for Monitoring (2 columns) beside Meters, tall enough to show Solo mode (In place / AFL / PFL). */
 .mixer-tools-float { inline-size: min(980px, calc(100vw - 24px)); block-size: min(600px, calc(100vh - 96px)); }
 .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }
 @media (max-width: 1000px) { .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }
+/* MIX-v3-routing-dock (MixerV3-ultrawide.png Routing tab): Routing overview graph in the Tools dock + bus highlight glow on strips. */
+.mixer-routing-panel { display: grid; gap: 4px; align-content: start; }
+/* MIX-v3-folders-groups (MixerV3.png "Drums FOLDER"): folder strip with a combined meter that fills the strip height, tinted with
+   the folder colour; group badges (D / V / M) on the strip meta row; Groups overview in the Tools dock. */
+.mixer .mx-folder-strip { background: color-mix(in srgb, var(--strip-color) 14%, var(--surface-mixer, var(--panel-2))); }
+.mixer .mx-folder-label { margin: 0; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; text-align: center; }
+.mixer .mx-folder-toggle { align-self: center; }
+.mixer .mx-folder-meter { flex: 1 1 var(--mx-fader-h); min-height: var(--mx-fader-h); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mixer .mx-folder-meter > .mu-meter { flex: 1 1 auto; min-height: 0; width: 60%; }
+.mixer .mx-folder-peak { font-variant-numeric: tabular-nums; }
+.mixer.docked .mx-folder-label { display: none; }
+.mixer.narrow .mx-folder-meter > .mu-meter { width: 40%; }
+.mixer .mx-groups { display: inline-flex; gap: 2px; flex: none; }
+.mixer .mx-group-badge { font-weight: 700; color: var(--text); }
+.mixer .mx-group-badge { border-color: var(--badge-color, var(--border)); color: var(--badge-color, var(--text)); }
+.mixer .mx-group-badge.is-vca { border-style: dashed; }
+:root[data-contrast='high'] .mixer .mx-group-badge { color: var(--text); border: 1px solid var(--text); }
+.mixer-groups-panel { display: grid; gap: 4px; align-content: start; }
+.mixer .mixer-tools-body > .mixer-groups-panel,
+.mixer-tools-float > .mixer-tools-body > .mixer-groups-panel { grid-column: span 2; }
+@media (max-width: 760px) { .mixer .mixer-tools-body > .mixer-groups-panel { grid-column: 1 / -1; } }
+.mx-groups-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mx-groups-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline-start: calc(var(--depth, 0) * 14px); }
+.mx-groups-name { min-width: 0; overflow-wrap: anywhere; }
+.mx-groups-actions { display: inline-flex; gap: 4px; flex: none; }
+.mixer .mixer-tools-body > .mixer-routing-panel,
+.mixer-tools-float > .mixer-tools-body > .mixer-routing-panel { grid-column: span 2; }
+@media (max-width: 760px) { .mixer .mixer-tools-body > .mixer-routing-panel { grid-column: 1 / -1; } }
+.mx-rg { display: block; max-inline-size: 100%; block-size: auto; overflow: visible; }
+.mx-rg text { font-size: var(--font-xs); fill: var(--text); font-family: var(--font-family-ui); }
+.mx-rg .mx-rg-col { font-size: calc(var(--font-xs) * .8); letter-spacing: 0.06em; fill: var(--muted); font-weight: 700; }
+.mx-rg-edge { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .75; }
+.mx-rg-edge.is-send { stroke: var(--accent-2); stroke-dasharray: 3 2; }
+.mx-rg-node circle { fill: var(--muted); }
+.mx-rg-node.is-bus circle, .mx-rg-node.is-aux circle { fill: var(--accent-2); }
+.mx-rg-node.is-master circle { fill: var(--text); }
+.mx-rg.has-hl .mx-rg-edge:not(.is-hl) { opacity: .2; }
+.mx-rg.has-hl .mx-rg-node:not(.is-hl):not(.is-master) text { fill: var(--muted); }
+.mx-rg-edge.is-hl { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+.mx-rg-node.is-hl circle { fill: var(--accent); }
+.mx-rg-node.is-hl text { font-weight: 700; }
+/* Highlighted bus and its feeders glow (board: "Channels feeding selected bus glow"); selection outline stays on top. */
+.mixer .mx-strip.is-route-feeds { box-shadow: 0 0 0 1px var(--accent-2), 0 0 10px -2px var(--accent-2); }
+.mixer .mx-strip.is-route-target { box-shadow: 0 0 0 2px var(--accent), 0 0 12px -2px var(--accent); }
+/* Ultrawide (5120 board): wide dock — the routing graph takes three tracks, larger type, the docked body grows so the graph fills. */
+@media (min-width: 2560px) {
+  .mixer .mixer-tools-body > .mixer-routing-panel { grid-column: span 3; }
+  .mx-rg { inline-size: 480px; } /* viewBox 320 wide: 1.5x, labels ~15 px (board: larger dock type on ultrawide) */
+  .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: min(36vh, 520px); }
+}

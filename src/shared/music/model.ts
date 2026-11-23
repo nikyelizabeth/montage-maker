@@ -31,10 +31,13 @@ import { CompError, compRegions, toTake, validateComping, type Comp, type CompPi
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
-import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
+import { mixSnapshotStoreProblem, type MusicOutput, type MusicSend } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
+import { midiFxProblem } from './midiFx'
+import { expressionMapProblem } from './expressionMaps'
+import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
@@ -96,14 +99,12 @@ export interface MusicClip {
   offline?: ClipOffline
   [unknown: string]: unknown
 }
-/** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
-export interface MusicSend { id: string; to: string; level: number; post: boolean; [unknown: string]: unknown }
 /**
- * DAW-C13: where a track's signal goes: `to` is "master", a group bus or an aux return; `matrix` is the DAW-C1 routing matrix
- * from the track's channels to the target's (default maps for stereo; surround later changes only the matrix, not the format).
- * Absent = master with the default map.
+ * DAW-C7: `MusicSend` = a send from a track to an aux return (`post` taps after the fader; otherwise pre-fader).
+ * DAW-C13: `MusicOutput` = where a track's signal goes (`to` is "master", a group bus or an aux return; `matrix` is the DAW-C1
+ * routing matrix; absent = master with the default map). Defined in mixerSnapshotModel.ts to avoid a dependency cycle.
  */
-export interface MusicOutput { to: string; matrix: RoutingMatrix; [unknown: string]: unknown }
+export type { MusicSend, MusicOutput }
 export interface MusicTrack {
   id: string
   type: string
@@ -643,6 +644,12 @@ export type MusicCommand =
   | { op: 'setInstrumentOutput'; id: string; output: { track: string; bus: number } | null }
   /** MX-racks: sets or (null) removes the track's instrument/FX rack (`rack.ts`). Layers point at the track's own plugin slots. */
   | { op: 'setRack'; id: string; rack: unknown | null; label?: string }
+  /** MX-midi-fx: sets or (null) removes the track's MIDI FX chain (`midiFx.ts`); a playback transform, never baked into clip notes. */
+  | { op: 'setMidiFx'; id: string; midiFx: unknown | null; label?: string }
+  /** MX-expression-maps: sets or (null) removes the track's expression map (`expressionMaps.ts`); a playback transform, never baked into clip notes. */
+  | { op: 'setExpressionMap'; id: string; expressionMap: unknown | null; label?: string }
+  /** MX-clip-launcher: sets or (null) removes the optional `launcher` section (`clipLauncher.ts`). Never writes arrangement clips. */
+  | { op: 'setLauncher'; launcher: unknown | null; label?: string }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -817,6 +824,9 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setOutput: 'Change output',
   setInstrumentOutput: 'Link instrument output',
   setRack: 'Change rack',
+  setMidiFx: 'Change MIDI FX',
+  setExpressionMap: 'Change expression map',
+  setLauncher: 'Change clip launcher',
   setRecordSafe: 'Change record-safe',
   setRecordOnSignal: 'Change record-on-signal',
   setTrackInactive: 'Change track active state',
@@ -1155,7 +1165,56 @@ function runSetRack(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setRack' 
   return mapTrack(s, cmd.id, (x) => ({ ...x, rack }))
 }
 
-type RoutingOpsCommand = Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
+/** MX-midi-fx: the chain lives on the track beside (never inside) `instrument`; only note-playing tracks hold one. */
+function runSetMidiFx(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMidiFx' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (cmd.midiFx === null) {
+    if (t.midiFx === undefined) return s
+    const { midiFx: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && t.type !== 'midi') return no(`${t.type} tracks cannot hold MIDI FX`)
+  const p = midiFxProblem(cmd.midiFx)
+  if (p) return no(p)
+  const midiFx = structuredClone(cmd.midiFx)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, midiFx }))
+}
+
+/** MX-expression-maps: the map lives on the track beside (never inside) `instrument`; only note-playing tracks hold one. */
+function runSetExpressionMap(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setExpressionMap' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (cmd.expressionMap === null) {
+    if (t.expressionMap === undefined) return s
+    const { expressionMap: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  if (!INSTRUMENT_HOST_TRACK_TYPES.includes(t.type) && t.type !== 'midi') return no(`${t.type} tracks cannot hold an expression map`)
+  const p = expressionMapProblem(cmd.expressionMap)
+  if (p) return no(p)
+  const expressionMap = structuredClone(cmd.expressionMap)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, expressionMap }))
+}
+
+/** MX-clip-launcher: a slot's clip must be a clip of the slot's own track (a dangling id later is silence, but is never created here). */
+function runSetLauncher(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setLauncher' }>): MusicSection | Refusal {
+  if (cmd.launcher === null) {
+    if (s.launcher === undefined) return s
+    const { launcher: _gone, ...rest } = s
+    return rest as MusicSection
+  }
+  const p = launcherProblem(cmd.launcher)
+  if (p) return no(p)
+  for (const slot of (cmd.launcher as { slots: Array<{ trackId: string; clipRef: string }> }).slots) {
+    const t = findTrack(s, slot.trackId)
+    if (!t) return no('a slot names a track that does not exist')
+    if (!t.clips?.some((c) => c.id === slot.clipRef)) return no('a slot names a clip that is not on its track')
+  }
+  return { ...s, launcher: structuredClone(cmd.launcher) }
+}
+
+type RoutingOpsCommand =Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
 function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setParent') {
     const t = findTrack(s, cmd.id)
@@ -1742,6 +1801,9 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'routing') return runRoutingOps(s, cmd as RoutingOpsCommand)
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
   if (family === 'rack') return runSetRack(s, cmd as Extract<MusicCommand, { op: 'setRack' }>)
+  if (family === 'midiFx') return runSetMidiFx(s, cmd as Extract<MusicCommand, { op: 'setMidiFx' }>)
+  if (family === 'expressionMap') return runSetExpressionMap(s, cmd as Extract<MusicCommand, { op: 'setExpressionMap' }>)
+  if (family === 'launcher') return runSetLauncher(s, cmd as Extract<MusicCommand, { op: 'setLauncher' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)

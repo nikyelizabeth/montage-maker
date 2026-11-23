@@ -1,33 +1,33 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (MX-racksd3)
-Done: cp1, cp2 (request shape; needs-native), cp3
-Next action: none (native follow-up listed in planning/reports/MX-racksd3.md)
+Last commit: see git log (FIX-health-mixer-v3)
+Done: cycle break, buildInstrumentScore, rackProblem, playbackSync, Mixer/TrackStrip, LiveWorkspace; health:check OK; full npm test 7565/7577
+Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's
 
 # Task
 
 Status: done
-Id: MX-racksd3
-Release: 1.8.7
+Kind: fix
+Id: FIX-health-mixer-v3
+Release: mixer-v3
 Lane: A
-Model: opus
+Model: sonnet
 Agents: claude
-Size: small
+Size: medium
 Overlap-ok: yes
-Depends: MX-racksd2
-Owns: src/shared/plugins/pluginStateProtocol.ts; src/shared/plugins/pluginEditorProtocol.ts; src/main/audioPluginSlots.ts (rack slots); src/main/audioPlaybackIpc.ts (rack macro params); test/music-racks*.test.ts; docs/MAP.md; planning/reports/MX-racksd3.md
-Must-not-touch: native audio-service unless a native check is needed (then name it in the report); docs/help; stable checkout/data; runner scripts
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/music-racks*.test.ts test/pluginState*.test.ts test/pluginEditor*.test.ts; full npm test before last commit
+Depends: QA-mixer-v3
+Owns: src/shared/music/ (cycle files only), src/renderer/src/components/music/Mixer.tsx, src/shared/music/instrumentScore.ts, src/shared/music/rack.ts, src/main/audioPlaybackIpc.ts, src/renderer/src/components/live/LiveWorkspace.tsx, planning/reports/FIX-health-mixer-v3.md
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; weakening tests; no behaviour change
+
+Tests: npm run typecheck; npm run health:check; relevant mixer/instrumentScore/rack tests; full npm test once before the last commit
 
 # Goal
-Finish the rack plugins' state and editors, and macro plugin parameters (deferred in MX-racksd2).
+`npm run health:check` fails with 7 new serious regressions (see planning/reports/QA-mixer-v3.md). Make it pass with behaviour-preserving refactors: break the dependency cycle (midiFx, mixerSnapshotModel, model, noteTransforms), split Mixer/TrackStrip, buildInstrumentScore, rackProblem, playbackSync, LiveWorkspace below threshold 40 or back to baseline.
 
-# Checkpoints
-1. State/editor validators accept rack slots -2..-4 (RACK_SLOT_MIN) for instrument tracks only (never the master); saved state of rack plugins 2-4 restores. Done when protocol tests show -4..-1 pass and -5 fails.
-2. Macro `pluginParam` targets: fold with `foldRackMacros().params` and send to the layer's running slot as a parameter set (find the existing plugin param request; if none exists, record it as needs-native and stop at the request shape). Done when a test shows one param send per changed macro target.
-3. Full npm test, MAP, report.
+# Manager decisions
+- Do not run `health:check --update` unless a function genuinely cannot be reduced; then log it for the manager.
+- Pure extraction only; clip waveforms/thumbnails unchanged.
 
-# Manager decisions (already made)
-- Rack slot k = plugin slot -1 - k; protocol 42, no bump; layers past 4 pass through.
-- A rack with no running plugin plays as a normal instrument track (built-in voice), as before.
+# Done when
+health:check passes; typecheck and affected tests pass; then re-run QA-mixer-v3 health step and note it in the report.

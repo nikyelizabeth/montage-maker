@@ -19,12 +19,15 @@ import {
 } from '../../../../shared/mixerViewPresets'
 import { setMixerFaderHeight, setMixerWide, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, useMixerView } from '../../store/mixerView'
 import { onAudioMeters } from '../../store/viewUi'
-import { runCommand } from '../../store/commands'
+import { registerCommands, runCommand } from '../../store/commands'
 import { getState, isViewWindow } from '../../store/project'
 import { Button, Checkbox, Select, TextField } from '../../ui'
 import { DetailsMenu } from '../../ui/DetailsMenu'
 import { InfoTip } from '../InfoTip'
 import { LevelMeter } from './Strip'
+import {
+  clearLoudnessHistory, loudnessHistoryNow, setLoudnessSource, sparkPoints, subscribeLoudnessHistory, type LoudnessHistory
+} from './loudnessHistory'
 import { setMeterBridge, useMeterBridge } from './meterOptions'
 
 // ---- profile preferences (localStorage, like the meter options) ----
@@ -112,6 +115,8 @@ const barDb = (v: number | null): number => (v === null ? -60 : Math.max(-60, Ma
 export function MixerLoudnessBlock(): React.JSX.Element | null {
   const prefs = useLoudnessPrefs()
   const reading = useMasterLoudness()
+  // MIX-v3-meters-loudness: Ctrl K "Clear loudness history" whenever the Mix page (and so this card's slot) is mounted.
+  useEffect(() => (isViewWindow() ? undefined : registerCommands({ 'music.loudnessHistoryClear': { run: clearLoudnessHistory } })), [])
   if (!prefs.shown) return null
   const t = loudnessTarget(prefs.target)
   const b = loudnessBridge(reading, prefs.target)
@@ -153,6 +158,7 @@ export function MixerLoudnessBlock(): React.JSX.Element | null {
       <p className={`mx-loud-target is-${b.target}`} data-testid="mixer-loudness-delta" title={`${t.title}. ${targetWord(b.target)}`} aria-hidden="true">
         {b.delta === '—' ? t.label : b.delta}
       </p>
+      <LoudnessSparkline compact />
       {!isViewWindow() ? (
         <Button
           className="mx-loud-measure"
@@ -162,6 +168,72 @@ export function MixerLoudnessBlock(): React.JSX.Element | null {
         >
           Measure
         </Button>
+      ) : null}
+    </section>
+  )
+}
+
+// ---- loudness history (MIX-v3-meters-loudness) ----
+
+setLoudnessSource(onAudioMeters)
+const useLoudnessHistory = (): LoudnessHistory => useSyncExternalStore(subscribeLoudnessHistory, loudnessHistoryNow)
+
+/** Short-term loudness of the last two minutes as a line (engine readings only; empty while the analysis is off). */
+function LoudnessSparkline({ compact }: { compact?: boolean }): React.JSX.Element {
+  const h = useLoudnessHistory()
+  const w = compact ? 60 : 300
+  const ht = compact ? 18 : 28
+  const pts = sparkPoints(h.points, w, ht)
+  return (
+    <svg
+      className={`mx-loud-spark${compact ? ' is-compact' : ''}`}
+      data-testid={compact ? 'mixer-loudness-spark' : 'mixer-loudness-history-spark'}
+      data-points={h.points.length}
+      viewBox={`0 0 ${w} ${ht}`}
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={h.points.length ? `Short-term loudness history, ${h.points.length} seconds, latest ${h.points[h.points.length - 1]!.lufs.toFixed(1)} LUFS` : 'Short-term loudness history: no readings yet'}
+    >
+      <title>{h.points.length ? 'Short-term loudness (3 s) of the last two minutes' : 'No loudness readings yet: turn on Measure'}</title>
+      {pts ? <polyline points={pts} fill="none" vectorEffect="non-scaling-stroke" /> : null}
+    </svg>
+  )
+}
+
+/** Mastering console: LOUDNESS HISTORY card (MixerV3-mastering.png): sparkline + Integrated / Short / TP fields. */
+export function LoudnessHistoryCard(): React.JSX.Element {
+  const prefs = useLoudnessPrefs()
+  const h = useLoudnessHistory()
+  const b = loudnessBridge(h.last, prefs.target)
+  const fields: [string, string, string, string][] = [
+    ['Integrated', bridgeNumber(b.bars.integrated), 'Integrated loudness since the analysis started, LUFS', 'integrated'],
+    ['Short', bridgeNumber(b.bars.shortTerm), 'Short-term loudness (3 s), LUFS', 'short'],
+    ['TP', bridgeNumber(b.bars.truePeak), 'True peak of the louder channel, dBTP', 'truepeak'],
+  ]
+  return (
+    <section className="mx-loud-history" data-testid="mixer-loudness-history" data-live={b.live} aria-label="Loudness history">
+      <h4 className="mx-console-head">
+        Loudness history
+        <InfoTip topic="Loudness history">
+          Short-term master loudness (3 s) of the last two minutes, from the master loudness analysis. Turn it on with Measure or
+          Mixer › Tools › Scopes. Measuring never changes the sound or an export.
+        </InfoTip>
+      </h4>
+      <LoudnessSparkline />
+      <div className="mx-loud-fields">
+        {fields.map(([k, v, title, id]) => (
+          <span key={id} className={`mx-loud-field${id === 'truepeak' && b.truePeakOver ? ' is-over' : ''}`} title={title} data-testid={`mixer-loudness-history-${id}`}>
+            {k} {v}
+          </span>
+        ))}
+      </div>
+      {!isViewWindow() ? (
+        <div className="mx-console-row">
+          {/* FIX-MIX-v3-meters-loudness-review: one Measure on screen; it lives on the LUFS card (music.masteringScopes). */}
+          <Button kind="ghost" data-testid="mixer-loudness-history-clear" disabled={h.points.length === 0} title="Clear the drawn loudness history (view only; the analysis keeps running)" onClick={clearLoudnessHistory}>
+            Clear history
+          </Button>
+        </div>
       ) : null}
     </section>
   )

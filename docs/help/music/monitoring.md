@@ -4,6 +4,19 @@
 
 ![Actual Monitoring panel in the Mixer Tools area](images/monitoring-panel.png)
 
+## Monitoring bar (Mix page)
+
+On the **Mix** page a slim **Monitor** bar stays visible under the mixer's filter row, so the everyday monitoring controls are always one click away. It drives the same settings as the Tools panel below; changing one updates the other.
+
+- **A · Main / B · Alt**: the speaker set. **Dim**, **Mono** and **Mute** work as described under *Speakers*.
+- **Out**: the audio output that is open now (for an ASIO driver its name, otherwise the driver type), the output pair and the sample rate. It says *No device open* or *Device lost* when there is none. Click it to open **Audio device setup**.
+- **Cue 1**...**Cue 4**: pick a headphone mix; the slider next to them sets that cue's level. Hover a cue to see its output pair.
+- **Talkback**: click to talk to the chosen cues, click again to stop; it reads **Talkback · ON** while you talk. It stays disabled until a talkback mic is chosen (hover it to see why).
+- **Set up…** opens Tools, where speaker trims, cue sends, the talkback mic and solo mode live.
+- Ctrl K: **Speakers A/B (Main/Alt)** switches the speaker set.
+
+The bar appears only when recording and monitoring are available, and only on the Mix page of the main window (not in the docked mixer under the arrangement, nor in a popped-out mixer window). Showing it never starts the audio engine.
+
 ## Speakers
 
 - **Main / Alt** chooses the speaker set; **trim** matches their loudness.

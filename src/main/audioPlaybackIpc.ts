@@ -604,29 +604,13 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
   const metroKey = JSON.stringify(metronomeRaw ?? null)
   // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
   // (MX2j: with AFL/PFL a solo change leaves `mix` unchanged, so it also lands here: only the taps change.)
-  const levels = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) ? faderOnlyChanges(lastSyncedSection, mix) : null
-  if (levels) {
-    for (const l of levels) {
-      const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
-      if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
-    }
-    lastSyncedSection = mix
-    liveSection = mix
-    await applySoloTaps(s, plan.taps)
-    return { ok: true, missing: [], failed: [], loaded: [] }
-  }
+  const unchangedGraph = !!(live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs))
+  const levels = unchangedGraph && lastSyncedSection ? faderOnlyChanges(lastSyncedSection, mix) : null
+  if (levels) return syncFaderOnly(s, levels, mix, plan.taps)
   // MX-racksd2: a rack-only change (macro, layer gain/range) is one `rackSet` per track; the host is not re-prepared.
-  const racks = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) && s.service.protocolVersion >= RACK_SLOT_PROTOCOL
+  const racks = unchangedGraph && lastSyncedSection && s.service.protocolVersion >= RACK_SLOT_PROTOCOL
     ? rackOnlyChanges(lastSyncedSection, mix, (id) => pluginSlots?.rackSlots(id) ?? new Set()) : null
-  if (racks && live) {
-    for (const r of racks) {
-      const reply = await live.rackSet(r.track, r.snapshot)
-      if (!reply.ok) return { ok: false, error: reply.error ?? 'The rack could not be updated.' }
-    }
-    lastSyncedSection = mix
-    liveSection = mix
-    return { ok: true, missing: [], failed: [], loaded: [] }
-  }
+  if (racks && live) return syncRackOnly(live, racks, mix)
   lastMetronomeKey = metroKey
   // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
   // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
@@ -640,16 +624,44 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
   const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
   if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
   const res = await s.sync(mix, refs, metronome)
-  if (res.ok) await applySoloTaps(s, plan.taps)
+  if (res.ok) await afterFullSync(s, m.section, plan.taps, resumeAt)
+  return res
+}
+
+/** MX2j/DAW-D18b: a fader/pan-only change is sent as track levels, so playing instruments keep sounding. */
+async function syncFaderOnly(s: PlaybackSession, levels: NonNullable<ReturnType<typeof faderOnlyChanges>>, mix: MusicSection, taps: ReadonlyMap<string, 1 | 2>): Promise<unknown> {
+  for (const l of levels) {
+    const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
+    if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
+  }
+  lastSyncedSection = mix
+  liveSection = mix
+  await applySoloTaps(s, taps)
+  return { ok: true, missing: [], failed: [], loaded: [] }
+}
+
+/** MX-racksd2: a rack-only change is one `rackSet` per track. */
+async function syncRackOnly(lv: NonNullable<typeof live>, racks: NonNullable<ReturnType<typeof rackOnlyChanges>>, mix: MusicSection): Promise<unknown> {
+  for (const r of racks) {
+    const reply = await lv.rackSet(r.track, r.snapshot)
+    if (!reply.ok) return { ok: false, error: reply.error ?? 'The rack could not be updated.' }
+  }
+  lastSyncedSection = mix
+  liveSection = mix
+  return { ok: true, missing: [], failed: [], loaded: [] }
+}
+
+/** After a successful full graph sync: solo taps, plugin slots, editors, PDC, and re-seeding the instrument host at the playhead. */
+async function afterFullSync(s: PlaybackSession, section: MusicSection, taps: ReadonlyMap<string, 1 | 2>, resumeAt: number | null): Promise<void> {
+  await applySoloTaps(s, taps)
   // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
-  if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
-  if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
-  if (res.ok) pdcPoller?.poke() // DAW-E6-3: graph or slots changed
-  if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
+  await pluginSlots?.sync(section).catch(() => undefined)
+  if (pluginSlots) editorHooks?.synced(section) // DAW-E5a: restore saved editors / close removed slots' editors
+  pdcPoller?.poke() // DAW-E6-3: graph or slots changed
+  if (resumeAt !== null && live && liveSection && instrumentsOn()) {
     const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
     if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
   }
-  return res
 }
 
 /** MX2j: sends the solo taps; the monitor speakers follow the solo bus only while a tap is really on. Never fails the sync. */

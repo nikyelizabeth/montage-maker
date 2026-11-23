@@ -105,6 +105,19 @@ export function setTrackRack(trackId: string, rack: Rack | null, opts: { coalesc
   return musicCommand({ op: 'setRack', id: trackId, rack }, opts)
 }
 
+/** MX-midi-fx-ui: sets (or, with null, removes) the MIDI FX chain of `trackId` as ONE undo step ("Change MIDI FX"). Null on success, else the refusal. */
+export function setTrackExpressionMap(trackId: string, expressionMap: unknown | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setExpressionMap', id: trackId, expressionMap }, opts)
+}
+export function setTrackMidiFx(trackId: string, midiFx: unknown | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setMidiFx', id: trackId, midiFx }, opts)
+}
+
+/** MX-clip-launcher: sets (or, with null, removes) the session launcher as ONE undo step ("Change clip launcher"). Null on success, else the refusal. */
+export function setSessionLauncher(launcher: unknown | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setLauncher', launcher }, opts)
+}
+
 /** The plugin slots of a track a rack layer may use, in slot order (their ids are the layers' `deviceRef`). */
 export function rackSlotChoices(track: { pluginSlots?: unknown }): { id: string; name: string }[] {
   const list = Array.isArray(track.pluginSlots) ? (track.pluginSlots as unknown[]) : []

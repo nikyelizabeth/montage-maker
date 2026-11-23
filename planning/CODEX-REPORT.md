@@ -1,13 +1,22 @@
-# CODEX-REPORT: UIREVIEW-AU-mix-tools-fix
+# CODEX-REPORT: UIREVIEW-MIX-v3-suite-gaps
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changed (the Mix assistant still waits for a production analysis feed, a separate task); no regression.
+Full report: planning/reports/UIREVIEW-MIX-v3-suite-gaps.md
 
-- Verdict **PASS** (0 high, 0 medium, 4 low). Round-1 findings M1, M2 and L1–L4 are verified fixed in code and the DOM tests.
-- Low items (stale status line, Apply above its list, "Master · Master" label, help page order) are in ONE polish file: planning/queue-hold/2200a12eb-POLISH-AU-mix-tools.md. Review-loop cap, so no new fix round.
-- Harness paused (NO-APP-HARNESS): the theme shots and the 1280x800/1366x768 pixel checks are untested and owed in the polish file.
-- No product code changed. No tests run (review-only task).
+Journey status: Music mix journey: no change (review only, no product code touched).
 
-Full report: `planning/reports/UIREVIEW-AU-mix-tools-fix.md`.
+Summary: The verdict is **PASS**, with 0 high, 0 medium and 6 low. I read the MixerV3, MixerV3-light and MixerV3-compact boards. There are no app shots because the harness is paused, so I judged from the code of d961489c7. Reset clip indicators sits in More ▾ (Advanced tier, shared Button, held registry command), which is fine. The ←N feeder tag is an addition that is not on the board.
+
+Lows:
+- L1: ←N can clip the badges and pin mark on narrow, badged bus strips (the meta row hides overflow).
+- L2: the meaning of ←N is only in a hover tooltip.
+- L3: stale `feederText` comment.
+- L4: themes, 1366 and scale are unverified.
+- L5: inventory row 543 wording: the monitor button is in Record inputs, not on the strip.
+- L6: queue-hold/2160a15b is missing rows 169 and 178.
+
+No fix task was written.
+
+Manager: SIGNOFF; consider adding rows 169/178 to 2160a15b.
