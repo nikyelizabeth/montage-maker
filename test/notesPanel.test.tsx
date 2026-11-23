@@ -141,11 +141,15 @@ test('protected project: new notes documents are marked protected (sealed with t
   assert.equal(documentsOf().set.documents[0].protected, true)
 })
 
-test('All notes is not clickable yet; Esc closes; undock and dock', async () => {
+test('All notes tab is clickable (NOTES-all-view); Esc closes; undock and dock', async () => {
   await fresh()
   const all = q('notes-tab-all') as HTMLButtonElement
-  assert.equal(all.disabled, true)
-  assert.match(all.title, /not built yet/)
+  assert.equal(all.disabled, false)
+  await act(async () => { all.click() })
+  await draw()
+  assert.ok(q('notes-all-empty'), 'All notes shows its empty state in a project without notes')
+  await act(async () => { (q('notes-tab-document') as HTMLButtonElement).click() })
+  await draw()
   await act(async () => { q('notes-undock')!.click() })
   await draw()
   assert.equal(q('notes-panel')?.getAttribute('data-mode'), 'undocked')

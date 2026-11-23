@@ -2909,6 +2909,13 @@
     "local": false,
     "menu": []
   },
+  "notes.allNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "notes.clipNote": {
     "shortcut": null,
     "also": [],

@@ -201,7 +201,7 @@ import { NotesPanel, createNotesDocument, insertCurrentTimeInNotes } from './com
 import { getTrackNotesView, openTrackNotesForSelection, toggleTrackNoteBadges } from './store/trackNotes'
 import { getTimelineNotesView, jumpToNextTimelineNote, notesLaneShown, requestAddTimelineNote, timelineNoteCount, toggleNotesLane } from './store/timelineNotes'
 import { musicSelection } from './store/musicSelection'
-import { getNotesPanel, notesDockAttr, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
+import { getNotesPanel, notesDockAttr, showAllNotes, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
@@ -2695,6 +2695,8 @@ export default function App(): React.JSX.Element {
     'notes.toggleLane': { run: () => toggleNotesLane(timelineNoteCount()), checked: () => notesLaneShown(getTimelineNotesView().lane, timelineNoteCount()) },
     'notes.addTimelineNote': { run: () => { if (musicShown) requestAddTimelineNote() } },
     'notes.nextTimelineNote': { run: () => void jumpToNextTimelineNote() },
+    // NOTES-all-view: the All notes tab of the Notes panel (filters, done ticks and Jump live in the panel).
+    'notes.allNotes': { run: () => showAllNotes() },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()

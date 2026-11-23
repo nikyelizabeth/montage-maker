@@ -83,6 +83,18 @@ export async function jumpToNextTimelineNote(): Promise<boolean> {
   return true
 }
 
+/** NOTES-all-view Jump: move the Music playhead to one note's start (Music Video follows). False when it no longer exists. */
+export async function jumpToTimelineNote(id: string): Promise<boolean> {
+  const read = readMusic(store.getState().project.music)
+  if (read.status !== 'ok') return false
+  const n = (read.section.timelineNotes ?? []).find((x) => x.id === id)
+  if (!n) return false
+  const err = await locateMusic(n.start)
+  if (err) return false
+  musicSeekedLinked(n.start)
+  return true
+}
+
 /** One undo step that replaces the timeline notes. Null on success, else the refusal (never containing note text). */
 function writeTimelineNotes(label: string, change: (notes: TimelineNote[]) => TimelineNote[] | string): string | null {
   let refused: string | null = null
@@ -129,7 +141,8 @@ export function addTimelineNote(note: { id?: string; start: number; end?: number
 /** Change one note's type, status or text (undo "Edit timeline note"). Clearing the text is refused; Delete removes a note. */
 export function updateTimelineNote(id: string, patch: Partial<Pick<TimelineNote, 'type' | 'status' | 'text'>>): string | null {
   if (patch.text !== undefined && !sanitiseNoteText(patch.text)) return 'A note needs some text. Use Delete to remove it.'
-  return writeTimelineNotes('Edit timeline note', (list) => {
+  const label = patch.status !== undefined && patch.type === undefined && patch.text === undefined ? (patch.status === 'done' ? 'Mark timeline note done' : 'Reopen timeline note') : 'Edit timeline note'
+  return writeTimelineNotes(label, (list) => {
     const i = list.findIndex((n) => n.id === id)
     if (i < 0) return 'That note no longer exists.'
     const n = list[i]

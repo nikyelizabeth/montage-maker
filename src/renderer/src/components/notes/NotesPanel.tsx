@@ -8,8 +8,9 @@
  * playhead is on (shared `cueAt`; Music Studio transport in Music, the preview clock in Video / Music Video). Following never
  * moves focus or the caret. "Insert current time" stamps the caret's line (one undo step).
  *
- * Later slices (not clickable here): All notes (NOTES-all-view), Sync to arrangement, the NOTES lane and track badges
- * (NOTES-timeline, NOTES-track-v2).
+ * NOTES-all-view: the All notes tab lists every track / timeline / clip note with filters, a done tick and Jump (AllNotesList).
+ *
+ * Not clickable here: Sync to arrangement.
  */
 import { useEffect, useMemo, useRef } from 'react'
 import { Badge, Button, IconButton, Tabs, TextArea, type TabItem } from '../../ui'
@@ -22,6 +23,8 @@ import { musicSampleRate } from '../../store/clipStretch'
 import { activePreview, usePreviewState } from '../../preview/active'
 import { lyricStamp, lyricsFollowView, playheadToMs, stampLyricLine } from './lyricsFollow'
 import './lyricsFollow.css'
+import { AllNotesList } from './AllNotesList'
+import './allNotes.css'
 import {
   closeNotesPanel,
   fitNotesFloat,
@@ -40,7 +43,7 @@ import {
 
 const TABS: TabItem<NotesTab>[] = [
   { id: 'document', label: 'Document', testId: 'notes-tab-document' },
-  { id: 'all', label: 'All notes', disabled: true, title: 'All notes (filters, done, jump) is not built yet', testId: 'notes-tab-all' },
+  { id: 'all', label: 'All notes', testId: 'notes-tab-all' },
   { id: 'docs', label: 'Project docs', testId: 'notes-tab-docs' }
 ]
 
@@ -218,7 +221,7 @@ export function NotesPanel({ besideAssistant, music = false }: { besideAssistant
         </IconButton>
       </div>
       {createRow}
-      <div className="notes-body">{panel.tab === 'docs' ? docsTab : documentTab}</div>
+      <div className="notes-body">{panel.tab === 'docs' ? docsTab : panel.tab === 'all' ? <AllNotesList music={music} /> : documentTab}</div>
       {/* Lyrics actions are a footer pinned below the scrolling body, so they stay visible at 1366x768 (ProjectNotes.png). */}
       {panel.tab === 'document' && lyrics && body && (
         <div className="notes-lyrics-actions" data-testid="notes-lyrics-footer">

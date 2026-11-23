@@ -71,7 +71,9 @@ export const openNotesPanel = (): void => set({ open: true })
 export const closeNotesPanel = (): void => set({ open: false })
 export const setNotesTab = (tab: NotesTab): void => set({ tab })
 export const showNotesDocument = (docId: string | null): void => set({ docId, tab: 'document', open: true })
-export const setNotesDock = (dock: NotesDock): void => set({ dock })
+/** NOTES-all-view (`notes.allNotes`): open the panel on the All notes list. */
+export const showAllNotes = (): void => set({ tab: 'all', open: true })
+export const setNotesDock =(dock: NotesDock): void => set({ dock })
 export const setNotesFloat = (float: FloatRect | undefined): void => set({ float })
 /** Project closed or switched: forget the document id (layout stays). */
 export const resetNotesDocument = (): void => set({ docId: null })

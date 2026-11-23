@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 581
+- commands: 582
 - menuEntries: 260
 - withShortcut: 138
 - localShortcuts: 159
-- commandSearchOnly: 329
+- commandSearchOnly: 330
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -180,6 +180,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Notes lane | notes.toggleLane | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
 | Add timeline note | notes.addTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | Jump to next timeline note | notes.nextTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| All notes | notes.allNotes | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
 | Note on clip… | notes.clipNote | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | shared | A | Timeline (keyboard) |
 | Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
@@ -661,7 +662,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 329 of 581 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 330 of 582 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -908,6 +909,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - notes.toggleLane (Notes lane)
   - notes.addTimelineNote (Add timeline note)
   - notes.nextTimelineNote (Jump to next timeline note)
+  - notes.allNotes (All notes)
   - notes.clipNote (Note on clip…)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)

@@ -93,7 +93,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'text.addTitle', 'clip.addTransition', 'render.fitToMusic', 'section.text', 'section.effects', 'section.notes', 'fx.openPresetBrowser', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault', 'window.popOutMusicMixer', 'window.popOutPianoRoll', 'window.popOutArrangement',
   'output.pictureOpen', 'output.pictureStop', 'output.pictureCalibrate',
-  'perf.open', 'storage.open', 'ai.openAssistant', 'notes.togglePanel', 'notes.newNotes', 'notes.newLyrics', 'notes.insertCurrentTime', 'notes.trackNotes', 'notes.toggleBadges', 'notes.toggleLane', 'notes.addTimelineNote', 'notes.nextTimelineNote',
+  'perf.open', 'storage.open', 'ai.openAssistant', 'notes.togglePanel', 'notes.newNotes', 'notes.newLyrics', 'notes.insertCurrentTime', 'notes.trackNotes', 'notes.toggleBadges', 'notes.toggleLane', 'notes.addTimelineNote', 'notes.nextTimelineNote', 'notes.allNotes',
   'timecodeSync.openSettings', 'timecodeSync.toggleLeader', 'timecodeSync.toggleClockLeader', // ST6c, ST6a
   'notifications.open', 'help.tutorial', 'help.whatsNew', 'help.setup', 'help.replayIntro', 'help.checkUpdates', 'help.reportProblem', 'help.sendFeedback', 'help.about'
 ]

@@ -550,7 +550,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('notes.toggleLane', 'Notes lane', 'Tools', 'timelineNotes.toggleNotesLane', 'Show or hide the NOTES lane above the Music arrangement tracks (point and region notes; click one to jump)', { needs: ['unlocked', 'workspace:montage'] }),
   def('notes.addTimelineNote', 'Add timeline note', 'Tools', 'timelineNotes.requestAddTimelineNote', 'Add a note on the NOTES lane at the playhead, or over the loop range when the loop is on (one undo step)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
   def('notes.nextTimelineNote', 'Jump to next timeline note', 'Tools', 'timelineNotes.jumpToNextTimelineNote', 'Move the Music playhead to the next note on the NOTES lane', { needs: ['unlocked', 'workspace:montage'] }),
-  def('notes.clipNote', 'Note on clip…', 'Tools', 'TimelineView.addClipNote', 'Add a note over the selected video clip (a range marker with a note, listed in Markers) and edit it', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  // NOTES-all-view: HELD (Tools). No arguments: opens the list; filters, ticks and Jump happen in the panel; text stays in the project.
+  def('notes.allNotes', 'All notes', 'Tools', 'notesPanel.showAllNotes', 'Open the Notes panel on the list of every track, timeline and clip note (filter by track, type and status; tick done; jump)', { needs: ['unlocked', 'workspace:montage'] }),
+  def('notes.clipNote','Note on clip…', 'Tools', 'TimelineView.addClipNote', 'Add a note over the selected video clip (a range marker with a note, listed in Markers) and edit it', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)

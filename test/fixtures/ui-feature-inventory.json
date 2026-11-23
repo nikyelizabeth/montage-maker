@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 581,
+    "commands": 582,
     "menuEntries": 260,
     "withShortcut": 138,
     "localShortcuts": 159,
-    "commandSearchOnly": 329,
+    "commandSearchOnly": 330,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -17077,6 +17077,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "timelineNotes.jumpToNextTimelineNote",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "notes.allNotes",
+      "label": "All notes",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "notesPanel.showAllNotes",
       "owner": "shared",
       "tiers": {
         "video": "advanced",
