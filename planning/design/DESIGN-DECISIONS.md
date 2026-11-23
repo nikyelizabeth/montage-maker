@@ -2,6 +2,16 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 folders + folder meter, group badges + Groups overview (MIX-v3-folders-groups)
+- Task: MIX-v3-folders-groups (MixerV3.png, MixerV3-live.png; Top-30 items 18, 19 = owner 266/270, 297/310)
+- Decision: folders already existed in the model (`folder` track, `parent`; folder mute / solo reach members in the engine) but showed as a "saved track" placeholder. Now a real **folder strip**: name, FOLDER · n tracks, Collapse / Expand, a tall **combined meter** = the loudest member peak from the engine's per-track reports (a folder has no audio path; never an invented sum), M / S, menu (Hide, Ungroup folder).
+- Decision (honest UI): the board's folder dB (-6.0 dB) is drawn as the meter's **peak hold readout**, not a volume: folder-level volume (owner 268) has no engine path, so no folder fader is drawn.
+- Decision: **Folder from selected** (Add row + Ctrl K) = one `batch` (addTrack folder at the first picked track's place, folder keeps the picks' common parent, picks parented). Picks with different parents are refused rather than pulled out of a group. **Ungroup** = members move up one level + folder removed, one batch; refused while the folder is muted or soloed (would change what plays). Instrument/MIDI tracks cannot be parented by the model yet: refused with that reason.
+- Decision: **group badges** (board D / V / M) = the group bus the strip's output goes to (outlined in the bus colour) + every VCA controlling it incl. parent VCAs (dashed; VCA colour when set), max 2 + "+n", full names on hover. Folders are not badges (their strip sits next to the members).
+- Decision: **Groups overview** = a read-only panel in the Tools dock after Routing (no dock tab row yet, same as Routing): group buses with routed tracks, VCAs with controlled tracks (nested VCAs indented = hierarchy), folders with members. Actions are view-only: **Select** (mixer selection → move faders together), **Highlight** (buses / folders; the existing routing highlight). Group-level insert bypass, sends, pan linking, nested-VCA editing (Phase 2) are not drawn at all.
+- Decision: commands `music.mixerFolderFromSelection`, `music.mixerUngroupFolder`, `music.mixerGroupOverview` held (Tools, no shortcut, not exposed). Help: docs/help/music/mixer-views.md (+ basics.md wording).
+- Evidence: test/mixerV3FoldersGroups.test.tsx; planning/reports/MIX-v3-folders-groups.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 Routing overview graph + bus highlight (MIX-v3-routing-dock)
 - Task: MIX-v3-routing-dock (MixerV3-ultrawide.png, MixerV3-inspector.png, MixerV3.png; Top-30 item 16)
 - Decision: the board's dock **Routing** tab becomes a **Routing overview** panel inside the existing Tools dock (there is no dock tab row yet; Tools already holds Monitoring / Meters / Mastering / Metronome / Tuner). Docked, undocked and closed modes all keep it mounted so its Ctrl K commands work.

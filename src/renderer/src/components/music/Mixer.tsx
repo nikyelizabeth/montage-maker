@@ -30,7 +30,7 @@ import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICO
 import { groupGains } from '../../../../shared/mixerFeel'
 import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
-import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
+import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
 import { eqBypassSelectedCommand, invertPolarityCommand, resetFadersCommand } from './mixerStripCommands'
 import { StripEqSection, StripSectionBlock, setAllStripSections } from './stripSections'
@@ -62,6 +62,7 @@ import { consoleLayout } from './mixerConsoleModel'
 import { MixerCustomizePanel, MixerMoreMenu } from './mixerCustomize'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { RoutingPanel, useStripRouteRole } from './mixerRouting'
+import { FolderStrip, GroupBadges, GroupsPanel, useFolderCommands } from './mixerFolders'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
 import { readExprBindings, setExprBindings } from '../../../../shared/expressions/wiring'
@@ -442,7 +443,7 @@ const TYPE_TAG: Record<string, string> = { bus: 'G', aux: 'R', midi: 'M', instru
  * pinning, icons and freezing keep their own controls (strip menu, piano roll); the row is hidden from readers, the strip's
  * accessible name and the name button carry the same facts.
  */
-function StripMeta({ track, number, pinned, inputMarks = false }: { track: MixTrack; number: number; pinned: boolean; inputMarks?: boolean }): React.JSX.Element {
+function StripMeta({ track, number, pinned, inputMarks = false, badges }: { track: MixTrack; number: number; pinned: boolean; inputMarks?: boolean; badges?: React.ReactNode }): React.JSX.Element {
   const glyph = trackIconGlyph(track.icon)
   const tag = TYPE_TAG[track.type]
   // FIX-MIX-v3 M2: narrow / docked strips have no trim/Ø face row, so a set trim or inverted polarity is marked here (never hidden).
@@ -457,6 +458,7 @@ function StripMeta({ track, number, pinned, inputMarks = false }: { track: MixTr
       {track.frozen ? <span className="mx-meta-tag mx-meta-frozen" data-testid="mixer-meta-frozen" title="Frozen">❄</span> : null}
       {showInvert ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-invert" title="Polarity inverted">Ø</span> : null}
       {showTrim ? <span className="mx-meta-tag mx-meta-input" data-testid="mixer-meta-trim" title={`Input trim ${trimDb > 0 ? '+' : ''}${trimDb.toFixed(1)} dB`}>T</span> : null}
+      {badges}
       {pinned ? (
         <svg className="mx-meta-pin" data-testid="mixer-meta-pin" viewBox="0 0 12 12" width="10" height="10" focusable="false"><title>Pinned</title><path d="M4 1h4l-.6 3.2L9.5 6v1H6.6L6 11l-.6-4H2.5V6l2.1-1.8z" fill="currentColor" /></svg>
       ) : null}
@@ -778,7 +780,7 @@ function TrackStrip({ section, track, number, ordinal, db, selected, folded, pin
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}${routeRole ? ` is-route-${routeRole}` : ''}`} style={stripStyle} data-testid="mixer-strip" data-route-hl={routeRole ?? undefined} data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
-      <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} />
+      <StripMeta track={track} number={number} pinned={pinIndex >= 0} inputMarks={!faceInput} badges={<GroupBadges section={section} vcas={readVcas(section)} trackId={track.id} />} />
       <StripName track={track} selected={selected} number={number} />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
           window (editor window only: plugin hosting is not reachable from pop-outs).
@@ -1119,6 +1121,9 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       for (const id of ids) if (pins.includes(id) !== pin) toggleStripPinned(id)
     } },
   }), [docked])
+  // MIX-v3-folders-groups: folder from selected strips / ungroup (registry commands; a refusal is shown in the Add row).
+  const [folderWhy, setFolderWhy] = useState<string | null>(null)
+  useFolderCommands(section, setFolderWhy)
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
   // Board measurement (view only): the docked row shows whole strips only (H2), and cards outside the scrolling strip row (Master,
@@ -1283,15 +1288,13 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
             onFader={(db, alt) => faderMove(t.id, db, alt)}
             onFaderEnd={faderEnd}
           />
+        ) : t.type === 'folder' ? (
+          // MIX-v3-folders-groups: folder strip with the combined member meter and folder M / S (applied to members by the engine).
+          <FolderStrip key={t.id} section={section} track={t} number={idx + 1} selected={selection.has(t.id)} collapsed={view.collapsed.includes(t.id)} />
         ) : (
           <section key={t.id} className="mx-strip" data-testid="mixer-pending-track" aria-label={`Saved track ${t.name}`}>
             <h4 className="mx-name">{t.name}</h4>
             {t.frozen ? <FrozenControl section={section} track={t} setWhy={() => undefined} /> : null}
-            {t.type === 'folder' ? (
-              <button type="button" className="btn" data-testid="mixer-folder-toggle" aria-expanded={!view.collapsed.includes(t.id)} title="Show or hide the strips of the tracks in this folder (they keep playing)" onClick={() => toggleFolderCollapsed(t.id)}>
-                {view.collapsed.includes(t.id) ? 'Expand folder' : 'Collapse folder'}
-              </button>
-            ) : null}
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
           </section>
         )
@@ -1320,11 +1323,15 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
             <Button data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
               Add macro
             </Button>
+            <Button data-testid="mixer-add-folder" title="Put the selected strips in a new folder (one undo step; folders organise and pass on mute and solo)" onClick={() => void runCommand('music.mixerFolderFromSelection')}>
+              Folder from selected
+            </Button>
             <Button data-testid="mixer-modulation" title="LFOs, envelopes, step sequences and MIDI sources that move volume, pan and effect parameters" onClick={() => void runCommand('music.modulation')}>
               Modulation…
             </Button>
           </>
         ) : null}
+        {folderWhy ? <p className="mx-lock-why small" role="status" data-testid="mixer-folder-why">{folderWhy}</p> : null}
       </div>
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
@@ -1380,6 +1387,7 @@ function MixerToolsPanel({
       <MeterOptionsPanel />
       <MasteringPanel section={section} />
       <RoutingPanel section={section} />
+      <GroupsPanel section={section} />
       <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={onMidiMap}>
         Controller mapping…
       </Button>

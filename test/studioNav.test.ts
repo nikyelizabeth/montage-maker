@@ -179,6 +179,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.loudnessHistoryClear',
     // MIX-v3-routing-dock: routing overview + clear bus highlight (view only; mixerRouting.tsx registers both in the Tools dock).
     'music.routingOverview', 'music.routingHighlightClear',
+    // MIX-v3-folders-groups: folder from selection / ungroup / groups overview (mixerFolders.tsx; the Mixer registers them).
+    'music.mixerFolderFromSelection', 'music.mixerUngroupFolder', 'music.mixerGroupOverview',
     // R12b-snapshots: mix A/B (the Mixer registers it).
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.

@@ -1,40 +1,57 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: see git log (FIX-MIX-v3-meters-loudness-review)
-Done: 1, 2, 3 (harness paused), 4, 5 (re-review already queued by manager: queue/2160a09b-UIREVIEW-MIX-v3-meters-loudness-b.md)
-Next action: none; task done
+Last commit: (this commit) MIX-v3-folders-groups
+Done: 1, 2, 3, 4
+Next action: none — task done; UIREVIEW 2160a11a runs next.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Kind: fix
 Model: opus
 Agents: claude-opus
-Id: FIX-MIX-v3-meters-loudness-review
+Id: MIX-v3-folders-groups
 Release: mixer-v3
 Lane: A
-Size: small
-Depends: UIREVIEW-MIX-v3-meters-loudness
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/mixerViews.tsx, src/renderer/src/components/music/mixer.css, test/mixerV3MetersLoudness.test.tsx, docs/help/music/mixer-views.md, planning/reports/FIX-MIX-v3-meters-loudness-review.md, planning/queue-hold/2160a09b-UIREVIEW-MIX-v3-meters-loudness-fix.md
-Must-not-touch: native/, src/main/, engine/protocol, styles.css outside the mixer rules, baselines, planning/reports/fidelity/SIGNOFF.md
+Size: medium
+Depends: MIX-v3-routing-dock
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-folders-groups.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
 
 # Goal
-Fix the differences from planning/reports/UIREVIEW-MIX-v3-meters-loudness.md (boards MixerV3.png, MixerV3-mastering.png).
+Mixer V3 Phase 1 slice â€” Top-30 items **18, 19**: Mixer folders + folder meter; group membership badges + overview.
+Boards: MixerV3.png, MixerV3-live.png.
+Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
+Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
 
 ## Checkpoints
-1. **(medium) The Pk / RMS row never clips.** `.mx-pkrms` (mixer.css:114) is `nowrap; overflow: hidden` with no ellipsis. Mix-page strips shrink to min-width 84 px at 1366x768, and narrow strips are 60 px wide, so "RMS -18.2" is cut off. The row is hidden only on `.docked`, although the parent report says "hidden on docked/narrow".
-   Done when: `.mixer.narrow .mx-pkrms` is hidden (or shown in a form that fits). On strips under about 104 px the row fits without clipping (for example two lines, Pk over RMS, or a value-only form with the labels in the title). The master strip (92 px) fits too. Add a small test asserting the narrow-hidden or compact rule if cheap.
-2. **(low, optional) One Measure on screen.** The Mastering console shows Measure twice (LUFS card + Loudness history card). Keep one visible: drop Measure from `LoudnessHistoryCard` (Clear history stays), or hide the other one while the Mastering console is shown. The command stays `music.masteringScopes`.
-   Done when: in the mastering console only one Measure button renders (test via data-testid count).
-3. Re-shoot and compare: if the harness is paused (planning/NO-APP-HARNESS), write "harness paused" and judge from code and tests. Otherwise shoot Mix at 1366x768 (wide and narrow) plus Mastering, in Mirage and Light, and compare with the boards.
-4. Update the help page if the visible row changed. Run typecheck, test/mixerV3MetersLoudness.test.tsx, and the AGENT-PROMPT UI gate set. Run the full npm test before the commit (CSS change rule).
-5. Write the follow-up review planning/queue-hold/2160a09b-UIREVIEW-MIX-v3-meters-loudness-fix.md (copy the structure of UIREVIEW-MIX-v3-meters-loudness, Depends: FIX-MIX-v3-meters-loudness-review). This is the last round of the cap: further differences go to visual polish in queue-hold.
+1. Mixer folders + folder meter. Done when: Mixing shot + undo create/ungroup folder.
+2. Group membership badges + overview. Done when: shot; unfinished VCA Phase-2 depth not clickable.
+3. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
+4. Report planning/reports/MIX-v3-folders-groups.md with fidelity table vs boards; git add -f shots.
 
-## Manager decisions (from the review)
-- Master "RMS â€”" is accepted (the engine has no master RMS; never invent one).
-- The stacked Mastering layout (instead of 3 columns) is accepted (Flexible tier).
-- Reference comparison and the mon-bar/VCA loudness readouts are out of scope (other tasks).
-- The Pk value shown next to the label is accepted.
+## Platform fit
+- Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
+- Registers: new commands in src/shared/commands.ts (ids only; no note/body text in descriptors); Ctrl K + menus
+- Specialised: Music Mix console chrome only (layout/workspaces); audio engine behaviour unchanged unless Owns names shared types
+- Tests: typecheck + targeted mixer/unit tests; harness shots vs MixerV3*.png; AGENT-PROMPT UI gate tests before final commit if UI
+- New shared pattern?: no
+- Workflow: Music Mix view â€” creator mixes with V3.2 console chrome
+- Priority tier: Primary console chrome / Secondary inspector / Advanced customize / Rare help
+- Map: update ui inventory if new commands/panels
+- Deviations from the board: Flexible tier only; record in DESIGN-DECISIONS.md
 
-Commit subject ends with (Claude). Never remove or hide clip thumbnails/waveforms (not touched here).
+# Manager decisions
+- Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
+- Cue/talkback: surface existing; OWNER-PRESENT for real HW.
+- After this task: UIREVIEW 2160a11a-UIREVIEW-MIX-v3-folders-groups (queued in hold). Review-loop cap applies.
+
+# Done when
+All checkpoints green; Status done; UIREVIEW can run.
+
+## Clip content must stay visible (owner 2026-11-23 02:52: "I like how on the video editor you can see what is in clips and on music you can see the track waveform"):
+- video clips keep their filmstrip thumbnails;
+- audio clips keep their waveforms (readable at every track height, scaled with zoom);
+- MIDI clips keep their note previews;
+- drum clips keep their step/hit previews.
+A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.

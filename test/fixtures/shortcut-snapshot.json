@@ -1741,6 +1741,27 @@
     "local": false,
     "menu": []
   },
+  "music.mixerFolderFromSelection": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerUngroupFolder": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.mixerGroupOverview": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerCopySettings": {
     "shortcut": null,
     "also": [],

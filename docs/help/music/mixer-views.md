@@ -131,6 +131,23 @@ Open **More tools…** under the strips (or **Ctrl K › Show routing overview**
 
 Under the graph, **Highlight** lists every group, return and folder. Click one to make it and every channel that feeds it glow on the strips and in the graph (also channels that reach it through another group); for a folder, its member tracks glow. Click it again or **Clear** (Ctrl K: **Clear bus highlight**) to stop. The highlight is view only: it is not saved, not in Undo, and never changes the sound. On an ultrawide screen the overview takes a wider part of the Tools dock with larger labels.
 
+## Mixer folders
+
+Select strips (click a name, **Ctrl**/**Shift**-click to add more) and press **Folder from selected** under the strips (or **Ctrl K › Folder from selected mixer strips**). A new folder strip appears where the first picked track was, and the picked tracks go inside it. A folder organises: it has no audio path of its own.
+
+- The folder strip's meter shows the loudest track inside the folder (peak, dBFS), with its peak hold under it. It is not a summed level.
+- **M** and **S** on the folder mute or solo every track inside it.
+- **Collapse** hides the strips of the tracks inside (they keep playing); **Expand** shows them again.
+- The folder menu (**⋯**) has **Hide** and **Ungroup folder**: the tracks move out of the folder and the folder goes. Unmute and unsolo the folder first, so ungrouping never changes what you hear. **Ctrl K › Ungroup mixer folder** works on a selected folder strip.
+
+Creating and ungrouping a folder are one undo step each (**Ctrl Z**). Tracks in different folders or groups cannot go in one new folder together; instrument and MIDI tracks cannot go in a folder yet. A folder has no volume fader yet.
+
+## Group badges and the Groups overview
+
+The small letters at the top of a strip name its groups: the group track it plays into (outlined in that group's colour) and every VCA that controls it (dashed outline), for example **D** for *Drum bus*. Hover the letters for the full names; a strip in more than two shows **+n**.
+
+**More tools…** (or **Ctrl K › Show groups overview**) lists every group track with the tracks routed to it, every VCA with the tracks it controls (a VCA inside another VCA is indented under it), and every folder with its tracks. **Select** selects those strips, so a fader move takes them together; **Highlight** (groups and folders) makes them glow, the same as in the Routing overview. Both are view only. Group-level insert bypass, sends and pan linking are not in the mixer yet.
+
 ## Deleting a group or return track
 
 Open a group or return strip's menu and choose **Delete group track…** or **Delete return track…** (or select the strip and use **Edit › Delete track** or **Ctrl K**). The confirmation says how many tracks play into the group (they go back to the master output) or how many sends go to the return (they are removed). **Undo** brings the strip back with its routing and sends.

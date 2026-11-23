@@ -451,6 +451,29 @@
 @media (max-width: 1000px) { .mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }
 /* MIX-v3-routing-dock (MixerV3-ultrawide.png Routing tab): Routing overview graph in the Tools dock + bus highlight glow on strips. */
 .mixer-routing-panel { display: grid; gap: 4px; align-content: start; }
+/* MIX-v3-folders-groups (MixerV3.png "Drums FOLDER"): folder strip with a combined meter that fills the strip height, tinted with
+   the folder colour; group badges (D / V / M) on the strip meta row; Groups overview in the Tools dock. */
+.mixer .mx-folder-strip { background: color-mix(in srgb, var(--strip-color) 14%, var(--surface-mixer, var(--panel-2))); }
+.mixer .mx-folder-label { margin: 0; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; text-align: center; }
+.mixer .mx-folder-toggle { align-self: center; }
+.mixer .mx-folder-meter { flex: 1 1 var(--mx-fader-h); min-height: var(--mx-fader-h); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.mixer .mx-folder-meter > .mu-meter { flex: 1 1 auto; min-height: 0; width: 60%; }
+.mixer .mx-folder-peak { font-variant-numeric: tabular-nums; }
+.mixer.docked .mx-folder-label { display: none; }
+.mixer.narrow .mx-folder-meter > .mu-meter { width: 40%; }
+.mixer .mx-groups { display: inline-flex; gap: 2px; flex: none; }
+.mixer .mx-group-badge { font-weight: 700; color: var(--text); }
+.mixer .mx-group-badge { border-color: var(--badge-color, var(--border)); color: var(--badge-color, var(--text)); }
+.mixer .mx-group-badge.is-vca { border-style: dashed; }
+:root[data-contrast='high'] .mixer .mx-group-badge { color: var(--text); border: 1px solid var(--text); }
+.mixer-groups-panel { display: grid; gap: 4px; align-content: start; }
+.mixer .mixer-tools-body > .mixer-groups-panel,
+.mixer-tools-float > .mixer-tools-body > .mixer-groups-panel { grid-column: span 2; }
+@media (max-width: 760px) { .mixer .mixer-tools-body > .mixer-groups-panel { grid-column: 1 / -1; } }
+.mx-groups-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mx-groups-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline-start: calc(var(--depth, 0) * 14px); }
+.mx-groups-name { min-width: 0; overflow-wrap: anywhere; }
+.mx-groups-actions { display: inline-flex; gap: 4px; flex: none; }
 .mixer .mixer-tools-body > .mixer-routing-panel,
 .mixer-tools-float > .mixer-tools-body > .mixer-routing-panel { grid-column: span 2; }
 @media (max-width: 760px) { .mixer .mixer-tools-body > .mixer-routing-panel { grid-column: 1 / -1; } }

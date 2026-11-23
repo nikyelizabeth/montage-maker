@@ -1,12 +1,12 @@
-# CODEX-REPORT: UIREVIEW-MIX-v3-routing-dock
+# CODEX-REPORT: MIX-v3-folders-groups
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/UIREVIEW-MIX-v3-routing-dock.md
+Full report: planning/reports/MIX-v3-folders-groups.md
 
-Journey status: Music mix journey unchanged (review only, no code change).
+Journey status: Music mix journey — no regression; folders are now usable from the mixer (create from selection, combined meter, M/S, collapse, ungroup; one undo step each) and every strip shows its group / VCA badges.
 
-Summary: PASS, 0 high, 0 medium, 8 lows. Routing overview sits as the 5th stacked panel in the Tools dock instead of a dock "Routing" tab (Flexible tier; dock IA task MIX-v3-dock-ia is not queued anywhere - manager should queue it); Out node and "Group overview" chip MISSING with honest reasons; route-target ring shares the selection accent; long names truncated in the SVG. Judged from code + boards; harness paused, no app shots.
+Summary: folder strip replaces the "saved track" placeholder (combined meter = loudest member peak from engine reports; no folder fader because folder volume is not built). Folder from selected / Ungroup folder are one batch command each. Group badges (bus + VCAs) on the strip meta row; Groups overview (buses, nested VCAs, folders; Select / Highlight, view only) in the Tools dock. Phase-2 group-level controls not drawn. Held commands music.mixerFolderFromSelection / mixerUngroupFolder / mixerGroupOverview. Help mixer-views.md. typecheck ok; mixerV3FoldersGroups 6/6; gate set 131 pass; full npm test 7550 tests, 7538 pass, 0 fail; build ok; MAP regenerated; harness paused (no app shots).
 
-Follow-ups: none written (PASS). Manager: queue MIX-v3-dock-ia; SIGNOFF.
+Follow-ups: UIREVIEW 2160a11a already queued. Manager: SIGNOFF.
