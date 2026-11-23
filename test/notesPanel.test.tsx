@@ -1,0 +1,170 @@
+// NOTES-panel: Notes panel shell. Notes/Lyrics are project text documents (one undo step to create, coalesced typing, autosave
+// through project history), marked protected in protected projects; Esc closes; undock box stays inside the window; All notes is
+// not clickable yet; the three commands are held (not exposed to automation) and never carry note text.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { JSDOM } from 'jsdom'
+import { createElement as h, act } from 'react'
+
+const dom = new JSDOM('<!doctype html><html lang="en"><head><title>t</title></head><body></body></html>', { url: 'http://localhost/', pretendToBeVisual: true })
+const g = globalThis as Record<string, unknown>
+for (const k of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'Node', 'KeyboardEvent', 'MouseEvent', 'PointerEvent', 'Event', 'CustomEvent', 'getComputedStyle', 'MutationObserver', 'localStorage']) {
+  Object.defineProperty(g, k, { value: (dom.window as unknown as Record<string, unknown>)[k], configurable: true, writable: true })
+}
+Object.defineProperty(g, 'navigator', { value: dom.window.navigator, configurable: true })
+g.IS_REACT_ACT_ENVIRONMENT = true
+const bridgeStub: unknown = new Proxy(function () {}, {
+  get: (_t, k) => (k === 'then' ? (res: (v: unknown) => void) => Promise.resolve(res({ ok: false, available: false })) : bridgeStub),
+  apply: () => bridgeStub
+})
+;(dom.window as unknown as Record<string, unknown>).api = new Proxy({ ops: {}, library: { op: async () => ({}), onChanged: () => () => {} } } as Record<string | symbol, unknown>, {
+  get: (t, k) => (k in t ? t[k] : bridgeStub)
+})
+
+const store = await import('../src/renderer/src/store/project')
+const { DEFAULT_RENDER_SETTINGS } = await import('../src/shared/types')
+const np = await import('../src/renderer/src/store/notesPanel')
+const { NotesPanel } = await import('../src/renderer/src/components/notes/NotesPanel')
+const { documentsOf } = await import('../src/renderer/src/store/documentsEdits')
+const { COMMANDS } = await import('../src/shared/commands')
+const { hiddenReasonFor } = await import('../src/shared/automation/commandMeta')
+const { createRoot } = await import('react-dom/client')
+
+const doc = dom.window.document
+const host = doc.createElement('div')
+doc.body.appendChild(host)
+const root = createRoot(host)
+after(() => {
+  act(() => root.unmount())
+  dom.window.close()
+})
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+}
+const q = (id: string): HTMLElement | null => doc.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const draw = async (): Promise<void> => {
+  await act(async () => { root.render(h(NotesPanel, {})) })
+  await flush()
+}
+const fresh = async (protection: unknown = null): Promise<void> => {
+  const p = store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 1 })
+  await act(async () => {
+    store.load(p as never, null, false, protection as never)
+    np.setNotesDock('docked')
+    np.resetNotesDocument()
+    np.setNotesTab('document')
+    np.openNotesPanel()
+  })
+  await draw()
+}
+const type = async (el: HTMLTextAreaElement, text: string): Promise<void> => {
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value')!.set!
+  await act(async () => {
+    setter.call(el, text)
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  await flush()
+}
+
+test('pure helpers: names, lyrics tag, shown document, prefs, float box inside the window', () => {
+  assert.equal(np.nextDocumentName('Notes', []), 'Notes')
+  assert.equal(np.nextDocumentName('Notes', [{ name: 'Notes' }, { name: 'notes 2' }]), 'Notes 3')
+  assert.equal(np.isLyricsDocument({ name: 'Coast — Lyrics' }), true)
+  assert.equal(np.isLyricsDocument({ name: 'Notes' }), false)
+  assert.equal(np.shownDocumentId('gone', [{ id: 'a' }]), 'a')
+  assert.equal(np.shownDocumentId('b', [{ id: 'a' }, { id: 'b' }]), 'b')
+  assert.equal(np.shownDocumentId(null, []), null)
+  assert.deepEqual(np.parseNotesPrefs({ dock: 'undocked', float: { x: 1, y: 2, w: 300, h: 400 } }), { dock: 'undocked', float: { x: 1, y: 2, w: 300, h: 400 } })
+  assert.deepEqual(np.parseNotesPrefs({ dock: 'weird', float: { x: 'no' } }), { dock: 'docked' })
+  assert.deepEqual(np.parseNotesPrefs(null), { dock: 'docked' })
+  const r = np.fitNotesFloat({ x: 5000, y: -40, w: 380, h: 2000 }, 1366, 728)
+  assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= 1366 && r.y + r.h <= 728, 'undocked box stays inside the window')
+  const d = np.fitNotesFloat(undefined, 1366, 728)
+  assert.ok(d.x + d.w <= 1366 && d.y + d.h <= 728)
+  const docs = [
+    { id: 't', kind: 'text-document', name: 'Notes' },
+    { id: 's', kind: 'script-document', name: 'Script' },
+    { id: 'm', kind: 'mind-map', name: 'Map' }
+  ] as never[]
+  assert.deepEqual(np.notesDocuments(docs, { t: { format: 'txt' }, s: { format: 'script' } }).map((x) => (x as { id: string }).id), ['t'])
+})
+
+test('empty project: + Notes creates a project text document (one undo step), typing autosaves via history, undo works', async () => {
+  await fresh()
+  assert.ok(q('notes-empty'), 'empty state')
+  assert.equal(q('notes-panel')?.getAttribute('data-mode'), 'docked')
+  await act(async () => { q('notes-new-notes')!.click() })
+  await draw()
+  const block = documentsOf()
+  assert.equal(block.set.documents.length, 1)
+  const rec = block.set.documents[0]
+  assert.equal(rec.name, 'Notes')
+  assert.equal(rec.kind, 'text-document')
+  assert.equal(rec.protected, undefined, 'unprotected project: plain record')
+  assert.ok(store.getState().project.requires?.includes('documents-workspace'), 'stamped so older builds do not drop it')
+  assert.equal(store.getState().dirty, true, 'autosave picks it up (dirty project)')
+  const ta = q('notes-editor') as HTMLTextAreaElement
+  assert.ok(ta, 'editor shown')
+  await type(ta, 'try strings at bar 17')
+  await type(q('notes-editor') as HTMLTextAreaElement, 'try strings at bar 17, louder')
+  assert.equal(documentsOf().bodies[rec.id].text, 'try strings at bar 17, louder')
+  await act(async () => { store.undo() })
+  await draw()
+  assert.equal(documentsOf().bodies[rec.id]?.text ?? '', '', 'typing is one coalesced undo step')
+  await act(async () => { store.undo() })
+  await draw()
+  assert.equal(documentsOf().set.documents.length, 0, 'create is its own undo step')
+  assert.equal(store.getState().project.documents, undefined, 'block removed again: legacy shape on disk')
+})
+
+test('+ Lyrics names the document Lyrics and tags it; Project docs lists and switches documents', async () => {
+  await fresh()
+  await act(async () => { q('notes-new-notes')!.click() })
+  await act(async () => { q('notes-new-lyrics')!.click() })
+  await draw()
+  assert.equal(q('notes-doc-name')?.textContent, 'Lyrics')
+  assert.match(q('notes-panel')!.textContent ?? '', /Lyrics/)
+  await act(async () => { q('notes-tab-docs')!.click() })
+  await draw()
+  const rows = doc.querySelectorAll('[data-testid^="notes-doc-doc-"]')
+  assert.equal(rows.length, 2)
+  await act(async () => { (rows[0] as HTMLElement).click() })
+  await draw()
+  assert.equal(q('notes-doc-name')?.textContent, 'Notes')
+})
+
+test('protected project: new notes documents are marked protected (sealed with the project)', async () => {
+  await fresh({ id: 'dom-1' })
+  await act(async () => { q('notes-new-notes')!.click() })
+  await draw()
+  assert.equal(documentsOf().set.documents[0].protected, true)
+})
+
+test('All notes is not clickable yet; Esc closes; undock and dock', async () => {
+  await fresh()
+  const all = q('notes-tab-all') as HTMLButtonElement
+  assert.equal(all.disabled, true)
+  assert.match(all.title, /not built yet/)
+  await act(async () => { q('notes-undock')!.click() })
+  await draw()
+  assert.equal(q('notes-panel')?.getAttribute('data-mode'), 'undocked')
+  await act(async () => { q('notes-dock')!.click() })
+  await draw()
+  assert.equal(q('notes-panel')?.getAttribute('data-mode'), 'docked')
+  await act(async () => { q('notes-panel')!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(np.getNotesPanel().open, false)
+  assert.equal(localStorage.getItem('mm.notesPanel.v1')?.includes('Notes'), false, 'layout prefs never hold text')
+})
+
+test('commands: held from automation, no shortcut, no note text in descriptors', () => {
+  const exposed = readFileSync('docs/automation/exposed-commands.json', 'utf8')
+  for (const id of ['notes.togglePanel', 'notes.newNotes', 'notes.newLyrics']) {
+    const def = COMMANDS.find((c) => c.id === id)
+    assert.ok(def, id)
+    assert.equal(def!.shortcut, undefined)
+    assert.match(hiddenReasonFor(def!) ?? '', /until reviewed/)
+    assert.equal(exposed.includes(`"${id}"`), false)
+    assert.doesNotMatch(`${def!.label} ${def!.description}`, /\$\{/)
+  }
+})

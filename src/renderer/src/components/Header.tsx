@@ -27,6 +27,7 @@ import { MonitorRecordIndicator } from './music/MonitorRecordIndicator'
 import { CaptureRecordIndicator } from './CaptureRecordIndicator'
 import { useWindowChrome } from '../store/windowChrome'
 import { usePlayerQueue } from '../store/player'
+import { useNotesPanel } from '../store/notesPanel'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 import { projectSaveStatus, type SaveStatus } from './headerSaveStatus'
@@ -35,6 +36,7 @@ import { resolveHeaderTools } from './headerTools'
 import { buildHeaderOverflowMore } from './headerOverflow'
 import {
   HeaderAiButton,
+  HeaderNotesButton,
   HeaderModeSwitch,
   HeaderMontageStudioBar,
   HeaderMusicStudioBar,
@@ -335,6 +337,10 @@ export function Header(p: Props): React.JSX.Element {
       : [])
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
+  // NOTES-panel: the Notes button sits on the studio bars from 1440 px (the bar fit does not budget it yet, so narrower windows
+  // reach Notes from Tools and Ctrl K). Hidden while the project is locked (`canRename` is false exactly then).
+  const notesPanelState = useNotesPanel()
+  const notesButton = width >= 1440 && p.canRename ? <HeaderNotesButton open={notesPanelState.open} /> : null
   const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
   const studioBar = (
     <HeaderMontageStudioBar
@@ -355,6 +361,7 @@ export function Header(p: Props): React.JSX.Element {
       modeSwitch={modeSwitch}
       barMore={barMore}
       aiButton={aiButton}
+      notesButton={notesButton}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
     />
@@ -373,6 +380,7 @@ export function Header(p: Props): React.JSX.Element {
       project={p.project}
       width={width}
       aiButton={aiButton}
+      notesButton={notesButton}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
     />

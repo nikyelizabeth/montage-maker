@@ -9558,6 +9558,86 @@ html:has(.onb-screen) body {
   border-left: 1px solid var(--border);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35); /* design-check-allow: legacy literal with no token yet */
 }
+/* NOTES-panel: Notes beside the studio (Help/AI pattern). Docked right; beside an open AI panel it sits to its left. */
+.notes-panel {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  z-index: 148;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 100vw);
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+}
+.notes-panel.beside-assistant {
+  right: min(380px, 100vw);
+}
+.notes-panel.notes-panel-float {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  z-index: 150;
+}
+.notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.notes-head h2 {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+.notes-head .spacer {
+  flex: 1;
+}
+.notes-create {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 0;
+}
+.notes-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 12px;
+}
+.notes-doc-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.notes-editor textarea {
+  width: 100%;
+  min-height: 240px;
+  resize: vertical;
+}
+.notes-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.notes-doc-row {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.notes-doc-row-name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-empty {
+  color: var(--muted);
+}
 .assistant-chatbar {
   display: flex;
   align-items: center;

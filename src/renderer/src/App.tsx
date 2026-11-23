@@ -197,6 +197,8 @@ import { registerSendTo } from './store/sendToRegister'
 import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
+import { NotesPanel, createNotesDocument } from './components/notes/NotesPanel'
+import { getNotesPanel, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
@@ -414,6 +416,7 @@ export default function App(): React.JSX.Element {
   const [helpOfflinePage, setHelpOfflinePage] = useState<string | null>(null)
   const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
+  const notesPanel = useNotesPanel()
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
   const refreshAssistant = useCallback(() => {
     void window.api.assistant
@@ -2677,6 +2680,10 @@ export default function App(): React.JSX.Element {
       }
     },
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
+    // NOTES-panel: the panel state is its own small store; the document is created through the project's Documents edits.
+    'notes.togglePanel': { run: () => toggleNotesPanel(), checked: () => getNotesPanel().open },
+    'notes.newNotes': { run: () => void createNotesDocument('Notes') },
+    'notes.newLyrics': { run: () => void createNotesDocument('Lyrics') },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()
@@ -3691,6 +3698,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {whatsThisCard}
+        {notesPanel.open && unlocked && view === 'montage' && !projectLock && <NotesPanel besideAssistant={showAssistant && !!assistantStatus} />}
         {showAssistant && assistantStatus && <AssistantPanel
             status={assistantStatus}
             autoApply={readySettings?.ai?.autoApply === true}

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 561
+- commands: 574
 - menuEntries: 259
 - withShortcut: 138
 - localShortcuts: 158
-- commandSearchOnly: 310
+- commandSearchOnly: 323
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -154,6 +154,16 @@ New features must be added to the registry (so they appear here, in menus and in
 | Copy mixer strip settings | music.mixerCopySettings | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Paste mixer strip settings | music.mixerPasteSettings | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Paste special to mixer strips… | music.mixerPasteSpecial | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Reset clip indicators | music.mixerResetClips | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clear loudness history | music.loudnessHistoryClear | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Show routing overview | music.routingOverview | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clear bus highlight | music.routingHighlightClear | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Folder from selected mixer strips | music.mixerFolderFromSelection | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Ungroup mixer folder | music.mixerUngroupFolder | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Show groups overview | music.mixerGroupOverview | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Fullscreen mixer | music.mixerFullscreen | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Reference comparison | music.mixerReferenceCompare | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Sidechain key… | music.mixerSidechain | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Move effect earlier | music.fxMoveEarlier | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Move effect later | music.fxMoveLater | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
@@ -161,6 +171,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
+| Notes | notes.togglePanel | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| New Notes document | notes.newNotes | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| New Lyrics document | notes.newLyrics | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
 ### Edit
@@ -641,7 +654,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 310 of 561 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 323 of 574 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -784,6 +797,16 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.mixerCopySettings (Copy mixer strip settings)
   - music.mixerPasteSettings (Paste mixer strip settings)
   - music.mixerPasteSpecial (Paste special to mixer strips…)
+  - music.mixerResetClips (Reset clip indicators)
+  - music.loudnessHistoryClear (Clear loudness history)
+  - music.routingOverview (Show routing overview)
+  - music.routingHighlightClear (Clear bus highlight)
+  - music.mixerFolderFromSelection (Folder from selected mixer strips)
+  - music.mixerUngroupFolder (Ungroup mixer folder)
+  - music.mixerGroupOverview (Show groups overview)
+  - music.mixerFullscreen (Fullscreen mixer)
+  - music.mixerReferenceCompare (Reference comparison)
+  - music.mixerSidechain (Sidechain key…)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
   - expr.edit (Edit expression…)
@@ -870,6 +893,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - nodecomp.addMerge (Node view: Add merge node)
   - nodecomp.toggleSelected (Node view: Enable/disable selected node)
   - nodecomp.backToLayers (Node view: Back to layers)
+  - notes.togglePanel (Notes)
+  - notes.newNotes (New Notes document)
+  - notes.newLyrics (New Lyrics document)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)

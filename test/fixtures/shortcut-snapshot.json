@@ -2844,6 +2844,27 @@
       "Media"
     ]
   },
+  "notes.togglePanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.newNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.newLyrics": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],

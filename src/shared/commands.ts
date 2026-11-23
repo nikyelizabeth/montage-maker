@@ -537,6 +537,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('nodecomp.addMerge', 'Node view: Add merge node', 'Media', 'NodeCompPanel', 'Add a Merge node that mixes a background and a foreground image in the node view', { local: true, needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('nodecomp.toggleSelected', 'Node view: Enable/disable selected node', 'Media', 'NodeCompPanel', 'Turn the selected node off or on (a disabled merge hides its layer); one undo step when the graph still fits the layer chain', { local: true, needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('nodecomp.backToLayers', 'Node view: Back to layers', 'Media', 'NodeCompPanel', 'Drop node-only changes (not saved to the project) and show the layer stack again', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  // NOTES-panel: HELD by category (Tools) — not in docs/automation/exposed-commands.json. No arguments: never note text.
+  def('notes.togglePanel', 'Notes', 'Tools', 'notesPanel.toggleNotesPanel', 'Open or close the Notes panel beside the studio (notes and lyrics saved in this project)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  def('notes.newNotes', 'New Notes document', 'Tools', 'NotesPanel.createNotesDocument(Notes)', 'Add a Notes document to this project and open it in the Notes panel (one undo step)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  def('notes.newLyrics', 'New Lyrics document', 'Tools', 'NotesPanel.createNotesDocument(Lyrics)', 'Add a Lyrics document to this project and open it in the Notes panel (one undo step)', { needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
