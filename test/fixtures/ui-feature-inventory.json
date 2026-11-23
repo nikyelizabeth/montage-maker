@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 529,
+    "commands": 533,
     "menuEntries": 259,
     "withShortcut": 138,
-    "localShortcuts": 154,
-    "commandSearchOnly": 278,
+    "localShortcuts": 158,
+    "commandSearchOnly": 282,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -15248,6 +15248,149 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Media > Add 3D model…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.addSolid",
+      "label": "Node view: Add solid node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.addMerge",
+      "label": "Node view: Add merge node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.toggleSelected",
+      "label": "Node view: Enable/disable selected node",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "nodecomp.backToLayers",
+      "label": "Node view: Back to layers",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NodeCompPanel",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "NodeCompPanel (keyboard)",
       "secondaryAccess": [
         "Ctrl K"
       ],

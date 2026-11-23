@@ -2718,6 +2718,34 @@
     "local": true,
     "menu": []
   },
+  "nodecomp.addSolid": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.addMerge": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.toggleSelected": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "nodecomp.backToLayers": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "takeStack.stackSuggested": {
     "shortcut": null,
     "also": [],

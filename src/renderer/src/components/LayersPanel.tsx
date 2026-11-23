@@ -20,6 +20,7 @@ import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
 import { adjustmentGradeOf, isAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
+import { NodeCompPanel } from './nodecomp/NodeCompPanel'
 import { Scene3DPanel } from './scene3d/Scene3DInspector'
 import { addAdjustmentLayer, addLayerFiles, addModelFromPicker, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import * as store from '../store/project'
@@ -194,6 +195,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
           })}
         </ul>
       )}
+      <NodeCompPanel layers={layers} />
       {layer && <LayerInspector key={layer.id} project={p} layer={layer} presets={presets} onPresets={onPresets} />}
       <h4>Repeated inside panels</h4>
       <p className="hint">

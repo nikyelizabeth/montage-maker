@@ -277,6 +277,10 @@ The player edits nothing itself. Each action below is a request to the editor wi
 | Menu | Item | Id | Existing handler |
 |---|---|---|---|
 | Edit › Timeline | Edit index… | `timeline.editIndex` | `App.setEditIndexOpen` — Edit index panel (CE-edit-index): filter/sort/jump/multi-select/CSV; pop-out via panel registry |
+| Ctrl K only (held from automation) | Node view: Add solid node | `nodecomp.addSolid` | `NodeCompPanel` (Layers inspector › Node view) — loose solid node; graph turns node-only until it fits the layer chain (NODE-comp) |
+| Ctrl K only (held from automation) | Node view: Add merge node | `nodecomp.addMerge` | `NodeCompPanel` — loose merge node starting on the output's source (NODE-comp) |
+| Ctrl K only (held from automation) | Node view: Enable/disable selected node | `nodecomp.toggleSelected` | `NodeCompPanel` — a disabled merge hides its layer; one undo step when the graph still fits the layers (NODE-comp) |
+| Ctrl K only (held from automation) | Node view: Back to layers | `nodecomp.backToLayers` | `NodeCompPanel` — drops node-only (unsaved) changes (NODE-comp) |
 | Ctrl K only (held from automation) | Stack suggested takes on clip | `takeStack.stackSuggested` | `ClipInspector` `useTakeStackCommands` — stacks the first suggested take group behind the selected clip (CA-take-stacks-ui) |
 | Ctrl K only (held from automation) | Confirm take stack | `takeStack.confirm` | `ClipInspector` `useTakeStackCommands` — keeps the shown take, closes the stack; originals stay in the library |
 | Ctrl K only (held from automation) | Podcast interview | `podcast.open` | Podcast interview dialog (CA-podcast) |

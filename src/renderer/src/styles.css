@@ -6445,6 +6445,61 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
   display: block;
   image-rendering: auto;
 }
+/* NODE-comp: node view of the layer stack */
+.nodecomp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nodecomp-scroll {
+  overflow: auto;
+  max-height: 260px;
+  border: var(--border-thin) solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.nodecomp-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.nodecomp-node {
+  cursor: pointer;
+}
+.nodecomp-node rect {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.nodecomp-node.is-selected rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.nodecomp-node:focus-visible {
+  outline: var(--border-thick) solid var(--accent);
+}
+.nodecomp-node.is-disabled {
+  opacity: 0.5;
+}
+.nodecomp-kind {
+  fill: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.nodecomp-name {
+  fill: var(--text);
+  font-size: 11px;
+}
+.nodecomp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.nodecomp-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .scene3d-bar {
   display: flex;
   gap: 6px;
