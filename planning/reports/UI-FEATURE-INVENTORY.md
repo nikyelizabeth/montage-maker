@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 577
+- commands: 581
 - menuEntries: 260
 - withShortcut: 138
-- localShortcuts: 158
-- commandSearchOnly: 325
+- localShortcuts: 159
+- commandSearchOnly: 329
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -177,6 +177,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Lyrics: Insert current time | notes.insertCurrentTime | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | Track notes… | notes.trackNotes | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
 | Track note badges | notes.toggleBadges | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Notes lane | notes.toggleLane | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Add timeline note | notes.addTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Jump to next timeline note | notes.nextTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Note on clip… | notes.clipNote | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | shared | A | Timeline (keyboard) |
 | Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
 ### Edit
@@ -657,7 +661,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 325 of 577 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 329 of 581 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -901,6 +905,10 @@ New features must be added to the registry (so they appear here, in menus and in
   - notes.insertCurrentTime (Lyrics: Insert current time)
   - notes.trackNotes (Track notes…)
   - notes.toggleBadges (Track note badges)
+  - notes.toggleLane (Notes lane)
+  - notes.addTimelineNote (Add timeline note)
+  - notes.nextTimelineNote (Jump to next timeline note)
+  - notes.clipNote (Note on clip…)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)

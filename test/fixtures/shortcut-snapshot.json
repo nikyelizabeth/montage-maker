@@ -2888,6 +2888,34 @@
     "local": false,
     "menu": []
   },
+  "notes.toggleLane": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.addTimelineNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.nextTimelineNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.clipNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],

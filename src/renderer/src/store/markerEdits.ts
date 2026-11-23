@@ -51,6 +51,27 @@ export const setMarker = (id: string, patch: Record<string, unknown>, label = 'C
 export const removeMarker = (id: string): string | null => markerRun('Remove marker', [{ op: 'marker.remove', args: { id } }])
 export const moveMarker = (id: string, t: number): string | null => setMarker(id, { t: round3(Math.max(0, t)) }, 'Move marker')
 
+/** NOTES-timeline: seeks the playhead to one marker's start (a clip-note tag's Jump); false when it no longer exists. */
+export function jumpToMarker(id: string): boolean {
+  const m = markersOf().find((x) => x.id === id)
+  if (!m) return false
+  activePreview()?.seek(m.t)
+  return true
+}
+
+/**
+ * NOTES-timeline: video clip notes are range markers over a clip (existing Marker model: t, end, name, note; no new project field).
+ * The tag sits on the row of the clip whose span the marker matches; otherwise on the first shown row.
+ */
+export function clipNoteRow(m: Pick<Marker, 't' | 'end'>, rows: ReadonlyArray<ReadonlyArray<{ ref: unknown; x0: number; x1: number }>>, tol = 0.01): number {
+  if (m.end === undefined) return -1
+  for (let p = 0; p < rows.length; p++) for (const b of rows[p]) if (b.ref !== null && Math.abs(b.x0 - m.t) < tol && Math.abs(b.x1 - m.end) < tol) return p
+  return -1
+}
+
+/** Is this marker shown as a clip-note tag (a range marker with a note, or one that spans a clip exactly)? */
+export const isClipNoteMarker = (m: Pick<Marker, 'end' | 'note'>, row: number): boolean => m.end !== undefined && (row >= 0 || (typeof m.note === 'string' && m.note.trim() !== ''))
+
 /** Seeks the playhead to the next (1) or previous (-1) marker; false when there is none. */
 export function gotoMarker(dir: -1 | 1, now = playheadNow()): boolean {
   const m = dir === 1 ? nextMarker(markersOf(), now) : previousMarker(markersOf(), now)

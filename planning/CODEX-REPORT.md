@@ -1,13 +1,14 @@
-# CODEX-REPORT: FIX-NOTES-lyrics-follow-review
+# CODEX-REPORT: NOTES-timeline
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changes. This is a Notes panel layout fix. Harness paused.
+Journey status: Music / Music Video can now carry point and region notes on a NOTES lane; clicking one jumps the playhead. Video can put a note over a clip (range marker) with a tag on the clip row that jumps there. No passing journey stage changed. Harness paused.
 
-Full report: planning/reports/FIX-NOTES-lyrics-follow-review.md
+Full report: planning/reports/NOTES-timeline.md
 
-- Lyrics actions (Insert current time, Sync to arrangement) are now a footer pinned below the scrolling `.notes-body` (flex none, `--panel` background, border-top). The buttons, test ids, titles and disabled state are unchanged. The footer shows only for a Lyrics document on the Document tab.
-- The current lyric line is no longer bold. The pink edge and tint stay.
-- Tests: notesLyricsFollow + notesPanel 16/16; UI gate 113/113; typecheck ok; npm test 7618 tests, 7606 pass, 0 fail, 12 skipped; MAP regenerated.
-- The re-review already exists (planning/queue/2170a03b-UIREVIEW-NOTES-lyrics-follow-b.md), so no duplicate was written to queue-hold.
+- Music: thin NOTES lane under the ruler (store/timelineNotes.ts + components/notes/NotesLane.tsx). Region bars and point chips; click jumps, double-click / F2 edits (type, status, text, Delete); "+" adds at the playhead or over the loop range. One undo step per edit; the contract's cleaner and `requires: ['project-notes']` stamp apply. The lane is hidden by default until the song has notes (beginner chrome stays the Notes button).
+- Video: clip notes reuse the existing Marker model (no new project field). A tag sits on the clip row the note marker spans; click jumps, double-click opens Markers. Local command "Note on clip…".
+- Held commands: notes.toggleLane, notes.addTimelineNote, notes.nextTimelineNote, notes.clipNote (no arguments, never note text).
+- Tests: notesTimeline 6/6; UI gate + notes tests 0 fail; npm test 7624 tests, 7612 pass, 0 fail, 12 skipped; typecheck ok; build ok; ui:inventory complete; MAP current.
+- UIREVIEW 2170a05a-UIREVIEW-NOTES-timeline already waits in queue-hold; no new queue file.

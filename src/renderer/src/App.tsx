@@ -199,6 +199,7 @@ import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { NotesPanel, createNotesDocument, insertCurrentTimeInNotes } from './components/notes/NotesPanel'
 import { getTrackNotesView, openTrackNotesForSelection, toggleTrackNoteBadges } from './store/trackNotes'
+import { getTimelineNotesView, jumpToNextTimelineNote, notesLaneShown, requestAddTimelineNote, timelineNoteCount, toggleNotesLane } from './store/timelineNotes'
 import { musicSelection } from './store/musicSelection'
 import { getNotesPanel, notesDockAttr, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
@@ -2690,6 +2691,10 @@ export default function App(): React.JSX.Element {
     // NOTES-track-v2: same popover as the header / mixer / inspector badges (store/trackNotes.ts).
     'notes.trackNotes': { run: () => void openTrackNotesForSelection(musicShown, musicSelection().track) },
     'notes.toggleBadges': { run: () => toggleTrackNoteBadges(), checked: () => getTrackNotesView().badges },
+    // NOTES-timeline: the NOTES lane of the Music arrangement (store/timelineNotes.ts). No arguments: never note text.
+    'notes.toggleLane': { run: () => toggleNotesLane(timelineNoteCount()), checked: () => notesLaneShown(getTimelineNotesView().lane, timelineNoteCount()) },
+    'notes.addTimelineNote': { run: () => { if (musicShown) requestAddTimelineNote() } },
+    'notes.nextTimelineNote': { run: () => void jumpToNextTimelineNote() },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()

@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
 import { TrackNotesButton } from '../notes/TrackNotesButton'
+import { NotesLane } from '../notes/NotesLane'
 import { modulationOverlays } from '../../../../shared/music/modulation'
 import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
 import { AutomationVcaLanes } from './AutomationVcaLanes'
@@ -1108,6 +1109,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               openAddTrackContext(e, null)
             }}
           >
+            {/* NOTES-timeline: thin NOTES lane (point / region notes; click jumps). Hidden by default until the song has notes. */}
+            <NotesLane section={section} sr={sr} pps={pps} width={width} headerW={HEADER_W} onJump={(at) => { void locateMusic(at); if (linked) musicSeekedLinked(at) }} />
             <MusicSectionRow
               musicSectionOpen={musicSectionOpen}
               tracks={section.tracks}

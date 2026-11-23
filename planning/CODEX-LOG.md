@@ -1,4 +1,6 @@
 PLACEHOLDER
+2026-11-23 | NOTES-timeline | claude-opus | see git log | done | Agent: claude-opus; Music NOTES lane (point/region, click jumps, edit popover, one undo step each, hidden until notes), video clip notes as range markers with a tag on the clip row; 4 held commands; notesTimeline 6/6, npm test 7624/7612 pass 0 fail 12 skipped, build ok, typecheck ok, MAP current; harness paused
+2026-11-23 | UIREVIEW-NOTES-lyrics-follow-b | claude | see git log | done | Agent: claude; PASS from code+tests+boards, medium+low fixed, no open high/medium; harness paused
 2026-11-23 | MX-expression-maps-live | claude | see git log | done | Agent: claude; buildInstrumentScore applies expressionMap (offline + live share it), keyswitch once, mid-song chase; expression-maps-live 4/4, typecheck ok; harness paused
 2026-11-23 | MX-clip-launcher-playback-live | claude | see git log | partial | Agent: claude; cp1 export entry withSessionActions (clip-launcher 12/12, typecheck ok); live snapshot + Session tab needs hw.ps1, harness paused -> queue-hold/MX-clip-launcher-playback-livea
 2026-11-23 | MX-clip-launcher-playback | claude | see git log | partial | Agent: claude; withLauncherClips (audioGraph.ts) + exactness test incl. tempo ramp (clip-launcher 11/11, typecheck ok, gate set 122 pass); live launch + export wiring queued 2300a13c; harness paused
