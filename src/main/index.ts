@@ -485,6 +485,7 @@ import {
   AUDIO_EXTS,
   GIF_EXTS,
   IMAGE_EXTS,
+  MODEL3D_EXTS,
   VIDEO_EXTS,
   type AppSettings,
   type AudioTrack,
@@ -2318,6 +2319,7 @@ function registerIpc(): void {
         : [
             { name: 'Photos, GIFs and videos', extensions: strip([...IMAGE_EXTS, ...GIF_EXTS, ...VIDEO_EXTS]) },
             { name: 'Audio (added to the music)', extensions: strip(AUDIO_EXTS) },
+            { name: '3D models (select textures with them)', extensions: strip([...MODEL3D_EXTS]) },
             { name: 'All files', extensions: ['*'] }
           ]
     const res = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters })

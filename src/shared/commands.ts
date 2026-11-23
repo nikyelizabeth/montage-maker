@@ -479,6 +479,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('media.insertGradientMatte', 'Insert gradient matte', 'Media', 'generators.insertGeneratorAtPlayhead(gradient)', 'Place a gradient matte on the timeline at the playhead', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Gradient' }),
   def('media.insertCountdown', 'Insert countdown leader', 'Media', 'generators.insertGeneratorAtPlayhead(countdown)', 'Place a countdown leader (numbers + beeps / 2-pop) on the timeline at the playhead', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Countdown' }),
   def('media.insertCredits', 'Insert credits roll', 'Media', 'generators.insertGeneratorAtPlayhead(credits)', 'Place a rolling or crawling credits clip on the timeline at the playhead (no media file)', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Credits' }),
+  def('media.addThreeDModel', 'Add 3D model…', 'Media', 'store/layers.addModelFromPicker', 'Choose a .glb, .gltf or .obj model (and its textures) to add as a 3D layer you can orbit, light and edit in the Layers inspector; FBX and compressed models are refused with a message', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: '3D model' }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)

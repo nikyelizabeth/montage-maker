@@ -204,6 +204,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('media.insertGradientMatte'),
       c('media.insertCountdown'),
       c('media.insertCredits'),
+      c('media.addThreeDModel'),
       SEP,
       // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
       c('music.addAudio'),

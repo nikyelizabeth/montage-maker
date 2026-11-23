@@ -114,6 +114,12 @@ export async function addLayerFiles(paths: string[]): Promise<string[]> {
   return failed
 }
 
+/** Media › Add 3D model: pick .glb/.gltf/.obj (plus textures/.bin/.mtl beside it) and add the model as a 3D layer. Returns unreadable files. */
+export async function addModelFromPicker(): Promise<string[]> {
+  const paths = await window.api.pickFiles('media')
+  return paths.length ? addLayerFiles(paths) : []
+}
+
 const SHAPE_NAMES: Record<ShapeType, string> = { rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', line: 'Line', arrow: 'Arrow' }
 
 export function addShape(type: ShapeType): void {

@@ -2569,6 +2569,15 @@
       "Media"
     ]
   },
+  "media.addThreeDModel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],

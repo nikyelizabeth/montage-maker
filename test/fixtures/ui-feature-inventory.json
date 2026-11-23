@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 528,
-    "menuEntries": 258,
+    "commands": 529,
+    "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 154,
     "commandSearchOnly": 278,
@@ -15210,6 +15210,44 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Media > Insert credits roll",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.addThreeDModel",
+      "label": "Add 3D model…",
+      "shortLabel": "3D model",
+      "category": "Media",
+      "menus": [
+        "Media > Add 3D model…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "store/layers.addModelFromPicker",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Add 3D model…",
       "secondaryAccess": [
         "Ctrl K"
       ],

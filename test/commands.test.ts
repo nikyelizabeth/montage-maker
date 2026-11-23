@@ -127,7 +127,7 @@ test('menu row: top level is File Edit View Media AI Tools Window Help; Trim, Ti
 
 test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media').slice(0, 10), [
+  assert.deepEqual(menu('media').slice(0, 11), [
     'media.importFiles',
     'media.importFolder',
     'media.fromLibrary',
@@ -136,6 +136,7 @@ test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import f
     'media.insertGradientMatte',
     'media.insertCountdown',
     'media.insertCredits',
+    'media.addThreeDModel',
     'music.addAudio',
     'music.importMidi'
   ])
