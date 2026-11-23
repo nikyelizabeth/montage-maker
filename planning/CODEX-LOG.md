@@ -1,6 +1,7 @@
 PLACEHOLDER
 2026-11-23 | QA-1.8.4b | Claude | (see git log) | partial | Agent: Claude; typecheck clean, npm test 7281 pass/0 fail, build ok, health fixed (interpreter/evalGraph split), harness 3d/node/expr pass; qa:ui pr 1 HIGH fail (browser real OS clicks fileOk, rerun blocked by NO-APP-HARNESS); QA-1.8.4c queued
 2026-11-23 | REVIEW-1.8.4b | Claude | 5a6685d34 | done | Agent: Claude; 0 critical/high/medium, 3 low; QA-1.8.4b no longer depends on FIX-REVIEW; typecheck clean, 52 targeted tests pass
+2026-11-23 | QA-1.8.4c | Claude | (no code commit) | done | Agent: Claude; harness paused (NO-APP-HARNESS), browser-real-clicks not rerun, row still unverified; report only
 2026-11-23 | AU-mix-tools | Claude | (see git log) | partial | Agent: Claude; Mix assistant panel + music.mixAssistant (held, category AI) + measure adapter; typecheck clean, full suite 0 fail, build ok, harness all pass; production analysis decoder feed deferred; UIREVIEW 2200a12c queued
 2026-11-22 | FIX-mixer-remove-group-return | Claude | (see git log) | partial | Agent: Claude; Delete group/return in strip menu + confirm with routing counts via Ctrl K/Edit; typecheck clean, npm test 7258 tests 0 fail; harness shots + right-click menu not done
 2026-11-22 | FIX-REVIEW-1.8.4-ml | Claude | (see git log) | done | Agent: Claude; branch.* held from automation, runtime save path traced (generic writeProjectTo snapshots+atomic) with tests, cleanBranches keeps overflow/invalid under unreadable; typecheck clean, npm test 7234 tests 0 fail
@@ -86,5 +87,6 @@ PLACEHOLDER
 2026-11-23 | EXPR | claude | see git log | partial | Agent: claude; sandboxed expression interpreter + bindings core, 7 tests pass, typecheck clean; UI/commands/persistence follow-up EXPRb
 2026-11-23 | AU-montage-core | claude | see git log | done | Agent: claude; pure autoMontage score/plan/EDL + keep/exclude/regenerate ops, 8 tests pass, typecheck clean; UI in AU-montage-UI
 2026-11-23 | EXPRb | claude | 24e97f636 | done | Agent: claude; exprBindings persisted (setExprBindings), withExpressions shared by preview/export, audio(n), Expressions UI + held expr.* commands; full suite green after command-map row, harness 7 PASS; UIREVIEW-EXPRb queue file was moved to _to_delete by someone (see report)
+2026-11-23 | UIREVIEW-EXPRb | Claude | see git log | done | Agent: Claude; verdict FAIL: 1 medium (draft not re-synced after Undo), 3 low; fix task EXPRb1a queued; harness paused, other themes not shot
 2026-11-23 | FIX-develop-instrument-button-test | claude | 24e97f636 | done | Agent: claude; no change needed: develop's test already fixed in 925de6551, lane B ran a stale test copy; test 3/3, typecheck clean, full npm test 7293 tests 0 fail
 2026-11-23 | FIX-NODE-comp-review | claude | (this commit) | done | Agent: claude; M1 locked wired from selected layer, M2 node-only notice wording, M3 harness modes + shots (unmapped, actions, locked); typecheck clean, UI test set 113/113, harness 3 modes ALL PASS
