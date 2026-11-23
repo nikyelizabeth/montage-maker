@@ -59,6 +59,10 @@
   overflow-wrap: anywhere;
 }
 
+.variation-switcher .variation-conflict-btn {
+  padding-inline: var(--space-1, 4px);
+}
+
 .variation-switcher {
   display: inline-flex;
   align-items: center;

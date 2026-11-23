@@ -6,11 +6,10 @@
 import { useEffect, useState } from 'react'
 import { Badge, Button, InspectorRow, Menu, Notice, Section, TextField, type MenuEntry } from '../ui'
 import { registerCommands, runCommand } from '../store/commands'
-import * as projectStore from '../store/project'
 import { useSelection } from '../store/selection'
 import {
-  VARIATION_KIND_LABEL, activeOverlay, currentBlock, duplicateVariation, itemInfo, nextVariation, overrideClip, resetClipToMaster, selectedClipIds,
-  setClipExcluded, setOverrideDuration, setVariationsDialog, switchVariation, useVariations, variationsDialog
+  activeOverlay, currentBlock, duplicateVariation, itemInfo, nextVariation, overrideClip, resetClipToMaster, selectedClipIds,
+  setClipExcluded, setOverrideDuration, setVariationsDialog, switchVariation, useVariations, variationFrame, variationsDialog
 } from '../store/variations'
 import { itemKey } from '../../../shared/variations/model'
 import { VariationsDialog } from './VariationsDialog'
@@ -47,7 +46,7 @@ export function VariationsHost(): React.JSX.Element {
 
 /** Studio-bar switcher: shown only when the project has variations (nothing changes for projects without). */
 export function VariationSwitcher(): React.JSX.Element | null {
-  const { block, active } = useVariations()
+  const { block, active, project } = useVariations()
   if (!block?.overlays.length) return null
   const entries: MenuEntry[] = [
     { id: 'master', label: 'Master', checked: !active, run: () => void switchVariation(null) },
@@ -56,21 +55,34 @@ export function VariationSwitcher(): React.JSX.Element | null {
     { id: 'manage', label: 'Variations…', commandId: 'variation.manage', run: () => void runCommand('variation.manage') }
   ]
   const warn = block.overlays.reduce((n, o) => n + o.conflicts.length, 0)
+  const warnText = `${warn} conflict${warn === 1 ? '' : 's'}`
+  const frame = variationFrame(project, active)
+  const title = frame && !frame.inPreview ? `Show the master or a variation in the preview. Frame ${frame.label}: the preview still shows the master frame.` : 'Show the master or a variation in the preview'
   return (
     <span className="variation-switcher" data-testid="variation-switcher">
-      <Menu label="Variation" title="Show the master or a variation in the preview" entries={entries} trigger={<span>{active ? active.name : 'Master'} ▾</span>} />
-      {warn ? <Badge tone="warn">{warn}</Badge> : null}
+      <Menu label="Variation" title={title} entries={entries} trigger={<span>{active ? active.name : 'Master'} ▾</span>} />
+      {warn ? (
+        <Button kind="ghost" className="variation-conflict-btn" data-testid="variation-conflict-badge" aria-label={`${warnText} with the master: show them`} title={`${warnText} with the master. Click to choose.`}
+          onClick={() => void runCommand('variation.resolveConflict')}>
+          <Badge tone="warn">{warnText}</Badge>
+        </Button>
+      ) : null}
     </span>
   )
 }
 
+/** M1: honest frame line. The preview keeps the master's frame until variation export applies the variation's own frame. */
+function FrameLine({ frame }: { frame: { label: string; inPreview: boolean } | null }): React.JSX.Element | null {
+  if (!frame) return null
+  return <InspectorRow label="Frame"><span data-testid="variation-frame">{frame.inPreview ? frame.label : `${frame.label} (preview shows master)`}</span></InspectorRow>
+}
+
 /** Inspector section for the selected clip: inherited / overridden / left out, Reset to master, one own change (length). */
 export function VariationClipSection(): React.JSX.Element | null {
-  const { active } = useVariations()
+  const { active, project } = useVariations()
   const selection = useSelection()
   const [text, setText] = useState('')
   const [why, setWhy] = useState<string | null>(null)
-  const project = projectStore.getState().project
   const id = active ? selectedClipIds()[0] : undefined
   const info = id ? itemInfo(project, itemKey('clip', id)) : null
   const own = id && active ? active.overrides[itemKey('clip', id)] : undefined
@@ -78,11 +90,11 @@ export function VariationClipSection(): React.JSX.Element | null {
   useEffect(() => { setText(duration !== undefined ? String(duration) : ''); setWhy(null) }, [id, duration, active?.id])
   void selection
   if (!active || !currentBlock()) return null
+  const frame = <FrameLine frame={variationFrame(project, active)} />
   return (
     <Section title={`Variation: ${active.name}`}>
       <div data-testid="variation-inspector">
-        <p className="muted small">Other sections below change the master and reach every variation. {VARIATION_KIND_LABEL[active.kind]}.</p>
-        {!id || !info ? <p className="muted small">Select a clip to see whether it follows the master.</p> : (
+        {!id || !info ? <><p className="muted small">Select a clip to see whether it follows the master.</p>{frame}</> : (
           <>
             <InspectorRow label="This clip">
               <Badge tone={info.state === 'inherited' ? 'neutral' : 'accent'} >{info.state === 'inherited' ? 'Inherited from master' : info.state === 'overridden' ? 'Overridden here' : 'Left out here'}</Badge>
@@ -93,13 +105,15 @@ export function VariationClipSection(): React.JSX.Element | null {
               <Button onClick={() => { const v = Number(text); setWhy(setOverrideDuration(id, v)) }}>Set</Button>
             </InspectorRow>
             <div className="variation-actions">
+              <Button data-testid="variation-reset" disabled={info.state === 'inherited'} onClick={() => setWhy(resetClipToMaster(id))}>Reset to master</Button>
               {info.state === 'inherited' ? <Button data-testid="variation-override" onClick={() => setWhy(overrideClip(id))}>Override in this variation</Button> : null}
               {info.state === 'excluded' ? <Button onClick={() => setWhy(setClipExcluded(id, false))}>Put back</Button> : <Button onClick={() => setWhy(setClipExcluded(id, true))}>Leave out</Button>}
-              <Button data-testid="variation-reset" disabled={info.state === 'inherited'} onClick={() => setWhy(resetClipToMaster(id))}>Reset to master</Button>
             </div>
             {why ? <Notice tone="warn">{why}</Notice> : null}
+            {frame}
           </>
         )}
+        <p className="muted small" data-testid="variation-master-note">Other sections edit the master.</p>
       </div>
     </Section>
   )
