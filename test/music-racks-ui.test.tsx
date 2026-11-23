@@ -110,9 +110,33 @@ test('bypass, add layer, voice policy and macros are each one "Change rack" step
   click('[data-testid="rack-macro-add"]')
   assert.deepEqual(rackOf()!.macros!.map((m) => m.id), ['m1'])
   const target = q('[data-testid="rack-macro-target-m1"]')[0] as unknown as HTMLSelectElement
+  // M2: options show plugin names (not raw layer ids); ly3 reuses Plugin 1 after Add layer
+  const targetLabels = [...target.options].map((o) => o.textContent)
+  assert.deepEqual(targetLabels, ['Nothing yet', 'Plugin 1', 'Plugin 2', 'Plugin 1'])
+  assert.ok(!targetLabels.includes('ly1') && !targetLabels.includes('ly2'))
   act(() => { target.value = 'ly2'; target.dispatchEvent(new dom.window.Event('change', { bubbles: true })) })
   const macro = rackOf()!.macros![0] as unknown as { targets: { prop: string; layer: string; from: number; to: number }[] }
   assert.deepEqual(macro.targets, [{ prop: 'layerGainDb', layer: 'ly2', from: -12, to: 0 }])
   assert.equal(undoLabels().length, n + 2)
   assert.ok(undoLabels().slice(-2).every((l) => l === 'Change rack'))
+})
+
+test('FIX review M1+M2: Advanced zone/fade/gain collapsed; macro targets use plugin names', () => {
+  load(seed(2))
+  click('[data-testid="rack-add"]')
+  assert.equal(q('[data-testid="rack-layer-bypass-ly1"]').length, 1, 'bypass stays primary')
+  assert.equal(q('[data-testid="rack-macro-add"]').length, 1, 'macros stay reachable')
+  assert.equal(q('[data-testid="rack-policy"]').length, 1, 'voice policy stays reachable')
+  assert.equal(q('[data-testid="rack-layer-advanced-ly1"]').length, 0, 'Advanced body collapsed by default')
+  assert.equal(q('[data-testid="rack-layer-advanced-ly2"]').length, 0)
+  const toggles = q('[data-testid="rack-layer-ly1"] .ui-section-toggle').filter((el) => (el.textContent ?? '').includes('Advanced'))
+  assert.equal(toggles.length, 1)
+  assert.equal(toggles[0]!.getAttribute('aria-expanded'), 'false')
+  act(() => { toggles[0]!.click() })
+  assert.equal(q('[data-testid="rack-layer-advanced-ly1"]').length, 1)
+  assert.match(q('[data-testid="rack-layer-advanced-ly1"]')[0]!.textContent ?? '', /Layer gain/)
+  assert.match(q('[data-testid="rack-layer-advanced-ly1"]')[0]!.textContent ?? '', /Lowest key/)
+  click('[data-testid="rack-macro-add"]')
+  const target = q('[data-testid="rack-macro-target-m1"]')[0] as unknown as HTMLSelectElement
+  assert.deepEqual([...target.options].map((o) => o.textContent), ['Nothing yet', 'Plugin 1', 'Plugin 2'])
 })

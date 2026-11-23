@@ -77,13 +77,18 @@ export function RackPanel({ track }: { track: MusicTrack }): React.JSX.Element {
               />
               <Switch label="Bypass layer" checked={l.bypass === true} onChange={() => setLayer(l.id, { bypass: l.bypass === true ? undefined : true })} testId={`rack-layer-bypass-${l.id}`} />
               {l.bypass === true ? <p className="muted">Bypassed: audio passes through this layer.</p> : null}
-              <Slider label="Lowest key" value={kLo} min={0} max={kHi} format={keyName} onChange={(v) => setLayer(l.id, { keyRange: [v, kHi] }, 'klo')} />
-              <Slider label="Highest key" value={kHi} min={kLo} max={127} format={keyName} onChange={(v) => setLayer(l.id, { keyRange: [kLo, v] }, 'khi')} />
-              <Slider label="Key fade" value={l.keyFade ?? 0} min={0} max={127} onChange={(v) => setLayer(l.id, { keyFade: v }, 'kf')} />
-              <Slider label="Lowest velocity" value={vLo} min={1} max={vHi} onChange={(v) => setLayer(l.id, { velocityRange: [v, vHi] }, 'vlo')} />
-              <Slider label="Highest velocity" value={vHi} min={vLo} max={127} onChange={(v) => setLayer(l.id, { velocityRange: [vLo, v] }, 'vhi')} />
-              <Slider label="Velocity fade" value={l.velocityFade ?? 0} min={0} max={126} onChange={(v) => setLayer(l.id, { velocityFade: v }, 'vf')} />
-              <Slider label="Layer gain" value={l.gainDb ?? 0} min={-60} max={24} step={0.5} reset={0} format={(v) => `${v.toFixed(1)} dB`} onChange={(v) => setLayer(l.id, { gainDb: v }, 'gain')} />
+              {/* FIX-MX-effects-racks-review M1: zone/fade/gain Advanced, collapsed so bypass/macros/voice stay reachable at 1366 */}
+              <Section title="Advanced" defaultOpen={false}>
+                <div data-testid={`rack-layer-advanced-${l.id}`} className="inspector-fields">
+                  <Slider label="Lowest key" value={kLo} min={0} max={kHi} format={keyName} onChange={(v) => setLayer(l.id, { keyRange: [v, kHi] }, 'klo')} />
+                  <Slider label="Highest key" value={kHi} min={kLo} max={127} format={keyName} onChange={(v) => setLayer(l.id, { keyRange: [kLo, v] }, 'khi')} />
+                  <Slider label="Key fade" value={l.keyFade ?? 0} min={0} max={127} onChange={(v) => setLayer(l.id, { keyFade: v }, 'kf')} />
+                  <Slider label="Lowest velocity" value={vLo} min={1} max={vHi} onChange={(v) => setLayer(l.id, { velocityRange: [v, vHi] }, 'vlo')} />
+                  <Slider label="Highest velocity" value={vHi} min={vLo} max={127} onChange={(v) => setLayer(l.id, { velocityRange: [vLo, v] }, 'vhi')} />
+                  <Slider label="Velocity fade" value={l.velocityFade ?? 0} min={0} max={126} onChange={(v) => setLayer(l.id, { velocityFade: v }, 'vf')} />
+                  <Slider label="Layer gain" value={l.gainDb ?? 0} min={-60} max={24} step={0.5} reset={0} format={(v) => `${v.toFixed(1)} dB`} onChange={(v) => setLayer(l.id, { gainDb: v }, 'gain')} />
+                </div>
+              </Section>
               <Button kind="ghost" data-testid={`rack-layer-remove-${l.id}`} disabled={rack.layers.length <= 1} onClick={() => run({ ...rack, layers: rack.layers.filter((x) => x.id !== l.id), macros: macros.map((m) => ({ ...m, targets: m.targets.filter((t) => t.layer !== l.id) })) })}>
                 Remove layer
               </Button>
@@ -111,7 +116,7 @@ export function RackPanel({ track }: { track: MusicTrack }): React.JSX.Element {
               <Select
                 label="Moves the gain of"
                 value={t?.layer ?? ''}
-                options={[{ value: '', label: 'Nothing yet' }, ...rack.layers.map((l) => ({ value: l.id, label: l.id }))]}
+                options={[{ value: '', label: 'Nothing yet' }, ...rack.layers.map((l) => ({ value: l.id, label: slots.find((s) => s.id === l.deviceRef)?.name ?? l.id }))]}
                 onChange={(layer) => setMacro(m.id, { targets: layer ? [{ prop: 'layerGainDb', layer, from: t?.from ?? -12, to: t?.to ?? 0 }] : [] })}
                 testId={`rack-macro-target-${m.id}`}
               />
