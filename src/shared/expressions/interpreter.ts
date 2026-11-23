@@ -181,6 +181,24 @@ export const FUNCTION_NAMES: readonly string[] = Object.keys(FUNCS)
 export const VARIABLE_NAMES: readonly string[] = Object.keys(VARS)
 const DENIED = new Set(['process', 'require', 'import', 'eval', 'Function', 'constructor', 'prototype', '__proto__', 'globalThis', 'window', 'fetch', 'XMLHttpRequest', 'fs', 'child_process'])
 
+/** Arithmetic/comparison operators (division and modulo by zero give 0; comparisons give 1/0). */
+function binaryOp(op: string, a: number, b: number): number {
+  switch (op) {
+    case '+': return a + b
+    case '-': return a - b
+    case '*': return a * b
+    case '/': return b === 0 ? 0 : a / b
+    case '%': return b === 0 ? 0 : a % b
+    case '<': return a < b ? 1 : 0
+    case '>': return a > b ? 1 : 0
+    case '<=': return a <= b ? 1 : 0
+    case '>=': return a >= b ? 1 : 0
+    case '==': return a === b ? 1 : 0
+    case '!=': return a !== b ? 1 : 0
+  }
+  throw new ExprError('syntax', `Bad operator ${op}`)
+}
+
 export function evaluate(ast: Expr, ctx: EvalContext): number {
   let steps = 0
   const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
@@ -199,20 +217,7 @@ export function evaluate(ast: Expr, ctx: EvalContext): number {
         if (e.op === '&&') return run(e.a, depth + 1) && run(e.b, depth + 1) ? 1 : 0
         if (e.op === '||') return run(e.a, depth + 1) || run(e.b, depth + 1) ? 1 : 0
         const a = run(e.a, depth + 1), b = run(e.b, depth + 1)
-        switch (e.op) {
-          case '+': return a + b
-          case '-': return a - b
-          case '*': return a * b
-          case '/': return b === 0 ? 0 : a / b
-          case '%': return b === 0 ? 0 : a % b
-          case '<': return a < b ? 1 : 0
-          case '>': return a > b ? 1 : 0
-          case '<=': return a <= b ? 1 : 0
-          case '>=': return a >= b ? 1 : 0
-          case '==': return a === b ? 1 : 0
-          case '!=': return a !== b ? 1 : 0
-        }
-        throw new ExprError('syntax', `Bad operator ${e.op}`)
+        return binaryOp(e.op, a, b)
       }
       case 'call': {
         if (DENIED.has(e.name)) throw new ExprError('denied', `'${e.name}' is not available in expressions`)

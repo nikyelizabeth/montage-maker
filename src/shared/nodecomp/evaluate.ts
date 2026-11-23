@@ -81,7 +81,46 @@ function placeImage(src: RgbaImage, n: PlaceNode, W: number, H: number): Uint8Cl
   return out
 }
 
-/** Evaluates the graph at time `t` (seconds from montage start). The single compositing evaluator for the node view. */
+type CompNode = CompGraph['nodes'][number]
+
+/** Pixels of one non-source node from its already-computed upstream images. */
+function computeNodeImage(
+  n: CompNode,
+  byId: Map<string, CompNode>,
+  images: Map<string, Uint8ClampedArray>,
+  srcImages: Map<string, ResolvedSource>,
+  W: number,
+  H: number,
+  active: boolean
+): Uint8ClampedArray {
+  if (n.kind === 'solid') {
+    const out = new Uint8ClampedArray(W * H * 4)
+    const [r, g, b, a] = parseColor(n.color, n.alpha ?? 1)
+    for (let i = 0; i < out.length; i += 4) {
+      out[i] = r
+      out[i + 1] = g
+      out[i + 2] = b
+      out[i + 3] = a
+    }
+    return out
+  }
+  if (n.kind === 'place') {
+    const upstream = byId.get(n.inputs[0])!
+    const img = upstream.kind === 'source' ? srcImages.get(upstream.id) : undefined
+    if (n.disabled || !active) return transparent(W, H)
+    if (img) return placeImage(img, n, W, H)
+    if (upstream.kind === 'source') return transparent(W, H)
+    return placeImage({ width: W, height: H, data: images.get(upstream.id)! }, n, W, H)
+  }
+  if (n.kind === 'merge') {
+    const bg = images.get(n.inputs[0])!
+    const fg = images.get(n.inputs[1])!
+    return n.disabled ? bg : mergeRgba(bg, fg, (n.blend ?? 'normal') as BlendMode)
+  }
+  return images.get(n.inputs[0])!
+}
+
+/** Evaluates the graph at time `t`(seconds from montage start). The single compositing evaluator for the node view. */
 export function evalGraph(graph: CompGraph, t: number, opts: EvalOptions): EvalResult {
   const { width: W, height: H } = opts
   if (!Number.isInteger(W) || !Number.isInteger(H) || W < 1 || H < 1)
@@ -137,33 +176,7 @@ export function evalGraph(graph: CompGraph, t: number, opts: EvalOptions): EvalR
       cached++
       continue
     }
-    let out: Uint8ClampedArray
-    if (n.kind === 'solid') {
-      out = new Uint8ClampedArray(W * H * 4)
-      const [r, g, b, a] = parseColor(n.color, n.alpha ?? 1)
-      for (let i = 0; i < out.length; i += 4) {
-        out[i] = r
-        out[i + 1] = g
-        out[i + 2] = b
-        out[i + 3] = a
-      }
-    } else if (n.kind === 'place') {
-      const upstream = byId.get(n.inputs[0])!
-      const img = upstream.kind === 'source' ? srcImages.get(upstream.id) : undefined
-      if (n.disabled || !active) out = transparent(W, H)
-      else if (img) out = placeImage(img, n, W, H)
-      else if (upstream.kind === 'source') out = transparent(W, H)
-      else {
-        const base = images.get(upstream.id)!
-        out = placeImage({ width: W, height: H, data: base }, n, W, H)
-      }
-    } else if (n.kind === 'merge') {
-      const bg = images.get(n.inputs[0])!
-      const fg = images.get(n.inputs[1])!
-      out = n.disabled ? bg : mergeRgba(bg, fg, (n.blend ?? 'normal') as BlendMode)
-    } else {
-      out = images.get(n.inputs[0])!
-    }
+    const out = computeNodeImage(n, byId, images, srcImages, W, H, active)
     images.set(id, out)
     computed++
     opts.cache?.set(h, out)
