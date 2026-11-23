@@ -8,8 +8,11 @@ import {
   closeMixerTools,
   dockMixerTools,
   openMixerTools,
+  resetMixerToolsFloat,
+  setMixerToolsFloat,
   undockMixerTools
 } from '../../../../shared/music/mixerTools'
+import { FloatingPanel, type FloatHandleProps } from '../../ui/FloatingPanel'
 import { getMixerTools, setMixerTools, useMixerTools } from '../../store/mixerTools'
 import './mixer.css'
 import { DetailsMenu } from '../../ui/DetailsMenu'
@@ -1109,8 +1112,8 @@ function MixerToolsPanel({
       <TunerPanel />
     </div>
   )
-  const head = (undocked: boolean): React.JSX.Element => (
-    <div className="mixer-tools-head" data-testid="mixer-tools-head">
+  const head = (undocked: boolean, handle?: FloatHandleProps): React.JSX.Element => (
+    <div {...handle} className={`mixer-tools-head${handle ? ' ' + handle.className : ''}`} data-testid="mixer-tools-head">
       <span className="mixer-tools-title">{undocked ? 'More tools' : 'Tools'}</span>
       <span className="mixer-tools-actions">
         {undocked ? (
@@ -1148,10 +1151,21 @@ function MixerToolsPanel({
 
   if (tools.mode === 'undocked') {
     const float = (
-      <aside className="mixer-tools-float" data-testid="mixer-tools" data-mode="undocked" role="dialog" aria-label="More tools">
-        {head(true)}
-        {body}
-      </aside>
+      <FloatingPanel
+        className="mixer-tools-float"
+        testId="mixer-tools"
+        label="More tools"
+        rect={tools.float}
+        onChange={(r) => setMixerTools(setMixerToolsFloat(getMixerTools(), r))}
+        onReset={() => setMixerTools(resetMixerToolsFloat(getMixerTools()))}
+      >
+        {(handle) => (
+          <>
+            {head(true, handle)}
+            {body}
+          </>
+        )}
+      </FloatingPanel>
     )
     return (
       <>

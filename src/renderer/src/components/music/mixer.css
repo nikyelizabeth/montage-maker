@@ -195,6 +195,21 @@
   border-radius: var(--radius-md, 8px);
   box-shadow: var(--shadow-2);
 }
+.mixer-tools-float { overflow: hidden; }
+.mixer-tools-float .float-handle { cursor: grab; touch-action: none; user-select: none; }
+.mixer-tools-float .float-handle:active { cursor: grabbing; }
+.mixer-tools-float .float-handle:focus-visible,
+.mixer-tools-float .float-grip:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 1px; }
+.mixer-tools-float .float-grip {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  inline-size: 16px;
+  block-size: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--text-muted, var(--border)) 50% 60%, transparent 60% 75%, var(--text-muted, var(--border)) 75% 85%, transparent 85%);
+}
 .mixer-tools-float > .mixer-tools-head {
   display: flex;
   align-items: center;

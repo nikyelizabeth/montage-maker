@@ -2,8 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_MIXER_TOOLS,
+  FLOAT_MIN,
+  clampFloat,
   closeMixerTools,
   dockMixerTools,
+  keyStep,
+  moveFloat,
+  resetMixerToolsFloat,
+  resizeFloat,
+  setMixerToolsFloat,
   openMixerTools,
   parseMixerTools,
   undockMixerTools
@@ -25,6 +32,22 @@ test('undock / dock / close / open remember mode', () => {
   assert.equal(c.mode, 'closed')
   assert.equal(openMixerTools(c).mode, 'docked')
   assert.equal(openMixerTools(DEFAULT_MIXER_TOOLS).mode, 'docked')
+})
+
+test('float rect: parse, move, resize, clamp, remember, reset', () => {
+  const r = { x: 100, y: 100, w: 400, h: 300 }
+  assert.deepEqual(parseMixerTools({ mode: 'undocked', float: r }), { mode: 'undocked', float: r })
+  assert.deepEqual(parseMixerTools({ mode: 'undocked', float: { x: 'a' } }), { mode: 'undocked' })
+  assert.deepEqual(moveFloat(r, 50, -500, 1366, 768), { x: 150, y: 0, w: 400, h: 300 })
+  assert.deepEqual(moveFloat(r, 5000, 5000, 1366, 768), { x: 966, y: 468, w: 400, h: 300 })
+  assert.deepEqual(resizeFloat(r, -999, -999, 1366, 768), { x: 100, y: 100, w: FLOAT_MIN.w, h: FLOAT_MIN.h })
+  assert.deepEqual(resizeFloat(r, 9999, 9999, 1366, 768), { x: 0, y: 0, w: 1366, h: 768 })
+  assert.deepEqual(clampFloat({ x: 900, y: 600, w: 400, h: 300 }, 800, 600), { x: 400, y: 300, w: 400, h: 300 })
+  assert.equal(keyStep(true), 40)
+  const s = setMixerToolsFloat(undockMixerTools(DEFAULT_MIXER_TOOLS), r)
+  assert.deepEqual(dockMixerTools(s).float, r)
+  assert.deepEqual(openMixerTools(closeMixerTools(s)).float, r)
+  assert.equal(resetMixerToolsFloat(s).float, undefined)
 })
 
 test('lower splitter height clamps and resets to default', () => {
