@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 537,
+    "commands": 538,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 286,
+    "commandSearchOnly": 287,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -12375,6 +12375,51 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.audioQuantize",
+      "label": "Audio quantize…",
+      "shortLabel": "Quantize…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.openAudioQuantize",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Studio audio clip menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Audio quantize…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Music Studio audio clip menu",
+          "label": "Audio quantize…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

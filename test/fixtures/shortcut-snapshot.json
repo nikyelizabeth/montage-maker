@@ -2009,6 +2009,13 @@
     "local": false,
     "menu": []
   },
+  "music.audioQuantize": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.fitToLength": {
     "shortcut": null,
     "also": [],

@@ -33,6 +33,7 @@ import {
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { MusicClipFitDialog } from './FitToLengthDialog'
+import { AudioQuantizeDialog, audioQuantizeRefusal } from './AudioQuantizeDialog'
 import { fitClipTarget } from '../../store/fitToLength'
 import { stripArm } from '../../../../shared/music/recording'
 import { armSafeReasonLabel, canArmRecordSafe, RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
@@ -338,6 +339,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const effectiveGrid = snapGridForEditMode(editMode, grid)
   const [spotClipId, setSpotClipId] = useState<string | null>(null)
   const [fitClipId, setFitClipId] = useState<string | null>(null)
+  const [quantizeClipId, setQuantizeClipId] = useState<string | null>(null)
   const { clips: selected, track: selectedTrack } = useMusicSelection()
   const setSelected = setSelectedClips
   // Selecting a track or clip in a collapsed group expands it (and the Music section).
@@ -560,6 +562,19 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         }
       })
     }
+    if (menuClip?.media.kind === 'music') {
+      // AU-quantize (MX-14): distinct from MIDI "Transform notes".
+      const why = audioQuantizeRefusal(section, menuClip.id)
+      items.push({
+        label: 'Audio quantize…',
+        disabled: why !== null,
+        title: why ?? 'Align this clip’s hits to the beat grid (slices with crossfades; one undo step)',
+        onSelect: () => {
+          setSelected([menuClip.id])
+          setQuantizeClipId(menuClip.id)
+        }
+      })
+    }
     if (labsFlagEnabled(STRIP_SILENCE_LABS_ID)) {
       items.push({
         label: 'Strip silence…',
@@ -619,6 +634,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         return
       }
       setFitClipId(id)
+    },
+    'music.audioQuantize': () => {
+      const id = musicSelection().clips[0]
+      if (!id) {
+        setNote('Select one audio clip to quantize.')
+        return
+      }
+      setQuantizeClipId(id)
     }
   }
   useEffect(() => {
@@ -1394,6 +1417,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         />
       )}
       {fitClipId ? <MusicClipFitDialog clipId={fitClipId} onClose={() => setFitClipId(null)} /> : null}
+      {quantizeClipId ? <AudioQuantizeDialog clipId={quantizeClipId} onClose={() => setQuantizeClipId(null)} /> : null}
       {spotClipId ? (
         <ArrangementSpotDialog
           clipId={spotClipId}

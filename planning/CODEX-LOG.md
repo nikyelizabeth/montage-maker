@@ -1,4 +1,5 @@
 PLACEHOLDER
+2026-11-23 | AU-quantize | claude | (see git log) | done | Agent: claude; audioQuantize.ts pure detect/slice/align + Audio quantize dialog (clip menu, music.audioQuantize held); audioQuantize 8/8, refusal 1/1, gate set + full suite green after command-map doc fix, typecheck/build ok; harness paused
 2026-11-23 | UIREVIEW-AU-mix-tools-fix | claude-opus | (see git log) | done | Agent: claude-opus; verdict PASS 0 high/0 medium/4 low (stale status, Apply above its list, "Master · Master" label, help order); M1/M2/L1-L4 verified fixed in code+tests; harness paused; polish queue-hold/2200a12eb
 2026-11-23 | FIX-AU-mix-tools-review (autocheck) | claude-opus | (see git log) | done | Agent: claude-opus; lint:boundaries layer violation fixed: MixAssistantData window.api -> store/testHooksFlag.ts; ratchet ok, typecheck clean, mixAssistantDom 5/5
 2026-11-23 | FIX-AU-mix-tools-review | claude-opus | (see git log) | done | Agent: claude-opus; M1 honest empty state, no buttons; M2 status+Undo above list; L1-L4 fixed; mixAssistantDom 5 tests, gate set 124/124; help page added; harness paused; review 2200a12e queued
