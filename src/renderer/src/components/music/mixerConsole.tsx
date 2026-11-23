@@ -17,6 +17,7 @@ import { openStripSlots } from './InsertStrip'
 import { mixerNavState, setChannelNavOpen } from './mixerNav'
 import { snapshotPills } from './mixSnapshotPills'
 import { LoudnessHistoryCard } from './mixerViews'
+import { FullscreenMixerButton, useMixerFill } from './mixerStereoFocus'
 import {
   CONSOLES, LATER_CONSOLES, MORE_CONSOLES, PRIMARY_CONSOLES, consoleLayout, initialConsoleState, leaveFocus, liveBanks, navOnSwitch, parseConsole,
   pickConsole, vocalChannels, type ConsoleId, type ConsoleState,
@@ -126,17 +127,25 @@ export function ConsoleSwitcher(): React.JSX.Element {
   )
 }
 
-/** Mix focus banner (MixerV3-live.png): says what is hidden and how to leave. */
+/**
+ * Mix focus banner (MixerV3-live.png): says what is hidden and how to leave, with "Fullscreen mixer" at the right end
+ * (MIX-v3-stereo-focus). Fullscreen from Ctrl K outside Live shows the banner too, so it always has a visible way out.
+ */
 export function MixFocusBanner(): React.JSX.Element | null {
   const st = useMixerConsole()
-  if (!st.focus) return null
+  const fill = useMixerFill()
+  if (!st.focus && !fill) return null
+  const what = st.focus && fill ? 'Studio bars and Add row hidden' : fill ? 'Studio bars hidden' : 'Add row hidden'
   return (
-    <div className="mx-focus-banner" role="status" data-testid="mixer-focus-banner">
-      <span className="mx-focus-tag">Mix focus</span>
-      <span className="small">Add row hidden · Esc exits focus · audio unchanged</span>
-      <Button kind="ghost" data-testid="mixer-focus-exit" title={`Leave mix focus (Esc); you stay in ${consoleLayout(st.id).label}`} onClick={exitMixFocus}>
-        Exit focus
-      </Button>
+    <div className="mx-focus-banner" role="status" data-testid="mixer-focus-banner" data-fill={fill ? 'on' : 'off'}>
+      <span className="mx-focus-tag">{st.focus ? 'Mix focus' : 'Fullscreen'}</span>
+      <span className="small">{what} · Esc exits · audio unchanged</span>
+      {st.focus ? (
+        <Button kind="ghost" data-testid="mixer-focus-exit" title={`Leave mix focus (Esc); you stay in ${consoleLayout(st.id).label}`} onClick={exitMixFocus}>
+          Exit focus
+        </Button>
+      ) : null}
+      <FullscreenMixerButton />
     </div>
   )
 }

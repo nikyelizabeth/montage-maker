@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-23 by claude-opus)
-Last commit: (this commit) FIX typecheck in test/mixerV3FoldersGroups.test.tsx (runner autocheck 09:17)
-Done: 1, 2, 3, 4, autocheck typecheck fix
-Next action: none — task done; UIREVIEW 2160a11a runs next.
+Last commit: (this commit) MIX-v3-stereo-focus
+Done: 1, 2, 3, 4
+Next action: none — task done; UIREVIEW 2160a12a runs next.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,25 +10,25 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: MIX-v3-folders-groups
+Id: MIX-v3-stereo-focus
 Release: mixer-v3
 Lane: A
 Size: medium
-Depends: MIX-v3-routing-dock
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-folders-groups.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
+Depends: MIX-v3-folders-groups
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/ (mixer/strip UI only), src/shared/commands.ts (new mixer commands only), planning/app/checks/ (new mixer-v3 checks only), planning/app/shots/ (new shots only), planning/reports/MIX-v3-stereo-focus.md, docs/help/ (mixer pages only when named), test/ (mixer-related only)
 Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); project format migrations beyond additive mixer UI state; native/ unless a later manager-approved Owned path
 
 # Goal
-Mixer V3 Phase 1 slice â€” Top-30 items **18, 19**: Mixer folders + folder meter; group membership badges + overview.
+Mixer V3 Phase 1 slice â€” Top-30 items **20, 21**: Stereo field + bass mono; mix focus / fullscreen mixer.
 Boards: MixerV3.png, MixerV3-live.png.
 Design refs: planning/designs/concept/MixerV3-NOTES.md, planning/reports/DESIGN-mixer-v3-2-workspaces.md.
 Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or disabled with truthful tooltip). Never fake audio behaviour.
 
 ## Checkpoints
-1. Mixer folders + folder meter. Done when: Mixing shot + undo create/ungroup folder.
-2. Group membership badges + overview. Done when: shot; unfinished VCA Phase-2 depth not clickable.
+1. Stereo field + bass mono controls visible and undoable (honest DSP only if already available; else chrome + disabled with reason). Done when: shot.
+2. Mix focus / fullscreen mixer within workArea (taskbar-safe). Done when: Live/Mixing shots.
 3. Shared components/tokens only; register commands; Ctrl K. Before final commit: typecheck + relevant tests + UI gate tests from AGENT-PROMPT (qaUi/shortcut/automation/uiSecurity).
-4. Report planning/reports/MIX-v3-folders-groups.md with fidelity table vs boards; git add -f shots.
+4. Report planning/reports/MIX-v3-stereo-focus.md with fidelity table vs boards; git add -f shots.
 
 ## Platform fit
 - Reuses: shared mixer strip primitives, design-system tokens, command registry, existing musicCommand undo
@@ -44,7 +44,7 @@ Unfinished Phase-1/Phase-2 controls must not be clickable (honest UI: hide or di
 # Manager decisions
 - Owner approved Mixer V3.2 boards 2026-11-22 ("mockups look good"). Phase 1 only; controller/OSC out.
 - Cue/talkback: surface existing; OWNER-PRESENT for real HW.
-- After this task: UIREVIEW 2160a11a-UIREVIEW-MIX-v3-folders-groups (queued in hold). Review-loop cap applies.
+- After this task: UIREVIEW 2160a12a-UIREVIEW-MIX-v3-stereo-focus (queued in hold). Review-loop cap applies.
 
 # Done when
 All checkpoints green; Status done; UIREVIEW can run.
@@ -55,8 +55,3 @@ All checkpoints green; Status done; UIREVIEW can run.
 - MIDI clips keep their note previews;
 - drum clips keep their step/hit previews.
 A mockup that draws clips as plain colour bars is a simplification and does not change this. Never remove or hide thumbnails/waveforms. New colours and badges sit ON TOP of the content, and track colour only tints the clip header/edge.
-
-
-## Runner automatic check FAILED (2026-11-23T09:17:00)
-After commit(s) 7e6748b..5772ad5: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261123-091658.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-

@@ -58,6 +58,7 @@ import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { SnapshotMenu, SnapshotPills, StripSnapshotAb } from './snapshotPanel'
 import { ConsolePanel, ConsoleSwitcher, MixFocusBanner, useConsoleCommands, useMixerConsole } from './mixerConsole'
+import { useMixerFill, useMixerFillCommands, useMixerFillTop } from './mixerStereoFocus'
 import { consoleLayout } from './mixerConsoleModel'
 import { MixerCustomizePanel, MixerMoreMenu } from './mixerCustomize'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
@@ -1024,6 +1025,10 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   // Mix focus is a sub-state of Live: Esc turns it off and the Live layout (large M/S/R, scenes, banks) stays.
   const focusOn = consoleOn && consoleSt.focus && layout.focus
   useConsoleCommands(consoleOn)
+  // MIX-v3-stereo-focus: fullscreen mixer (fills the window below the menu row; main window Mix page only; Esc exits first).
+  useMixerFillCommands(consoleOn)
+  const fillOn = useMixerFill() && consoleOn
+  const fillTop = useMixerFillTop(fillOn)
   const recArm = useRecStrips()
   const armedCount = recArm.available ? (recArm.status?.tracks ?? []).filter((t) => t.armed).length : 0
   const query = docked ? '' : nav.query
@@ -1183,7 +1188,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
   }
   return (
-    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}${layout.big ? ' mx-big' : ''}`} data-docked={docked} data-console={layout.id} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
+    <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}${layout.big ? ' mx-big' : ''}${fillOn ? ' mx-fill' : ''}`} data-docked={docked} data-console={layout.id} data-fill={fillOn ? 'on' : undefined} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px`, ...(fillOn ? { '--mx-fill-top': `${fillTop}px` } : {}) } as React.CSSProperties} role="group" aria-label="Mixer">
       {docked ? null : <RemoveTrackDialog />}
       <div className="mx-view" role="group" aria-label="Mixer view">
         <h3 className="music-section-title">Mixer</h3>

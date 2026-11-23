@@ -78,6 +78,13 @@
 .mixer .mx-console-more > summary.is-selected { border-color: var(--accent); color: var(--text); }
 .mixer .mx-focus-banner { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface-mixer, var(--panel-2)); }
 .mixer .mx-focus-banner > .small { flex: 1 1 auto; min-width: 0; }
+/* MIX-v3-stereo-focus: fullscreen mixer fills the app window below the menu row (never OS fullscreen: the window stays in the work area). */
+.mixer.mx-fill { position: fixed; inset: var(--mx-fill-top, 0px) 0 0 0; z-index: 30; overflow: auto; background: var(--bg); padding: var(--space-1, 4px) var(--space-2, 8px); }
+.mixer .mx-monbar-end { margin-left: auto; display: inline-flex; align-items: center; }
+.mixer .mx-field-chip.ui-btn { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mixer .mx-field-chip[data-state='none'] { color: var(--muted); }
+.mixer .mx-field-chip[data-state='phase'] { color: var(--danger); }
+.mixer .mx-field-chip[data-state='wide'] { color: var(--warn, var(--accent)); }
 .mixer .mx-focus-tag { padding: 0 6px; border-radius: 3px; font-size: var(--font-xs); font-weight: 700; color: var(--accent-fg); background: var(--accent); }
 .mixer .mx-console-panel { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-mixer, var(--panel-2)); }
 .mixer .mx-console-head { margin: 0; font-size: var(--font-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }

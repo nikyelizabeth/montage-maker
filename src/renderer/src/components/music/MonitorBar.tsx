@@ -7,6 +7,7 @@ import {
   type MonitorReply, type MonitorUiState
 } from '../../store/musicMonitor'
 import { cueTitle, monitorDeviceText, talkbackTitle } from './monitorBarModel'
+import { BassMonoButton, StereoFieldChip } from './mixerStereoFocus'
 
 /**
  * MIX-v3-monitor-cues (Top-30 items 6, 7; MixerV3.png + MixerV3-recording.png): the Mix page's always-on monitoring bar.
@@ -102,6 +103,8 @@ export function MonitorBar(): React.JSX.Element | null {
         ]} />
       <Button data-testid="mixer-monbar-dim" selected={sec.dim} title={`Lower the speakers by ${Math.abs(sec.dimDb)} dB (monitoring only)`} onClick={() => set({ section: { dim: !sec.dim } })}>Dim</Button>
       <Button data-testid="mixer-monbar-mono" selected={sec.monoCheck} title="Play the speakers in mono to check the mix (monitoring only)" onClick={() => set({ section: { monoCheck: !sec.monoCheck } })}>Mono</Button>
+      {/* MIX-v3-stereo-focus: Bass mono chrome (no engine DSP yet: disabled with the reason). */}
+      <BassMonoButton />
       <Button data-testid="mixer-monbar-mute" selected={sec.mute} tone="warn" title="Silence the speakers; headphone cue mixes keep playing" onClick={() => set({ section: { mute: !sec.mute } })}>Mute</Button>
       <span className="mx-monbar-sep" aria-hidden="true" />
       <span className="muted small">Out</span>
@@ -131,6 +134,10 @@ export function MonitorBar(): React.JSX.Element | null {
       <Button kind="ghost" data-testid="mixer-monbar-setup" title="Speaker trims, cue sends, talkback mic and solo mode (Tools › Monitoring)" onClick={openMonitoringTools}>
         Set up…
       </Button>
+      {/* MIX-v3-stereo-focus: master stereo field (engine scopes, read only) at the right end like the board's readout. */}
+      <span className="mx-monbar-end">
+        <StereoFieldChip />
+      </span>
       {error ? <output className="small" role="alert" data-testid="mixer-monbar-error">{error}</output> : null}
     </div>
   )

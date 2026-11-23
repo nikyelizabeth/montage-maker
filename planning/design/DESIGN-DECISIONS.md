@@ -2,6 +2,15 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Mixer V3 stereo field chip, Bass mono, fullscreen mixer (MIX-v3-stereo-focus)
+- Task: MIX-v3-stereo-focus (MixerV3.png mon-bar, MixerV3-live.png focus banner; Top-30 items 20, 21 = owner 281/291/294, 311/312)
+- Decision: **Field** chip at the right end of the monitoring bar = master phase correlation + balance from the engine's `loudness.scopes` (read only; "Field —" without a reading; red out of phase, amber wide). Click opens Tools (full scopes). The board's right-end readout area is used; LUFS/TP stays in the LUFS card (not duplicated).
+- Decision (honest UI): **Bass mono** is on the mon-bar after Mono but **disabled with the reason**: the engine has no crossover/low-mono DSP (none in native/ or shared/music). No fake toggle, no project field. Real DSP = Phase 2 / engine task.
+- Decision: **Fullscreen mixer** = the Mix page fills the window below the header row with the menus (`position: fixed`, view state, memory only). Never OS fullscreen (taskbar-safe rule: the window stays in the work area; menu row rule kept). On the focus banner's right end (board) + held Ctrl K `music.mixerFullscreen` (any workspace). Outside Live the banner shows "Fullscreen" so there is always a visible exit. Esc order: fullscreen → mix focus. Leaving the Mix page ends it.
+- Decision: banner text now "… · Esc exits · audio unchanged" (board wording), still naming what is actually hidden (Add row / studio bars) rather than the board's generic "Unrelated chrome hidden".
+- Not undoable by design: nothing here changes the project (chip read-only, Bass mono disabled, fullscreen view-only).
+- Evidence: test/mixerV3StereoFocus.test.tsx; planning/reports/MIX-v3-stereo-focus.md (harness paused: no app shots)
+
 ## 2026-11-23 Music — Mixer V3 folders + folder meter, group badges + Groups overview (MIX-v3-folders-groups)
 - Task: MIX-v3-folders-groups (MixerV3.png, MixerV3-live.png; Top-30 items 18, 19 = owner 266/270, 297/310)
 - Decision: folders already existed in the model (`folder` track, `parent`; folder mute / solo reach members in the engine) but showed as a "saved track" placeholder. Now a real **folder strip**: name, FOLDER · n tracks, Collapse / Expand, a tall **combined meter** = the loudest member peak from the engine's per-track reports (a folder has no audio path; never an invented sum), M / S, menu (Hide, Ungroup folder).

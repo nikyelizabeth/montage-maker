@@ -107,6 +107,14 @@ The **CONSOLE** buttons in the **Mix** page header show the same mixer in a layo
 
 **Production**, **Drum** and **Video Audio** in **More** and **Control surface** in Live are not built yet; they are shown greyed out. **Live** and **Vocal** turn the channel list on; when you leave them, the list goes back to how you had it before. Other switches leave the list as you set it. You can still turn it on or off inside any workspace.
 
+## Stereo field, Bass mono and the fullscreen mixer
+
+At the right end of the monitoring bar, the **Field** chip shows the master's stereo field: the phase correlation (from +1, mono, to −1, out of phase) and the balance (**C** for centre, or how far left **L** or right **R**). It turns red when the master is out of phase and amber when it is very wide. The reading comes from the audio engine's master scopes, so it shows only while music plays and **Loudness and scopes** is on in **Tools › Mastering**; otherwise it reads **Field —**. Click it to open Tools for the full scopes (goniometer, correlation history, balance).
+
+**Bass mono** (summing the low end to mono below a crossover) is not built in the audio engine yet, so it is shown greyed out; hover it for the reason. Use **Mono** to check how the mix sounds in mono.
+
+**Fullscreen mixer** at the right of the mix focus banner (Live), or **Ctrl K › Fullscreen mixer** in any workspace, lets the Mix page fill the window below the menu row: the studio bars and page tabs step aside. The window itself is not put into full screen, so it stays inside your screen and never covers the taskbar. **Esc** or **Exit fullscreen** brings the bars back; in Live, the first **Esc** leaves fullscreen and the next one leaves mix focus. Leaving the Mix page also ends it. Fullscreen is view only: it is not saved, not in Undo, and never changes the sound.
+
 ## Customize mixer
 
 Open **More › Customize…** in the **Mix** page header (or **Ctrl K › Customize mixer…**). The panel beside the Master strip gathers the mixer's view choices in one place:

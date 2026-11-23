@@ -1762,6 +1762,13 @@
     "local": false,
     "menu": []
   },
+  "music.mixerFullscreen": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.mixerCopySettings": {
     "shortcut": null,
     "also": [],

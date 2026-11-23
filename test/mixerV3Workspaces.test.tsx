@@ -150,7 +150,7 @@ test('Live: large M/S/R, mix focus hides the Add row only, scenes recall in one 
   const mixer = q('mixer')!
   assert.ok(mixer.classList.contains('mx-big'))
   assert.ok(q('mixer-focus-banner'))
-  assert.match(q('mixer-focus-banner')!.textContent ?? '', /Add row hidden · Esc exits focus/)
+  assert.match(q('mixer-focus-banner')!.textContent ?? '', /Add row hidden · Esc exits · audio unchanged/)
   assert.equal(mixerNavState().open, true, 'Live opens the channel list')
   assert.ok(q('mixer-overview'), 'overview stays visible in focus (MixerV3-live.png)')
   assert.equal((doc.querySelector('.mx-add') as HTMLElement).hidden, true)
