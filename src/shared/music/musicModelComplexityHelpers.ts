@@ -80,6 +80,7 @@ export type MusicOpFamily =
   | 'spaces'
   | 'rack'
   | 'midiFx'
+  | 'launcher'
   | 'vcas'
   | 'modulation'
   | 'mixSnapshots'
@@ -100,6 +101,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'instrumentOutput', ops: ['setInstrumentOutput'] },
   { family: 'rack', ops: ['setRack'] },
   { family: 'midiFx', ops: ['setMidiFx'] },
+  { family: 'launcher', ops: ['setLauncher'] },
   { family: 'transport', ops: MUSIC_OP_TRANSPORT },
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
   { family: 'spaces', ops: ['setSpaces'] },

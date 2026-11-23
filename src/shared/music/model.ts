@@ -36,6 +36,7 @@ import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
 import { midiFxProblem } from './midiFx'
+import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
@@ -646,6 +647,8 @@ export type MusicCommand =
   | { op: 'setRack'; id: string; rack: unknown | null; label?: string }
   /** MX-midi-fx: sets or (null) removes the track's MIDI FX chain (`midiFx.ts`); a playback transform, never baked into clip notes. */
   | { op: 'setMidiFx'; id: string; midiFx: unknown | null; label?: string }
+  /** MX-clip-launcher: sets or (null) removes the optional `launcher` section (`clipLauncher.ts`). Never writes arrangement clips. */
+  | { op: 'setLauncher'; launcher: unknown | null; label?: string }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -821,6 +824,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setInstrumentOutput: 'Link instrument output',
   setRack: 'Change rack',
   setMidiFx: 'Change MIDI FX',
+  setLauncher: 'Change clip launcher',
   setRecordSafe: 'Change record-safe',
   setRecordOnSignal: 'Change record-on-signal',
   setTrackInactive: 'Change track active state',
@@ -1173,6 +1177,23 @@ function runSetMidiFx(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMidi
   if (p) return no(p)
   const midiFx = structuredClone(cmd.midiFx)
   return mapTrack(s, cmd.id, (x) => ({ ...x, midiFx }))
+}
+
+/** MX-clip-launcher: a slot's clip must be a clip of the slot's own track (a dangling id later is silence, but is never created here). */
+function runSetLauncher(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setLauncher' }>): MusicSection | Refusal {
+  if (cmd.launcher === null) {
+    if (s.launcher === undefined) return s
+    const { launcher: _gone, ...rest } = s
+    return rest as MusicSection
+  }
+  const p = launcherProblem(cmd.launcher)
+  if (p) return no(p)
+  for (const slot of (cmd.launcher as { slots: Array<{ trackId: string; clipRef: string }> }).slots) {
+    const t = findTrack(s, slot.trackId)
+    if (!t) return no('a slot names a track that does not exist')
+    if (!t.clips?.some((c) => c.id === slot.clipRef)) return no('a slot names a clip that is not on its track')
+  }
+  return { ...s, launcher: structuredClone(cmd.launcher) }
 }
 
 type RoutingOpsCommand =Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
@@ -1763,6 +1784,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
   if (family === 'rack') return runSetRack(s, cmd as Extract<MusicCommand, { op: 'setRack' }>)
   if (family === 'midiFx') return runSetMidiFx(s, cmd as Extract<MusicCommand, { op: 'setMidiFx' }>)
+  if (family === 'launcher') return runSetLauncher(s, cmd as Extract<MusicCommand, { op: 'setLauncher' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)

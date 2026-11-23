@@ -1,0 +1,5 @@
+.clip-launcher { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); overflow: auto; height: 100%; }
+.clip-launcher-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.clip-launcher-grid { display: grid; grid-template-columns: max-content repeat(var(--cols, 1), minmax(9rem, 1fr)); gap: var(--space-2); align-items: end; }
+.clip-launcher-scene { display: flex; align-items: center; gap: var(--space-2); }
+.clip-launcher-head { font-weight: 600; }

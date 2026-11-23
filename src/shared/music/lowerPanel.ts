@@ -1,8 +1,8 @@
 /** DAW-UI-polish cp4: pure state of the contextual lower panel (view state, never part of the project). Tabs wrap existing editors only. */
-export const LOWER_TABS = ['piano', 'drums', 'keys', 'clip', 'song'] as const
+export const LOWER_TABS = ['piano', 'drums', 'keys', 'clip', 'song', 'session'] as const
 export type LowerTab = (typeof LOWER_TABS)[number]
 /** DAW-D12b cp3: "drums" is the drum rack step editor (DrumEditor.tsx). */
-export const LOWER_LABELS: Record<LowerTab, string> = { piano: 'MIDI Editor', drums: 'Drum Rack', keys: 'Keyboard', clip: 'Clip', song: 'Song' }
+export const LOWER_LABELS: Record<LowerTab, string> = { piano: 'MIDI Editor', drums: 'Drum Rack', keys: 'Keyboard', clip: 'Clip', song: 'Song', session: 'Session' }
 export const LOWER_MIN = 140
 export const LOWER_MAX = 800
 export const LOWER_DEFAULT = 280

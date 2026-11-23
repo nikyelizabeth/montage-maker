@@ -110,6 +110,11 @@ export function setTrackMidiFx(trackId: string, midiFx: unknown | null, opts: { 
   return musicCommand({ op: 'setMidiFx', id: trackId, midiFx }, opts)
 }
 
+/** MX-clip-launcher: sets (or, with null, removes) the session launcher as ONE undo step ("Change clip launcher"). Null on success, else the refusal. */
+export function setSessionLauncher(launcher: unknown | null, opts: { coalesce?: string } = {}): string | null {
+  return musicCommand({ op: 'setLauncher', launcher }, opts)
+}
+
 /** The plugin slots of a track a rack layer may use, in slot order (their ids are the layers' `deviceRef`). */
 export function rackSlotChoices(track: { pluginSlots?: unknown }): { id: string; name: string }[] {
   const list = Array.isArray(track.pluginSlots) ? (track.pluginSlots as unknown[]) : []

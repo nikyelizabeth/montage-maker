@@ -14,6 +14,7 @@ import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import './lowerPanel.css'
 import { DrumEditor } from './DrumEditor'
+import { ClipLauncherPanel } from './ClipLauncherPanel'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
 import { BeatMapPanel, useBeatMapAnalysis } from './BeatMapPanel'
 import { useMusicSelection } from '../../store/musicSelection'
@@ -193,7 +194,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           {st.tab === 'keys' && noteRepeatOn && <NoteRepeatControls />}
           {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
         </div>
-        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
+        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys' || st.tab === 'session'} data-testid="lower-inspector-host">
           {/* Labs beat mapping: panel self-hides when labs.beatMapping is off; Apply = one undo step. */}
           <div data-testid="beat-map-mount-slot">
             <BeatMapPanel
@@ -205,6 +206,9 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
             />
           </div>
           <MusicInspector section={section} />
+        </div>
+        <div id="lower-body-session" role="tabpanel" aria-labelledby={tabId('session')} hidden={st.tab !== 'session'}>
+          {st.tab === 'session' && <ClipLauncherPanel section={section} />}
         </div>
       </div>
       {pop.open && (
