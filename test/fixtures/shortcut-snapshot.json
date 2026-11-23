@@ -1167,6 +1167,13 @@
     "local": false,
     "menu": []
   },
+  "combined.autoMontage": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "combined.cutToBeat": {
     "shortcut": null,
     "also": [],

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 538,
+    "commands": 539,
     "menuEntries": 259,
     "withShortcut": 138,
     "localShortcuts": 158,
-    "commandSearchOnly": 287,
+    "commandSearchOnly": 288,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -7645,6 +7645,49 @@
           "kind": "studio-bar",
           "where": "Music Video assists bar",
           "label": "Hits",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.autoMontage",
+      "label": "Auto Montage…",
+      "shortLabel": "Auto Montage",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "AutoMontageHost.open",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Auto Montage"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Auto Montage",
           "via": "direct"
         }
       ],

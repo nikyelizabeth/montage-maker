@@ -176,6 +176,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'combined.assistAccept': { combined: 'secondary' },
   'combined.assistDismiss': { combined: 'secondary' },
   'combined.cutToBeat': { combined: 'secondary' },
+  'combined.autoMontage': { combined: 'secondary' },
   'combined.hitsApply': { combined: 'secondary' },
   'combined.takesSync': { combined: 'secondary' },
   'combined.takesBuildAngles': { combined: 'secondary' },
@@ -608,6 +609,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'studio-bar', where: 'Music Video assists bar', label: 'Cut to beat', via: 'direct' },
     { kind: 'context-menu', where: 'Timeline clip menu', label: 'Cut to beat…', via: 'direct' }
   ],
+  'combined.autoMontage': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Auto Montage', via: 'direct' }],
   'combined.assistAccept': [{ kind: 'panel', where: 'Suggested cut card', label: 'Accept (Tab)', via: 'direct', shortcutText: 'Tab' }],
   'combined.assistDismiss': [{ kind: 'panel', where: 'Suggested cut card', label: 'Dismiss (Esc)', via: 'direct', shortcutText: 'Esc' }],
   'combined.hitsApply': [{ kind: 'toolbar', where: 'Music Video hits toolbar', label: 'Apply', via: 'direct' }],
