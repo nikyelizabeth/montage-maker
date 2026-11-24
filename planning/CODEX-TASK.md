@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (cp2 commit, see git log)
-Done: cp1 (DocumentsWorkspace), cp2 (applyOp, App, sectionToGraph, PianoRoll, Arrangement, runTransportOps all back at/below baseline; health:check lists none of them). Note: metric counts only a function's own branches (nested functions separate), threshold >=40.
-Next action: cp3 - find the new edge in the src/shared cycle (38 files incl. library.ts, project.ts, types.ts, montage/*, music/sfxSpotting.ts) and break it; health:check reports "NEW dependency cycle" (baseline has 11 cycles, now 10, changed shape).
-Failing: health:check: only the NEW dependency cycle
+Last commit: see git log (cp3 + report)
+Done: cp1, cp2, cp3 (sfxSpotting no longer imports montage/credits). Task finished; report planning/reports/FIX-health-complexity-project-notes.md
+Next action: none (task done)
+Failing: none (health:check OK, typecheck ok, npm test 7732 / 0 fail)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Kind: fix
 Id: FIX-health-complexity-project-notes
 Release: project-notes

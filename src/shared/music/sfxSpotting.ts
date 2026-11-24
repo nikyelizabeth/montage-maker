@@ -11,7 +11,9 @@
  *  - a sealed (protected) asset is only placed when its area is unlocked.
  */
 import type { Marker } from '../montage/markers'
-import type { CreditsRow, CreditsSpec } from '../montage/credits'
+
+/** The credits rows this module writes (a structural subset of the credits module's row union). */
+export type SfxCreditRow = { kind: 'spacer'; lines?: number } | { kind: 'title'; text: string } | { kind: 'name'; text: string }
 
 export class SfxSpottingError extends Error {}
 
@@ -152,15 +154,19 @@ export function sfxCredits(links: readonly SfxLink[]): string[] {
 }
 
 /** Credits rows for the attributions above (empty when none), ready to append to a credits generator. */
-export function sfxCreditRows(links: readonly SfxLink[]): CreditsRow[] {
+export function sfxCreditRows(links: readonly SfxLink[]): SfxCreditRow[] {
   const lines = sfxCredits(links)
   if (!lines.length) return []
-  return [{ kind: 'spacer', lines: 1 }, { kind: 'title', text: 'Sound effects' }, ...lines.map((text): CreditsRow => ({ kind: 'name', text }))]
+  return [{ kind: 'spacer', lines: 1 }, { kind: 'title', text: 'Sound effects' }, ...lines.map((text): SfxCreditRow => ({ kind: 'name', text }))]
 }
 
-/** The credits spec with the attribution rows added once (rows already present are not repeated). Returns the same spec when nothing to add. */
-export function withSfxCredits(spec: CreditsSpec, links: readonly SfxLink[]): CreditsSpec {
-  const have = new Set(spec.rows.filter((r) => r.kind === 'name').map((r) => (r as { text: string }).text))
+/**
+ * The credits spec with the attribution rows added once (rows already present are not repeated). Returns the same spec when nothing to add.
+ * Generic over the spec so this module does not import the credits module (that would close a dependency cycle through montage/model);
+ * the rows it adds are plain members of the credits row union.
+ */
+export function withSfxCredits<S extends { rows: { kind: string; text?: string }[] }>(spec: S, links: readonly SfxLink[]): S {
+  const have = new Set(spec.rows.filter((r) => r.kind === 'name').map((r) => r.text))
   const extra = sfxCreditRows(links).filter((r) => r.kind !== 'name' || !have.has(r.text))
   if (!extra.some((r) => r.kind === 'name')) return spec
   return { ...spec, rows: [...spec.rows, ...extra] }
