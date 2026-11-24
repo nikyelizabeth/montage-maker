@@ -25,10 +25,11 @@ import {
 } from '../../../../shared/documents/workspace'
 import { recoveryOffers } from '../../../../shared/documents/recovery'
 import { markdownPreviewSafe, safeViewerFor } from '../../../../shared/documents/viewers'
-import { Button, IconButton, SegmentedControl, TextArea, TextField } from '../../ui'
+import { Button, IconButton, TextArea, TextField } from '../../ui'
 import { useDocumentsChrome } from './useDocumentsChrome'
+import { DocumentCreateButtons, DocumentsBarEnd, DocumentTabs } from './DocumentsWorkspaceParts'
+import { useDocumentCreators } from './useDocumentCreators'
 import {
-  PAGE_WIDTHS,
   documentStats,
   formatReadTime,
   metadataLine,
@@ -39,16 +40,10 @@ import {
 import './documents.css'
 import { EmptyState } from '../EmptyState'
 import { useProjectState } from '../../store/project'
-import { pushToastNotification } from '../../store/notifications'
 import {
   deleteDocument,
   discardDocumentDraft,
   documentsOf,
-  newMathDocument,
-  newMindMapDocument,
-  newStoryboardDocument,
-  newPdfDocument,
-  newTextDocument,
   recoverDocument,
   renameDocument,
   replaceInDocument,
@@ -307,6 +302,75 @@ function kindLabel(kind: string, format?: string, board?: Board): string {
   return 'Plain text'
 }
 
+function DocumentList({
+  tree,
+  boards,
+  activeId,
+  hidden,
+  openDoc
+}: {
+  tree: ReturnType<typeof treeFromBlock>
+  boards: ProjectDocumentsBlock['boards']
+  activeId: string | null | undefined
+  hidden: boolean
+  openDoc: (id: string) => void
+}): React.JSX.Element {
+  return (
+    <nav aria-label="Document list" data-testid="documents-tree" hidden={hidden} style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {tree.map((n) => (
+          <li key={n.id} style={{ marginBottom: 4 }}>
+            <Button
+              kind={n.id === activeId ? 'primary' : 'secondary'}
+              selected={n.id === activeId}
+              data-testid={`documents-tree-${n.id}`}
+              aria-current={n.id === activeId ? 'true' : undefined}
+              onClick={() => openDoc(n.id)}
+              style={{ width: '100%', textAlign: 'left' }}
+            >
+              {n.name}
+              <span className="muted small"> · {kindLabel(n.kind, undefined, boards?.[n.id])}</span>
+              {n.protected ? ' · sealed' : ''}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** Editors for mind map / storyboard, math and PDF documents, or the viewer's "unsupported" notice. */
+function NonTextEditors({
+  doc,
+  board,
+  math,
+  pdf,
+  readOnly,
+  viewer
+}: {
+  doc: { id: string; kind: string }
+  board: Board | undefined
+  math: React.ComponentProps<typeof MathEditor>['body'] | undefined
+  pdf: React.ComponentProps<typeof PdfEditor>['body'] | undefined
+  readOnly: boolean
+  viewer: ReturnType<typeof safeViewerFor>
+}): React.JSX.Element {
+  return (
+    <>
+      {doc.kind === 'mind-map' && board && (
+        boardLayout(board) === 'storyboard' ? (
+          <StoryboardBoardEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+        ) : (
+          <MindMapEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+        )
+      )}
+      {doc.kind === 'math-document' && math && <MathEditor documentId={doc.id} body={math} readOnly={readOnly || viewer.mode === 'view-math'} />}
+      {doc.kind === 'pdf-document' && pdf && <PdfEditor documentId={doc.id} body={pdf} readOnly={readOnly || viewer.mode === 'view-pdf'} />}
+      {viewer.mode === 'unsupported' && <p role="status">{viewer.reason}</p>}
+    </>
+  )
+}
+
 export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean }): React.JSX.Element {
   const { project, protection } = useProjectState()
   const block = useMemo(() => documentsOf(), [project.documents])
@@ -347,59 +411,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
 
   const openDoc = (id: string): void => setWs((s) => openTab(s, id))
 
-  const createText = (format: 'txt' | 'markdown' | 'script'): void => {
-    const id = newTextDocument(format)
-    if (!id) {
-      setStatus('Could not create the document.')
-      return
-    }
-    setWs((s) => openTab(s, id))
-    pushToastNotification(
-      format === 'script' ? 'Created script document.' : format === 'markdown' ? 'Created Markdown document.' : 'Created text document.'
-    )
-  }
-
-  const createMindMap = (): void => {
-    const id = newMindMapDocument()
-    if (!id) {
-      setStatus('Could not create the mind map.')
-      return
-    }
-    setWs((s) => openTab(s, id))
-    pushToastNotification('Created mind map.')
-  }
-
-  const createStoryboard = (): void => {
-    const id = newStoryboardDocument()
-    if (!id) {
-      setStatus('Could not create the storyboard.')
-      return
-    }
-    setWs((s) => openTab(s, id))
-    pushToastNotification('Created storyboard.')
-  }
-
-  const createMath = (): void => {
-    const id = newMathDocument()
-    if (!id) {
-      setStatus('Could not create the math document.')
-      return
-    }
-    setWs((s) => openTab(s, id))
-    pushToastNotification('Created math document.')
-  }
-
-  const createPdf = (): void => {
-    void (async () => {
-      const id = await newPdfDocument()
-      if (!id) {
-        setStatus('Could not create the PDF.')
-        return
-      }
-      setWs((s) => openTab(s, id))
-      pushToastNotification('Created PDF document.')
-    })()
-  }
+  const createHandlers = useDocumentCreators(setWs, setStatus)
 
   const onText = (text: string): void => {
     if (!activeId || !editableText) return
@@ -413,6 +425,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     setStatus('refused' in r ? 'No matches.' : 'Replaced matches.')
   }
 
+  const tabNames = Object.fromEntries(block.set.documents.map((d) => [d.id, d.name]))
   const isText = !!doc && (doc.kind === 'text-document' || doc.kind === 'script-document') && !!body
   // Writing mode only applies to text/script documents; other kinds always show the full chrome.
   const writing = writingPref && isText
@@ -423,55 +436,17 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     <div className={`documents-workspace${writing ? ' is-writing' : ''}`} data-testid="documents-workspace" data-writing={writing ? 'true' : undefined}>
       <header className="documents-workspace-bar row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Documents</h2>
-        {headerCreate && (
-          <>
-            <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="New plain text document">
-              New text
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="New Markdown document">
-              New Markdown
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="New screenplay / script document">
-              New script
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="New mind map">
-              New mind map
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-storyboard" onClick={createStoryboard} title="New storyboard of ordered shot cards (separate from the timeline Storyboard view)">
-              New storyboard
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
-              New math
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="New PDF for annotate, form fill and visual stamps">
-              New PDF
-            </Button>
-          </>
-        )}
+        {headerCreate && <DocumentCreateButtons variant="header" readOnly={readOnly} h={createHandlers} />}
         {protection && !writing && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
         {isText && (
-          <div className="documents-bar-end row">
-            <SegmentedControl<PageWidth>
-              label="Page width"
-              showLabel
-              items={PAGE_WIDTHS.map((w) => ({ id: w.id, label: w.label, title: `Page width: ${w.label.toLowerCase()}`, testId: `documents-width-${w.id}` }))}
-              value={pageWidth}
-              onChange={setPageWidth}
-            />
-            {inspectorCollapsed && (
-              <Button data-testid="documents-inspector-open" title="Show the inspector (stats, outline, links, tasks, versions, chords)" onClick={() => setInspectorOpen(true)}>
-                Inspector
-              </Button>
-            )}
-            <Button
-              selected={writing}
-              data-testid="documents-writing-mode"
-              title={writing ? 'Leave writing mode (Esc)' : 'Writing mode: hide the document list, create buttons and inspector'}
-              onClick={() => setWriting((v) => !v)}
-            >
-              Writing mode
-            </Button>
-          </div>
+          <DocumentsBarEnd
+            pageWidth={pageWidth}
+            setPageWidth={setPageWidth}
+            inspectorCollapsed={inspectorCollapsed}
+            setInspectorOpen={setInspectorOpen}
+            writing={writing}
+            setWriting={setWriting}
+          />
         )}
       </header>
 
@@ -481,74 +456,15 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
         <EmptyState model={{ ...DOCUMENTS_EMPTY, actions: [] }} disabled={readOnly}>
           {/* One create path while empty (header create hidden); keep documents-new-* testids for harness. */}
           <div className="row empty-state-actions" data-testid="documents-empty-create">
-            <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="Create a plain text document">
-              New text
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="Create a Markdown document">
-              New Markdown
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="Create a screenplay document">
-              New script
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="Create a mind map">
-              New mind map
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-storyboard" onClick={createStoryboard} title="Create a storyboard of ordered shot cards">
-              New storyboard
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="Create a math document">
-              New math
-            </Button>
-            <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="Create a PDF for annotate and visual stamps">
-              New PDF
-            </Button>
+            <DocumentCreateButtons variant="empty" readOnly={readOnly} h={createHandlers} />
           </div>
         </EmptyState>
       ) : (
         <div className="documents-workspace-body" style={{ display: 'grid', gridTemplateColumns: writing ? '1fr' : 'minmax(160px, 220px) 1fr', gap: 12, minHeight: 360 }}>
-          <nav aria-label="Document list" data-testid="documents-tree" hidden={writing} style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-              {tree.map((n) => (
-                <li key={n.id} style={{ marginBottom: 4 }}>
-                  <Button
-                    kind={n.id === activeId ? 'primary' : 'secondary'}
-                    selected={n.id === activeId}
-                    data-testid={`documents-tree-${n.id}`}
-                    aria-current={n.id === activeId ? 'true' : undefined}
-                    onClick={() => openDoc(n.id)}
-                    style={{ width: '100%', textAlign: 'left' }}
-                  >
-                    {n.name}
-                    <span className="muted small"> · {kindLabel(n.kind, undefined, block.boards?.[n.id])}</span>
-                    {n.protected ? ' · sealed' : ''}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <DocumentList tree={tree} boards={block.boards} activeId={activeId} hidden={writing} openDoc={openDoc} />
 
           <div>
-            {ws.tabs.length > 0 && (
-              <div className="documents-tabs row" data-testid="documents-tabs" style={{ gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
-                {ws.tabs.map((t) => {
-                  const name = block.set.documents.find((d) => d.id === t.documentId)?.name ?? t.documentId
-                  return (
-                    <Button
-                      key={t.documentId}
-                      className="documents-tab"
-                      kind={t.documentId === activeId ? 'primary' : 'ghost'}
-                      selected={t.documentId === activeId}
-                      aria-current={t.documentId === activeId ? 'page' : undefined}
-                      data-testid={`documents-tab-${t.documentId}`}
-                      onClick={() => openDoc(t.documentId)}
-                    >
-                      {name}
-                      {t.dirty ? ' •' : ''}
-                    </Button>
-                  )
-                })}
-              </div>
-            )}
+            {ws.tabs.length > 0 && <DocumentTabs tabs={ws.tabs} names={tabNames} activeId={activeId} openDoc={openDoc} />}
 
             {doc && (
               <>
@@ -600,23 +516,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
                   />
                 )}
 
-                {doc.kind === 'mind-map' && board && (
-                  boardLayout(board) === 'storyboard' ? (
-                    <StoryboardBoardEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
-                  ) : (
-                    <MindMapEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
-                  )
-                )}
-
-                {doc.kind === 'math-document' && math && (
-                  <MathEditor documentId={doc.id} body={math} readOnly={readOnly || viewer.mode === 'view-math'} />
-                )}
-
-                {doc.kind === 'pdf-document' && pdf && (
-                  <PdfEditor documentId={doc.id} body={pdf} readOnly={readOnly || viewer.mode === 'view-pdf'} />
-                )}
-
-                {viewer.mode === 'unsupported' && <p role="status">{viewer.reason}</p>}
+                <NonTextEditors doc={doc} board={board} math={math} pdf={pdf} readOnly={readOnly} viewer={viewer} />
               </>
             )}
           </div>
