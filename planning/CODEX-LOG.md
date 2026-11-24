@@ -222,3 +222,4 @@ PLACEHOLDER
 2026-11-23 | AI-routing-ui | Claude | see git log | done | Agent: Claude; ai.routing prefs + Preferences routing section + held prefs.aiRouting + CloudClient resolveRoute (no failover, consent kept); typecheck ok, 58 routing/cloud + 113 qaUi pass, build ok; harness paused
 2026-11-23 | REVIEW-1.8.6 | Claude | see git log | done | Agent: Claude; code review of 1.8.6 Live pack, no medium+ findings (4 low), FIX-REVIEW not needed, QA Depends updated; harness paused
 2026-11-23 | QA-1.8.6 | Claude | see git log | done | Agent: Claude; npm test 7734 pass 0 fail, typecheck+build ok, health:check fixed (routing.ts cycle) then OK; 0 critical/high; harness paused, hardware untested
+2026-11-23 | PREP-1.8.6 | Claude | see git log | done | Agent: Claude; version bump 1.8.8 -> 1.8.9 (package.json + package-lock.json) per manager owner release order; static checks only; harness paused
