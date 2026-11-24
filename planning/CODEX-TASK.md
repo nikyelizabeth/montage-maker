@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: (checkpoint 1 commit, see git log)
-Done: cp1 (DocumentsWorkspace 45 -> under 40; parts in DocumentsWorkspaceParts.tsx, useDocumentCreators.ts)
-Next action: cp2 - reduce library.applyOp (70, baseline 64), App (51/48), sectionToGraph (50/46), PianoRoll (42), Arrangement (41/40), runTransportOps (41); then cp3 cycle in src/shared.
-Failing: health:check still lists the 6 cp2 functions + the shared cycle
+Last commit: (cp2 commit, see git log)
+Done: cp1 (DocumentsWorkspace), cp2 (applyOp, App, sectionToGraph, PianoRoll, Arrangement, runTransportOps all back at/below baseline; health:check lists none of them). Note: metric counts only a function's own branches (nested functions separate), threshold >=40.
+Next action: cp3 - find the new edge in the src/shared cycle (38 files incl. library.ts, project.ts, types.ts, montage/*, music/sfxSpotting.ts) and break it; health:check reports "NEW dependency cycle" (baseline has 11 cycles, now 10, changed shape).
+Failing: health:check: only the NEW dependency cycle
 Files in progress (uncommitted): none
 
 # Task

@@ -346,6 +346,16 @@ function sectionIsOpen(section: { on: boolean; open: boolean } | undefined): boo
   return section?.on !== true || section.open
 }
 
+/** Unlocked: no lock configured, or the lock is open and needs no new secret. */
+function isSessionUnlocked(security: { mode: string; locked: boolean; needsNewSecret: boolean } | null | undefined): boolean {
+  return !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+}
+
+/** A fresh install (not a guest) that has not been asked yet is offered the setup. */
+function willAskSetup(settings: { setup?: Parameters<typeof startupPrompt>[0] } | null | undefined, guest: boolean | null | undefined, alreadyPrompted: boolean): boolean {
+  return !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !alreadyPrompted
+}
+
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
@@ -620,7 +630,7 @@ export default function App(): React.JSX.Element {
     })
   }, [])
 
-  const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  const unlocked = isSessionUnlocked(security)
   // Post failed-unlock alert to the notification centre once per alert (never in a decoy session).
   const postedUnlockAlert = useRef<string | null>(null)
   useEffect(() => {
@@ -1039,7 +1049,7 @@ export default function App(): React.JSX.Element {
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
   const hasLock = !!security && security.mode !== 'off'
-  const setupWillAsk = !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  const setupWillAsk = willAskSetup(settings, guest, prompted.current)
   // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })

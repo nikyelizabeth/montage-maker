@@ -104,6 +104,23 @@ function ScaleAwareControls({ clip, selectedCount, draftRoot, draftScale, ghosts
 }
 
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
+/** Ghost notes (other tracks, scale-aware Labs) and multi-clip notes visible in the viewport; at most one of the two is non-empty. */
+function pianoOverlayNotes(a: {
+  clips: readonly MidiClip[]
+  clip: MidiClip | undefined
+  view: PianoViewport
+  scaleAware: boolean
+  ghostsOn: boolean
+  multiAvailable: boolean
+  multiOn: boolean
+}): { multi: boolean; ghosts: ReturnType<typeof ghostNotesFromOtherTracks>; multiNotes: ReturnType<typeof multiClipVisibleNotes> } {
+  const { clips, clip, view } = a
+  const multi = a.multiAvailable && a.multiOn && !!clip
+  const ghosts = a.scaleAware && a.ghostsOn && clip && !multi ? ghostNotesFromOtherTracks(clips, clip.id, view) : []
+  const multiNotes = multi && clip ? multiClipVisibleNotes(clips, clip.id, view) : []
+  return { multi, ghosts, multiNotes }
+}
+
 export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
   const inView = isViewWindow()
@@ -142,9 +159,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const litPitches = new Set(clip?.notes.filter(n => selected.has(n.id)).map(n => n.pitch))
   const ids = clip && sel.midi?.clipId === clip.id ? sel.midi.noteIds.filter(id => existing.has(id)) : []
   const view: PianoViewport = { tick: scroll.x * zoom, ticksPerPixel: zoom, topPitch: 127 - Math.floor(scroll.y / ROW), rowHeight: ROW, width: size.w, height: size.h + ROW }
-  const multi = multiAvailable && multiOn && !!clip
-  const ghosts = scaleAware && ghostsOn && clip && !multi ? ghostNotesFromOtherTracks(clips, clip.id, view) : []
-  const multiNotes = multi && clip ? multiClipVisibleNotes(clips, clip.id, view) : []
+  const { multi, ghosts, multiNotes } = pianoOverlayNotes({ clips, clip, view, scaleAware, ghostsOn, multiAvailable, multiOn })
   const multiKeys = new Set(multiSel.map(noteRefKey))
   const trackTint = (trackId: string): string => { const i = section.tracks.findIndex(t => t.id === trackId); return section.tracks[i]?.color ?? `var(${trackSlotVar(Math.max(0, i))})` }
   const noteTint = trackTint(clip?.trackId ?? '')

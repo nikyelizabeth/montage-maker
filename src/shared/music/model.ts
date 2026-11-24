@@ -1378,6 +1378,44 @@ function newKeyProblem(s: MusicSection, target: string, inserts: readonly MusicI
   return null
 }
 
+function runSetInserts(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setInserts' }>): MusicSection | Refusal {
+  const p = chainProblem(cmd.inserts)
+  if (p) return no(p)
+  const k = newKeyProblem(s, cmd.target, cmd.inserts)
+  if (k) return no(k)
+  const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
+  const known = s.sources ?? []
+  const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+  const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+  if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
+  const t = findTrack(base, cmd.target)
+  if (!t) return no('no such track')
+  if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+  return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
+}
+
+function runSetTempo(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setTempo' }>): MusicSection | Refusal {
+  if (cmd.ramp !== undefined && typeof cmd.ramp !== 'boolean') return no('tempo ramp must be true or false')
+  const ramp = cmd.ramp ?? s.tempoMap.find((e) => e.tick === cmd.tick)?.ramp ?? false
+  const ev: TempoEvent = ramp ? { tick: cmd.tick, bpm: cmd.bpm, ramp: true } : { tick: cmd.tick, bpm: cmd.bpm }
+  const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat(ev).sort((a, b) => a.tick - b.tick)
+  // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
+  // One snapshot-producing command, so a single undo restores tempo and clip positions together.
+  let before: TempoMap
+  let after: TempoMap
+  try {
+    before = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+    after = new TempoMap({ tempo: tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  } catch (e) {
+    return no(`tempo: ${(e as Error).message}`)
+  }
+  const tracks = s.tracks.map((t) => {
+    if (!t.clips?.some((c) => c.anchor === 'musical')) return t
+    return { ...t, clips: t.clips.map((c) => (c.anchor === 'musical' ? { ...c, start: locateAfterTempoChange(before, after, c.start, 'musical').sample } : c)) }
+  })
+  return { ...s, tempoMap, tracks }
+}
+
 type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
@@ -1394,21 +1432,7 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     }
     return { ...s, punch: { ...cmd.range } }
   }
-  if (cmd.op === 'setInserts') {
-    const p = chainProblem(cmd.inserts)
-    if (p) return no(p)
-    const k = newKeyProblem(s, cmd.target, cmd.inserts)
-    if (k) return no(k)
-    const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
-    const known = s.sources ?? []
-    const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
-    const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
-    if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
-    const t = findTrack(base, cmd.target)
-    if (!t) return no('no such track')
-    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-    return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
-  }
+  if (cmd.op === 'setInserts') return runSetInserts(s, cmd)
   if (cmd.op === 'setMaster') {
     if (!isDb(cmd.gainDb)) return no('master gain out of range')
     return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
@@ -1418,27 +1442,7 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const { panLawDb: _old, ...master } = s.master
     return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
   }
-  if (cmd.op === 'setTempo') {
-    if (cmd.ramp !== undefined && typeof cmd.ramp !== 'boolean') return no('tempo ramp must be true or false')
-    const ramp = cmd.ramp ?? s.tempoMap.find((e) => e.tick === cmd.tick)?.ramp ?? false
-    const ev: TempoEvent = ramp ? { tick: cmd.tick, bpm: cmd.bpm, ramp: true } : { tick: cmd.tick, bpm: cmd.bpm }
-    const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat(ev).sort((a, b) => a.tick - b.tick)
-    // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
-    // One snapshot-producing command, so a single undo restores tempo and clip positions together.
-    let before: TempoMap
-    let after: TempoMap
-    try {
-      before = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
-      after = new TempoMap({ tempo: tempoMap, sig: s.timeSigMap }, s.sampleRate)
-    } catch (e) {
-      return no(`tempo: ${(e as Error).message}`)
-    }
-    const tracks = s.tracks.map((t) => {
-      if (!t.clips?.some((c) => c.anchor === 'musical')) return t
-      return { ...t, clips: t.clips.map((c) => (c.anchor === 'musical' ? { ...c, start: locateAfterTempoChange(before, after, c.start, 'musical').sample } : c)) }
-    })
-    return { ...s, tempoMap, tracks }
-  }
+  if (cmd.op === 'setTempo') return runSetTempo(s, cmd)
   if (cmd.op === 'setTimeSig') {
     const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
     return { ...s, timeSigMap }

@@ -328,6 +328,14 @@ function computeVisualLanes(
   return out
 }
 
+/** Zoom (pixels per second): the shared Combined axis when linked to the video timeline, else this view's own. */
+function useArrangementPps(linked: boolean, axisPps: number | null | undefined): { pps: number; setPps: (v: number) => void } {
+  const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
+  const pps = linked ? (axisPps as number) : ppsLocal
+  const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  return { pps, setPps }
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
   const installedPlugins = useInstalledPlugins()
@@ -360,9 +368,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   useEffect(() => setLinkSampleRate(sr), [sr])
   const tvLabelW = useTimelineView().labelW
   const HEADER_W = linked ? combinedLabelW(tvLabelW) : HEADER_W_DEFAULT
-  const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
-  const pps = linked ? (axis.pps as number) : ppsLocal
-  const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  const { pps, setPps } = useArrangementPps(linked, axis.pps)
   useEffect(() => { publishArrangementPps(pps) }, [pps])
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
