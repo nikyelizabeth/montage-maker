@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 589,
+    "commands": 590,
     "menuEntries": 260,
     "withShortcut": 140,
     "localShortcuts": 159,
-    "commandSearchOnly": 337,
+    "commandSearchOnly": 338,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 15
   },
@@ -4948,6 +4948,50 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.openPrefsAt(advanced, assistant-panel)",
+      "owner": "settings",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": "assistant"
+    },
+    {
+      "id": "prefs.aiRouting",
+      "label": "AI task routing…",
+      "shortLabel": null,
+      "category": "AI",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPrefsAt(advanced, ai-routing-panel)",
       "owner": "settings",
       "tiers": {
         "video": "rare",

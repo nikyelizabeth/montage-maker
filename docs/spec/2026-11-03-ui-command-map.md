@@ -156,6 +156,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Ctrl K / Inspector | Picture-in-picture: add corner panel (LAY-pip; empty inset, never inserts media; Ctrl K adds bottom right M, Inspector buttons pick corner + S/M/L; one undo `Add PiP panel (<corner> <size>)`) | `video.addPipCorner` | `PipTemplatesFields.addCorner` → `store/pipTemplates.addPipPanel`; bound only while the Advanced panel Inspector is shown |
 | Edit | Preferences…, Maintenance centre… | `prefs.open`, `prefs.maintenance` | `setShowPrefs`, `openPrefsAt(maintenance)` |
 | AI | AI provider settings… | `prefs.aiProviders` | `openPrefsAt(advanced, assistant-panel)` |
+| AI | AI task routing… | `prefs.aiRouting` | `openPrefsAt(advanced, ai-routing-panel)` |
 | AI | Local models… | `prefs.localModels` | `openPrefsAt(advanced, local-models-panel)` |
 | Tools / Ctrl K (CAP-profiles / CP-9) | Capture profiles…; Apply Tutorial / Gameplay / Stream archive / Meeting capture profile (apply never starts recording) | `capture.profiles`, `capture.applyTutorial`, `capture.applyGameplay`, `capture.applyStreamArchive`, `capture.applyMeeting` | `openPrefsAt(cameras, capture-profiles)`; `CaptureProfiles.apply` via `store/captureProfileActions` then Preferences → Cameras |
 | Tools / Ctrl K (CAP-schedule) | Scheduled recording… (arm delay/interval; never silent; Cancel before fire leaves no capture) | `capture.schedule` | `openPrefsAt(cameras, capture-schedule)` → Cameras & capture schedule controls |

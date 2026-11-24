@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { writeAtomic } from '../atomic'
 import { readCapped } from './assistant'
 import { classifyEndpoint, endpointRefusalMessage } from './endpointPolicy'
+import { cloudProviders } from '../../shared/assistant/providers'
+import { resolveRoute, type RouteTable } from '../../shared/assistant/routing'
 import { dataDir, sealText, sealerProblem, unsealText } from '../platform'
 import {
   CLOUD_ADAPTERS, MAX_CLOUD_QUESTION, buildCloudMessages, buildOpenAiModelsRequest, cleanApiKey, cleanBaseUrl, cleanCloudAnswer, cleanCloudConfig, destinationHost, outgoingText, parseOpenAiModelsList,
@@ -249,6 +251,11 @@ export interface CloudDeps {
   /** Shows the exact text and where it goes; true = Send. Always asked, per request. */
   consent: (text: string, host: string) => Promise<boolean>
   log: (kind: 'cloud-consent', detail: 'sent' | 'declined') => void
+  /**
+   * The profile's AI route table (`ai.routing`). Optional: without it, or without an `assistant-chat` entry, the
+   * explicit "Ask online" action behaves as before. An entry is enforced by `resolveRoute` and never fails over.
+   */
+  routeTable?: () => RouteTable | undefined | Promise<RouteTable | undefined>
   fetch?: typeof fetch
   timeoutMs?: number
 }
@@ -295,6 +302,21 @@ export class CloudClient {
     }
   }
 
+  /**
+   * Route check for the assistant chat. Returns a refusal message, or null to go on. Consent is still asked per
+   * send afterwards; this never replaces it. Only an explicit `assistant-chat` entry is enforced.
+   */
+  private async routeRefusal(storedProvider: string): Promise<string | null> {
+    const table = await this.d.routeTable?.()
+    if (!table || !table.routes.some((r) => r.taskId === 'assistant-chat')) return null
+    const d = resolveRoute({ taskId: 'assistant-chat', table, registry: cloudProviders, allowsProtected: await this.d.allowsProtected() })
+    if (!d.ok) return d.message
+    if (d.target === 'local') return 'Assistant chat is set to run locally in Preferences.'
+    if (d.providerId !== storedProvider) return `Assistant chat is routed to ${d.providerId}, but the saved key is for ${storedProvider}. Save that provider's key or change the route.`
+    if (d.needsReview) return 'Review the cost and privacy notice for online assistant chat in Preferences first.'
+    return null
+  }
+
   private async run(question: unknown, digest: unknown): Promise<CloudAskResult> {
     const no = (code: Extract<CloudAskResult, { ok: false }>['code'], message: string): CloudAskResult => ({ ok: false, code, message })
     if (!(await this.d.usable())) return no('unavailable', 'The assistant is not available.')
@@ -303,6 +325,8 @@ export class CloudClient {
     if (typeof question === 'string' && question.length > MAX_CLOUD_QUESTION * 2) return no('empty', 'That question is too long.')
     const stored = await readStored()
     if (!stored) return no('nokey', 'Add the provider key first.')
+    const refused = await this.routeRefusal(stored.config.provider)
+    if (refused) return no('routing', refused)
     const messages = buildCloudMessages(typeof question === 'string' ? question : '', typeof digest === 'string' ? digest : undefined)
     if (!messages) return no('empty', 'Type a question first.')
     // Dispatch only through the shared CLOUD_ADAPTERS table (AI-adapters); never invent a second client stack.

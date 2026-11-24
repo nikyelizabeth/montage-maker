@@ -1317,6 +1317,7 @@ const cloud = new CloudClient({
   usable: async () => !inDecoy() && !isLocked() && modelCapabilities().assistant && (await ensureSettings())?.ai?.assistant !== false,
   enabled: async () => (await ensureSettings())?.ai?.cloud?.enabled === true,
   allowsProtected: async () => (await ensureSettings())?.ai?.allowProtected === true,
+  routeTable: async () => (await ensureSettings())?.ai?.routing,
   consent: async (text, host) => {
     // The text is shown in full in a main-process dialog the page cannot script; Cancel is the default.
     // Never truncated: text longer than the dialog shows is not sent at all.

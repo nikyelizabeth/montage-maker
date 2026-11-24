@@ -11,6 +11,7 @@ import {
 import { AppearanceSettings } from './AppearanceSettings'
 import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
+import type { RouteTable } from '../../../shared/assistant/routing'
 import { LocalAiControlsSection } from './LocalAiControlsSection'
 import { CaptionsSettingsSection } from './CaptionsSettingsSection'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
@@ -50,6 +51,9 @@ interface Props {
   onBackground: (b: BackgroundSettings) => void
   encrypted: boolean
   onCloudEnabled: (on: boolean) => void
+  /** Per-task AI route table (`ai.routing`); undefined = every task local. */
+  aiRouting?: RouteTable
+  onAiRouting: (table: RouteTable) => void
   backupKeep: number
   autosaveSeconds: number
   onAutosaveSeconds: (seconds: number) => void
@@ -125,6 +129,8 @@ export function PreferencesDialog({
   onBackground,
   encrypted,
   onCloudEnabled,
+  aiRouting,
+  onAiRouting,
   backupKeep,
   onBackupKeep,
   autosaveSeconds,
@@ -702,7 +708,7 @@ export function PreferencesDialog({
               </div>
               <h3 className="settings-subhead">Online AI (optional)</h3>
               <div data-setting="assistant-panel">
-                <OnlineAssistantSettings onEnabled={onCloudEnabled} />
+                <OnlineAssistantSettings onEnabled={onCloudEnabled} routing={aiRouting} onRouting={onAiRouting} />
               </div>
               <h3 className="settings-subhead">Local models</h3>
               <div data-setting="local-models-panel">

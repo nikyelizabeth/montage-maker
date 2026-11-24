@@ -2468,6 +2468,7 @@ export default function App(): React.JSX.Element {
     },
     'prefs.maintenance': { run: () => openPrefsAt('maintenance') },
     'prefs.aiProviders': { run: () => openPrefsAt('advanced', { pref: 'assistant-panel' }) },
+    'prefs.aiRouting': { run: () => openPrefsAt('advanced', { pref: 'ai-routing-panel' }) },
     'prefs.localModels': { run: () => openPrefsAt('advanced', { pref: 'local-models-panel' }) },
     'capture.profiles': { run: () => openPrefsAt('cameras', { pref: 'capture-profiles' }) },
     'capture.applyTutorial': {
@@ -3554,6 +3555,8 @@ export default function App(): React.JSX.Element {
             lockOpenProjectsWhenAppLocks={lockProjectsOnAppLockPref(readySettings.lockOpenProjectsWhenAppLocks)}
             onLockOpenProjectsWhenAppLocks={(on) => patchSettings({ lockOpenProjectsWhenAppLocks: on })}
             onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
+            aiRouting={readySettings.ai?.routing}
+            onAiRouting={(routing) => patchSettings({ ai: { ...settingsRef.current?.ai, routing } })}
             onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
             onOpenPerformance={() => setShowPerf(true)}
             onOpenShortcuts={() => setShowShortcuts(true)}

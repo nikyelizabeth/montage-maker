@@ -49,6 +49,14 @@ reviewCloudFirstUse(taskId) -> additive UI before CloudClient.ask/run   // never
 
 Additive optional prefs / per-task route table only. No destructive migration. Unknown fields preserved.
 
+## Wired (AI-routing-ui)
+
+- **Prefs:** `ai.routing` (`RouteTable`) in profile settings, cleaned by `normalizeAi` through `validateRouteTable`; a corrupt table is dropped (= all local). No new IPC: the window saves it with the existing `patchSettings`.
+- **UI:** Preferences > Advanced > "AI task routing" (`data-setting="ai-routing-panel"`, `OnlineAssistantSettings.tsx`, model in `aiRoutingUi.ts`). Local-only tasks show a "Local only" badge and no controls. Assistant chat offers On this PC / Online provider, provider, model and a "Review cost and privacy" dialog (`acceptReview`). Changing provider, model or going local resets that review.
+- **Call-site:** `CloudClient.run` calls `resolveRoute` for `assistant-chat` via `CloudDeps.routeTable`. Refusals use code `routing`: route says local, no provider, unknown provider, route provider differs from the saved key (no failover), review not accepted, or protected content. Per-send consent still follows unchanged.
+- **Compatibility decision:** with no `assistant-chat` entry, the explicit "Ask online" button behaves as before (consent each send); only an explicit entry is enforced.
+- **Command:** `prefs.aiRouting` "AI task routing…" (held AI category, Ctrl K), opens the section.
+
 ## Modules
 
 | Module | Verdict |

@@ -198,6 +198,15 @@ export const COMMANDS: readonly CommandDef[] = [
     'Open Settings at Online AI: providers, privacy notices, local-only mode and keys',
     { needs: ['unlocked'], permission: 'assistant' }
   ),
+  // AI-routing-ui: HELD (AI category is never exposed to automation). Opens the per-task routing section; changes nothing.
+  def(
+    'prefs.aiRouting',
+    'AI task routing…',
+    'AI',
+    'App.openPrefsAt(advanced, ai-routing-panel)',
+    'Open Settings at AI task routing: which tasks stay local and which may use an online provider',
+    { needs: ['unlocked'], permission: 'assistant' }
+  ),
   def(
     'prefs.localModels',
     'Local models…',

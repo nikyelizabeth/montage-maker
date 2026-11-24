@@ -1,4 +1,5 @@
 // Per-profile AI settings (AI plan 2.4) and the shapes the `models:*` channels exchange. Pure: no Electron imports.
+import { validateRouteTable, type RouteTable } from './assistant/routing'
 
 /** Media analysis level: off, Tier 1 only (shots, brightness, loudness), or Tier 1 plus model-based search (Tier 2). */
 export type IndexLevel = 'off' | 'basic' | 'smart'
@@ -13,6 +14,8 @@ export interface AiSettings {
   mode?: AssistantMode
   /** "Apply small, safe changes automatically" (off by default). Destructive changes always wait for a click. */
   autoApply?: boolean
+  /** Per-task AI route table (AI-routing-ui). Additive and optional: absent = every task local. Ids only, never keys. */
+  routing?: RouteTable
 }
 
 /**
@@ -48,6 +51,11 @@ export function normalizeAi(v: unknown): AiSettings | undefined {
   if (o['mode'] === 'ask' || o['mode'] === 'suggest' || o['mode'] === 'edit') out.mode = o['mode']
   // The old Edit mode is NOT carried over: automatic applying is a new, explicit choice (off by default).
   if (o['autoApply'] === true) out.autoApply = true
+  // A corrupt or partly invalid table keeps only its valid entries; an empty result is not stored (= all local).
+  if (o['routing'] !== undefined) {
+    const { table } = validateRouteTable(o['routing'])
+    if (table.routes.length || table.reviewed.length) out.routing = table
+  }
   return Object.keys(out).length ? out : undefined
 }
 

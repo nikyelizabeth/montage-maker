@@ -885,6 +885,13 @@
     "local": false,
     "menu": []
   },
+  "prefs.aiRouting": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "prefs.localModels": {
     "shortcut": null,
     "also": [],
