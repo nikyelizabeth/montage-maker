@@ -22,6 +22,8 @@ import {
   spendConfirmCopy
 } from './onlineAssistantProviderUi'
 import { hideCloudSendUi, profileIdentityCopy } from './localAiControlsUi'
+import type { RoutePrefer, RouteTable, RouteTaskId } from '../../../shared/assistant/routing'
+import { editRoute, markReviewed, routeRows } from './aiRoutingUi'
 
 /** Single `window.api` site (UI-layer ratchet); all cloud IPC goes through this. */
 const cloud = (): typeof window.api.cloud => window.api.cloud
@@ -31,7 +33,135 @@ const cloud = (): typeof window.api.cloud => window.api.cloud
  * Off by default, per profile. Key goes to main through `cloud:saveKey` and is wiped from the field.
  * Hidden when cloud cannot be used (guest, decoy, locked). Unfinished controls stay hidden — not stubbed.
  */
-export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean) => void }): React.JSX.Element | null {
+interface RoutingProps {
+  routing?: RouteTable
+  onRouting?: (table: RouteTable) => void
+  /** Cloud may be used at all (online AI on); otherwise cloud choices are disabled and everything stays local. */
+  online: boolean
+  providers: { value: string; label: string }[]
+}
+
+/** AI-routing-ui: per-task "where it runs". Local-only tasks show a badge and no controls; no silent failover. */
+function AiRoutingSection({ routing, onRouting, online, providers }: RoutingProps): React.JSX.Element {
+  const [review, setReview] = useState<RouteTaskId | null>(null)
+  const [err, setErr] = useState('')
+  const rows = routeRows(routing)
+  const apply = (taskId: RouteTaskId, patch: { prefer?: RoutePrefer; providerId?: string; modelId?: string }): void => {
+    const r = editRoute(routing, taskId, patch)
+    setErr(r.error ?? '')
+    if (!r.error) onRouting?.(r.table)
+  }
+  const reviewRow = rows.find((r) => r.taskId === review)
+  return (
+    <section data-testid="ai-routing" data-setting="ai-routing-panel" aria-label="AI task routing">
+      <Notice tone="neutral" testId="ai-routing-note">
+        Every task runs on this PC unless you choose an online provider for it. Nothing switches providers by itself.
+      </Notice>
+      {rows.map((row) => (
+        <div className="field" key={row.taskId} data-testid={`ai-routing-row-${row.taskId}`}>
+          <span>{row.label}</span>
+          <span className="prefs-actions" style={{ flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            {row.localOnly ? (
+              <Badge tone="neutral">
+                <span data-testid={`ai-routing-local-only-${row.taskId}`}>Local only</span>
+              </Badge>
+            ) : (
+              <>
+                <Select
+                  label="Runs"
+                  testId={`ai-routing-prefer-${row.taskId}`}
+                  value={row.prefer}
+                  options={[
+                    { value: 'local', label: 'On this PC' },
+                    { value: 'cloud', label: 'Online provider', disabled: !online || providers.length === 0 }
+                  ]}
+                  onChange={(prefer) =>
+                    apply(row.taskId, prefer === 'cloud' ? { prefer, providerId: row.providerId || providers[0]?.value } : { prefer })
+                  }
+                  hint={online ? undefined : 'Turn on online AI above to choose a provider.'}
+                />
+                {row.prefer === 'cloud' ? (
+                  <>
+                    <Select
+                      label="Provider"
+                      testId={`ai-routing-provider-${row.taskId}`}
+                      value={row.providerId}
+                      options={providers}
+                      onChange={(providerId) => apply(row.taskId, { providerId })}
+                    />
+                    <TextField
+                      label="Model"
+                      value={row.modelId}
+                      spellCheck={false}
+                      placeholder="provider default"
+                      onChange={(modelId) => apply(row.taskId, { modelId })}
+                      aria-label={`${row.label} model`}
+                      data-testid={`ai-routing-model-${row.taskId}`}
+                    />
+                    {row.reviewed ? (
+                      <Badge tone="accent">
+                        <span data-testid={`ai-routing-reviewed-${row.taskId}`}>Reviewed</span>
+                      </Badge>
+                    ) : (
+                      <Button onClick={() => setReview(row.taskId)} data-testid={`ai-routing-review-${row.taskId}`}>
+                        Review cost and privacy
+                      </Button>
+                    )}
+                  </>
+                ) : null}
+              </>
+            )}
+          </span>
+        </div>
+      ))}
+      {err ? (
+        <p className="hint" role="alert" data-testid="ai-routing-error">
+          {err}
+        </p>
+      ) : null}
+      {reviewRow ? (
+        <Dialog
+          title={`Use an online provider for ${reviewRow.label}?`}
+          icon="warn"
+          dismissible={false}
+          size="S"
+          onClose={() => setReview(null)}
+          actions={
+            <>
+              <Button autoFocus onClick={() => setReview(null)} data-testid="ai-routing-review-cancel">
+                Cancel
+              </Button>
+              <Button
+                kind="primary"
+                onClick={() => {
+                  onRouting?.(markReviewed(routing, reviewRow.taskId))
+                  setReview(null)
+                }}
+                data-testid="ai-routing-review-accept"
+              >
+                I understand
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="ai-routing-review-copy">
+            {spendConfirmCopy()} Only text you type is sent, and each send still shows the exact text first.
+          </p>
+        </Dialog>
+      ) : null}
+    </section>
+  )
+}
+
+export function OnlineAssistantSettings({
+  onEnabled,
+  routing,
+  onRouting
+}: {
+  onEnabled: (on: boolean) => void
+  routing?: RouteTable
+  onRouting?: (table: RouteTable) => void
+}): React.JSX.Element | null {
   const [status, setStatus] = useState<CloudStatus | null>(null)
   const [savedProviders, setSavedProviders] = useState<CloudProviderId[]>([])
   const [form, setForm] = useState<CloudForm>(defaultCloudForm())
@@ -185,6 +315,7 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
   const cloudSendHidden = hideCloudSendUi(localOnly)
 
   return (
+    <>
     <section data-testid="online-assistant-settings" data-setting="assistant-panel" aria-label="Online AI (optional)">
       <p className="hint">
         Off by default. When online AI is on, you can send a question to a provider you choose, using your own key. Media and
@@ -400,5 +531,8 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
         </Dialog>
       ) : null}
     </section>
+    <h3 className="settings-subhead">AI task routing</h3>
+    <AiRoutingSection routing={routing} onRouting={onRouting} online={status.enabled} providers={providerOptions} />
+    </>
   )
 }

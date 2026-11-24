@@ -283,4 +283,4 @@ export interface CloudStatus {
   config: CloudConfig | null
 }
 export const NEUTRAL_CLOUD_STATUS: CloudStatus = { available: false, enabled: false, hasKey: false, config: null }
-export type CloudAskResult = { ok: true; answer: string } | { ok: false; code: 'unavailable' | 'disabled' | 'nokey' | 'protected' | 'empty' | 'declined' | 'busy' | 'server' | 'format'; message: string }
+export type CloudAskResult = { ok: true; answer: string } | { ok: false; code: 'unavailable' | 'disabled' | 'nokey' | 'protected' | 'empty' | 'declined' | 'busy' | 'server' | 'format' | 'routing'; message: string }
