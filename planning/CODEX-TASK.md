@@ -1,34 +1,27 @@
-﻿## STATE (updated 2026-11-23 by Claude)
-Last commit: see git log (cp3 + report)
-Done: cp1, cp2, cp3 (sfxSpotting no longer imports montage/credits). Task finished; report planning/reports/FIX-health-complexity-project-notes.md
-Next action: none (task done)
-Failing: none (health:check OK, typecheck ok, npm test 7732 / 0 fail)
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Kind: fix
-Id: FIX-health-complexity-project-notes
+Id: PREP-project-notes
 Release: project-notes
 Lane: A
 Model: sonnet
-Agents: claude
-Size: medium
+Agents: claude,cursor
+Size: small
 Overlap-ok: yes
-Depends: QA-project-notes
-Owns: src/renderer/src/components/documents/**; src/shared/library.ts; src/renderer/src/App.tsx; src/shared/audioPlayback.ts; src/renderer/src/components/music/PianoRoll.tsx; src/renderer/src/components/music/Arrangement.tsx; src/shared/music/model.ts; scripts/health/baseline.json only via reviewed --update
-Must-not-touch: stable checkout/data; weakening security/encryption/protected-media/parity tests; behaviour changes
+Depends: QA-project-notes, R-release-mixer-v3, FIX-health-complexity-project-notes
+Owns: package.json; package-lock.json (**only after manager names the runner version**); planning/reports/PREP-project-notes.md
+Must-not-touch: stable checkout/data; runner/release scripts; docs/automation/exposed-commands.json; inventing ship versions; weakening security/encryption/protected-media/parity tests; controller/OSC/Mackie (not Phase 1); talkback/HW without OWNER-PRESENT; planning/queue/ and queue-b/ existing files (new hold files OK); inventing semver; publishing
 
-Tests: npm run typecheck; npm run health:check; touched test files
+Tests: static installer checks only
 
 # Goal
-Make `npm run health:check` pass again without behaviour change (see planning/reports/QA-project-notes.md table).
+Prep **project-notes**. Ask manager for runner `-Version`. Bump only after answer.
 
-# Checkpoints
-1. DocumentsWorkspace complexity 45 -> under 40: extract the header bar-end controls and the tab row into small components. Done when: health:check no longer lists DocumentsWorkspace; documentsWritingMode 4/4.
-2. Split helpers out of library.applyOp, App, sectionToGraph, PianoRoll, Arrangement, runTransportOps back to baseline. Done when: health:check lists none of them; their tests pass.
-3. Dependency cycle: identify the new edge in `src/shared` and break it. Done when: health:check reports no NEW cycle.
+# Done when
+Version bump after manager answer; PREP report committed.
 
-# Manager decisions
-Do not run `health:check --update` to hide regressions; refresh the baseline only after a real fix and for functions that legitimately cannot shrink (written reason).
+# Manager notes
+- Version: TBD-manager. Promote after mixer-v3 ships (order: Mixer then Notes).
+
+# Manager 2026-11-23 (owner release order)
+Version named: bump package.json and package-lock.json to 1.8.8 (after Mixer V3 = 1.8.7).
