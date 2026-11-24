@@ -6,7 +6,15 @@
  * per-send consent is NOT replaced by `needsFirstUseReview` (that review is additive).
  */
 import type { ProviderBooleanCapability } from '../models'
-import type { CloudProviderRegistry } from './providers'
+
+/**
+ * Structural subset of `CloudProviderRegistry` (providers.ts). Declared here, not imported, so
+ * ai.ts -> routing.ts does not close a dependency cycle through providers.ts -> cloud.ts -> ai.ts.
+ */
+export interface RoutingRegistry {
+  get(id: string): unknown
+  requireCapability(id: string, kind: ProviderBooleanCapability): { ok: true } | { ok: false; message: string }
+}
 
 /** Task types that may be routed. Local-only ones can never be offered to a cloud provider. */
 export const ROUTE_TASKS = ['assistant-chat', 'songwriting', 'practice', 'continuity', 'morph-cut'] as const
@@ -118,7 +126,7 @@ export function validateRouteTable(raw: unknown): { table: RouteTable; errors: s
 export interface ResolveInput {
   taskId: string
   table: RouteTable
-  registry: CloudProviderRegistry
+  registry: RoutingRegistry
   /** True when the assistant may see protected content: cloud is refused (fail closed). */
   allowsProtected?: boolean
 }
