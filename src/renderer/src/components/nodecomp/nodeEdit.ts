@@ -55,7 +55,7 @@ export function freshId(g: CompGraph, prefix: string): string {
 }
 
 /** A loose solid-colour node (unconnected until the user wires it). */
-export function addSolid(g: CompGraph, color = '#336699'): EditResult {
+export function addSolid(g: CompGraph, color = '#336699'): EditResult { // design-check-allow: default pixel colour of a new Solid node (project data, not UI styling)
   const id = freshId(g, 'solid')
   return { graph: { ...g, nodes: [...g.nodes, { id, kind: 'solid', color, inputs: [], name: 'Solid', pos: { x: 0, y: g.nodes.length * 40 } }] } }
 }

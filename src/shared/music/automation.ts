@@ -25,7 +25,9 @@ export const AUTOMATION_CAPS = { curves: 256, points: 4096 } as const
  * moves linearly in degrees); they play only while the master format is surround.
  */
 export const SURROUND_AUTOMATION_PROPS = ['surroundAzimuth', 'surroundElevation', 'surroundSpread', 'surroundWidth', 'surroundLfe'] as const
-export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix', 'insertParam', 'insertMix', ...SURROUND_AUTOMATION_PROPS] as const
+/** Object lanes (IMM-objects): `target` is the object id; normalised 0..1 through `OBJECT_RANGES` (objectWithLanes). */
+export const OBJECT_AUTOMATION_PROPS = ['objectAzimuth', 'objectElevation', 'objectDistance', 'objectSize', 'objectGain'] as const
+export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix', 'insertParam', 'insertMix', ...SURROUND_AUTOMATION_PROPS, ...OBJECT_AUTOMATION_PROPS] as const
 export type AutomationProp = (typeof AUTOMATION_PROPS)[number]
 export type AutomationAnchor = 'musical' | 'absolute'
 /**
@@ -62,8 +64,10 @@ function fail(m: string): never {
 export const isSurroundAutomationProp = (p: unknown): boolean => (SURROUND_AUTOMATION_PROPS as readonly unknown[]).includes(p)
 
 /** The value range of an automatable property (the keyframe ranges, pan -1..1, effect and surround panner lanes 0..1). */
+export const isObjectAutomationProp = (p: unknown): boolean => (OBJECT_AUTOMATION_PROPS as readonly unknown[]).includes(p)
+
 export const automationRange = (p: AutomationProp): { min: number; max: number } =>
-  p === 'pan' ? { min: -1, max: 1 } : isSlotAutomationProp(p) || isSurroundAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
+  p === 'pan' ? { min: -1, max: 1 } : isSlotAutomationProp(p) || isSurroundAutomationProp(p) || isObjectAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
 const range = automationRange
 
 function checkParam(c: Record<string, unknown>, where: string): void {

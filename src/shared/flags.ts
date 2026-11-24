@@ -184,6 +184,54 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.adr',
+    name: 'ADR cues',
+    description:
+      '1.8.9 work-ahead: an ADR cue list (character, line, picture window), a picture-locked loop record that uses the normal recorder, and sync-to-original placement. Ctrl K › ADR cues. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.sfxSpotting',
+    name: 'SFX spotting',
+    description:
+      '1.8.9 work-ahead: place Library sounds that have a permissive or user-owned licence at timeline markers, keep credit text for the credits roll. Ctrl K › Spot sound effects. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.dialogueConform',
+    name: 'Dialogue conform',
+    description:
+      '1.8.9 work-ahead: after a picture change, preview and apply the moves and trims for your dialogue clips from a list of picture inserts and deletes (one undo step, sources untouched). Ctrl K › Conform dialogue to picture change. Not the Library conform. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.postCueSheet',
+    name: 'Post cue sheet',
+    description:
+      '1.8.9 work-ahead: a list of what plays and when (music, effects, dialogue) with source, licence and credit text you type in, exported as CSV or text. Ctrl K › Post cue sheet. Only what you enter is written; nothing is marked as cleared. Not the CD cue sheet. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.spectralRepair',
+    name: 'Spectral repair',
+    description:
+      '1.8.9 work-ahead: look at a clip as a spectrogram, mark hum bands or clicks, and save the repair as a recipe on the clip (one undo step, source file never changed). Ctrl K › Spectral repair. Rendering a repaired file is not in this version. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.objectAudio',
+    name: 'Object audio',
+    description:
+      '1.8.8 work-ahead: make a music track a positioned object (azimuth, elevation, distance, size, gain) with top and side panners and automation lanes, rendered into a surround master. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.pictureModulation',
     name: 'Modulate picture',
     description:

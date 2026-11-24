@@ -70,12 +70,15 @@
 .mixer .mx-snap-pills .mx-snap-pill { white-space: nowrap; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
 /* MIX-v3-workspaces: CONSOLE switcher (MixerV3*.png header), mix focus banner (Live) and the workspace panel under the strips.
    Layout only; the selected workspace uses the shared selected button state. */
-.mixer .mx-console { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.mixer .mx-console-label { margin-right: 4px; letter-spacing: 0.06em; font-weight: 600; }
+.mixer .mx-console { display: inline-flex; align-items: center; gap: 4px; flex: none; flex-wrap: wrap; }
 .mixer .mx-console-btn { white-space: nowrap; }
 .mixer .mx-console-more > summary { list-style: none; white-space: nowrap; }
 .mixer .mx-console-more > summary::-webkit-details-marker { display: none; }
 .mixer .mx-console-more > summary.is-selected { border-color: var(--accent); color: var(--text); }
+/* Last strip clears the horizontal scrollbar / edge affordance (owner shot 8: arrow overlapping the last strip). */
+.mixer .mx-strips { scroll-padding-inline-end: 28px; padding-inline-end: 12px; box-sizing: border-box; }
+.mixer .mx-board { scroll-padding-inline-end: 28px; }
+.mixer .mx-ref-card, .mixer .mx-loud-history, .mixer .mx-console-chain { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .mixer .mx-focus-banner { display: flex; align-items: center; gap: 8px; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface-mixer, var(--panel-2)); }
 .mixer .mx-focus-banner > .small { flex: 1 1 auto; min-width: 0; }
 /* MIX-v3-stereo-focus: fullscreen mixer fills the app window below the menu row (never OS fullscreen: the window stays in the work area). */
@@ -153,7 +156,22 @@
 .mixer .mixer-tools[data-mode='docked'] { max-height: min(32vh, 300px); }
 .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body { max-height: min(24vh, 240px); }
 /* Numbers in the mixer and its tools use the UI font (the segment counter font reads 0.0 as 8.8). */
-.mixer .mu-readout, .mixer .mx-value-edit { font-family: var(--font-family-ui); font-variant-numeric: tabular-nums; }
+.mixer .mu-readout, .mixer .mx-value-edit,
+.mixer .ui-slider-readout, .mixer .ui-counter,
+.mixer-tools-float .ui-slider-readout, .mixer-tools-float .ui-counter {
+  font-family: var(--font-family-ui); font-variant-numeric: tabular-nums;
+}
+/* OWNER-ui-fixes-mixer-studio: labelled overflow / More / View summaries — one caret, ≥12px type, ≥24px hit. */
+.mixer .mx-view-sum, .mixer .mx-more-sum, .mixer .mx-console-more > summary {
+  list-style: none; min-height: 24px; min-width: 24px; font-size: max(12px, var(--font-sm));
+  display: inline-flex; align-items: center; gap: 2px; padding-inline: 8px;
+}
+.mixer .mx-view-sum::-webkit-details-marker,
+.mixer .mx-more-sum::-webkit-details-marker,
+.mixer .mx-console-more > summary::-webkit-details-marker { display: none; }
+.mixer .mx-console-seg { flex: none; }
+.mixer .mx-console .ui-tabs-segmented { border: 1px solid var(--border); border-radius: 6px; padding: 1px; gap: 0; }
+.mixer .mx-console .ui-tabs-segmented .ui-tab { min-height: 24px; font-size: max(12px, var(--font-sm)); border-radius: 4px; }
 /* Short window: the strips keep a usable height and the whole Mix page scrolls to the Tools instead of squashing the strips. */
 @media (max-height: 820px) {
   .music-body[data-mode='mix'] > .mixer.mixer { overflow-y: auto; }
@@ -245,9 +263,16 @@
 .mixer-tools-float .mixer-tools-body .mx-name { text-align: left; margin: 0 0 var(--space-1, 4px); }
 .mixer .mixer-tools-body > .btn { justify-self: start; }
 .mixer .mixer-tools-body :is(.mixer-monitor, .mixer-mastering, .mixer-metronome, .mixer-tuner) { overflow-wrap: anywhere; }
-/* Monitoring and Mastering hold several boxes each: they take a wider track so no box is cut off. */
-.mixer .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: span 2; }
-@media (max-width: 760px) { .mixer .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) { grid-column: 1 / -1; } }
+/* Monitoring and Mastering hold several boxes: start at column 1 and span available tracks (never float mid-row with empty left space). */
+.mixer .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering),
+.mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+.mixer .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) .monitor-speakers,
+.mixer-tools-float > .mixer-tools-body > :is(.mixer-monitor, .mixer-mastering) .monitor-speakers {
+  max-width: 100%; min-width: 0;
+}
 /* Cap the scrollport itself so a native <details> cannot grow past the dock. */
 .mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body {
   max-height: min(28vh, 240px);

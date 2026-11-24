@@ -11,6 +11,7 @@ import {
   generatorLabel,
   type ClipGenerator
 } from '../../../shared/montage/generators'
+import { withSfxCredits } from '../../../shared/music/sfxSpotting'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { activePreview } from '../preview/active'
 import { applyProjectOps } from './ops'
@@ -33,6 +34,10 @@ export function insertGeneratorAtPlayhead(generator: ClipGenerator, seconds: num
   const sel = [...getSelection().keys][0]?.split('/')
   const target = generatorDropTarget(project.arrangement, now, sel?.[1] ?? null)
   if (!target) return 'No open video lane to place a generator on.'
+  // POST-SFXb: a new credits roll starts with the attribution lines of the sounds spotted in this project.
+  if (generator.kind === 'credits' && project.arrangement.sfxLinks?.length) {
+    generator = { ...generator, credits: withSfxCredits(generator.credits, project.arrangement.sfxLinks) }
+  }
   const r = applyProjectOps(
     {
       v: OPS_VERSION,

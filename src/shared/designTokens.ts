@@ -25,7 +25,7 @@ export const SURFACE_LEVELS = ['bg', 'panel', 'panel-2', 'raised', 'overlay'] as
 export const SPACE = { 0: 0, 1: 2, 2: 4, 3: 6, 4: 8, 5: 12, 6: 16, 7: 24, 8: 32 } as const
 export const RADIUS = { sm: 3, md: 6, lg: 10, pill: 999 } as const
 export const BORDER = { thin: 1, thick: 2 } as const
-export const FONT_SIZE = { xs: 11, sm: 12, md: 13, lg: 15, xl: 18, xxl: 24 } as const
+export const FONT_SIZE = { xs: 12, sm: 12, md: 13, lg: 15, xl: 18, xxl: 24 } as const
 export const LEADING = { tight: 1.2, normal: 1.4, loose: 1.6 } as const
 export const FONT_FAMILY = {
   ui: "Inter, 'Segoe UI', system-ui, sans-serif",
@@ -46,7 +46,7 @@ export const MOTION = {
   easeInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
 } as const
 /** Minimum pointer hit target and font size; compact density may shrink padding but never below these. */
-export const MIN = { hitTarget: 24, font: 11 } as const
+export const MIN = { hitTarget: 24, font: 12 } as const
 /** Density multiplies control padding and row heights. */
 export const DENSITY = { normal: { row: 28, pad: 1 }, compact: { row: 24, pad: 0.75 } } as const
 

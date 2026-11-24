@@ -13,6 +13,7 @@ import { PianoRoll } from './PianoRoll'
 import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import './lowerPanel.css'
+import { LowerPanelBody } from './LowerPanelBody'
 import { DrumEditor } from './DrumEditor'
 import { ClipLauncherPanel } from './ClipLauncherPanel'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
@@ -184,31 +185,46 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
       />
       <div className="lower-body" hidden={!open}>
         <div id="lower-body-piano" role="tabpanel" aria-labelledby={tabId('piano')} hidden={st.tab !== 'piano'}>
-          {/* DAW-CARRY-5: one piano roll at a time; while it is in its own window this tab says so and offers Dock back. */}
-          {pianoAway ? <Detached id="pianoRoll" what="The piano roll" /> : <PianoRoll section={section} onContext={setContext} />}
+          <LowerPanelBody testId="lower-body-piano-pad">
+            {/* DAW-CARRY-5: one piano roll at a time; while it is in its own window this tab says so and offers Dock back. */}
+            {pianoAway ? <Detached id="pianoRoll" what="The piano roll" /> : <PianoRoll section={section} onContext={setContext} />}
+          </LowerPanelBody>
         </div>
         <div id="lower-body-drums" role="tabpanel" aria-labelledby={tabId('drums')} hidden={st.tab !== 'drums'}>
-          <DrumEditor section={section} />
+          <LowerPanelBody testId="lower-body-drums-pad">
+            <DrumEditor section={section} />
+          </LowerPanelBody>
         </div>
         <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
-          {st.tab === 'keys' && noteRepeatOn && <NoteRepeatControls />}
-          {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
+          <LowerPanelBody testId="lower-body-keys-pad">
+            {st.tab === 'keys' && noteRepeatOn && <NoteRepeatControls />}
+            {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
+          </LowerPanelBody>
         </div>
-        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys' || st.tab === 'session'} data-testid="lower-inspector-host">
-          {/* Labs beat mapping: panel self-hides when labs.beatMapping is off; Apply = one undo step. */}
-          <div data-testid="beat-map-mount-slot">
-            <BeatMapPanel
-              sampleRate={section.sampleRate}
-              sig={section.timeSigMap[0] ? { num: section.timeSigMap[0].num, den: section.timeSigMap[0].den } : undefined}
-              analysis={beatAnalysis.analysis}
-              suggestContext={{ hasClip: beatAnalysis.hasClip, hasAnalysisRef: beatAnalysis.hasAnalysisRef }}
-              onApply={(tempo) => replaceTempoMap(tempo)}
-            />
-          </div>
-          <MusicInspector section={section} />
+        <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab !== 'clip'} data-testid="lower-inspector-host">
+          <LowerPanelBody testId="lower-body-clip-pad">
+            {/* Labs beat mapping: panel self-hides when labs.beatMapping is off; Apply = one undo step. */}
+            <div data-testid="beat-map-mount-slot">
+              <BeatMapPanel
+                sampleRate={section.sampleRate}
+                sig={section.timeSigMap[0] ? { num: section.timeSigMap[0].num, den: section.timeSigMap[0].den } : undefined}
+                analysis={beatAnalysis.analysis}
+                suggestContext={{ hasClip: beatAnalysis.hasClip, hasAnalysisRef: beatAnalysis.hasAnalysisRef }}
+                onApply={(tempo) => replaceTempoMap(tempo)}
+              />
+            </div>
+            {st.tab === 'clip' && <MusicInspector section={section} panel="clip" />}
+          </LowerPanelBody>
+        </div>
+        <div id="lower-body-song" role="tabpanel" aria-labelledby={tabId('song')} hidden={st.tab !== 'song'} data-testid="lower-song-host">
+          <LowerPanelBody testId="lower-body-song-pad">
+            {st.tab === 'song' && <MusicInspector section={section} panel="song" />}
+          </LowerPanelBody>
         </div>
         <div id="lower-body-session" role="tabpanel" aria-labelledby={tabId('session')} hidden={st.tab !== 'session'}>
-          {st.tab === 'session' && <ClipLauncherPanel section={section} />}
+          <LowerPanelBody testId="lower-body-session-pad">
+            {st.tab === 'session' && <ClipLauncherPanel section={section} />}
+          </LowerPanelBody>
         </div>
       </div>
       {pop.open && (

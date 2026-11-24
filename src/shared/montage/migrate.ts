@@ -13,6 +13,7 @@ import {
 } from '../types'
 import { deriveKinds, musicSection } from '../projectKind'
 import { fpsToRational } from '../music/timebase'
+import { musicUsesProjectNotes, PROJECT_NOTES_FEATURE } from '../music/projectNotes'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -28,6 +29,7 @@ import { arrangementUsesAdjustmentLayers, ADJUSTMENT_LAYER_FEATURE } from './adj
 import { arrangementUsesLumaKey, LUMA_KEY_FEATURE } from './keyOps'
 import { arrangementUsesVectorMasks, VECTOR_MASK_FEATURE } from './maskOps'
 import { cleanMarkers } from './markers'
+import { cleanSfxLinks } from '../music/sfxSpotting'
 import { arrangementUsesAspectReframe, ASPECT_REFRAME_FEATURE } from './aspectReframe'
 import { arrangementUsesCredits, CREDITS_FEATURE } from './credits'
 import { arrangementUsesGenerators, GENERATORS_FEATURE } from './generators'
@@ -55,6 +57,7 @@ export const PROJECT_VERSION = 4
 export const KNOWN_FEATURES: readonly string[] = [
   'notes',
   'markers',
+  'sfx-spotting',
   LYRICS_FEATURE,
   LYRIC_WORDS_FEATURE,
   'keyframes',
@@ -70,6 +73,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   JL_FEATURE,
   TRACK_STATE_FEATURE,
   'surround-master',
+  'immersive-objects',
   ASPECT_REFRAME_FEATURE,
   'visual-modulation',
   'crossfade-shape',
@@ -83,7 +87,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   MULTICAM_FEATURE,
   VARIATIONS_FEATURE,
   BRANCHES_FEATURE,
-  COMPOSITING_3D_FEATURE
+  COMPOSITING_3D_FEATURE,
+  PROJECT_NOTES_FEATURE
 ]
 
 /**
@@ -110,6 +115,7 @@ export function deriveRequires(p: {
   if (usesVariations(cleanVariations(p.variations))) out.push(VARIATIONS_FEATURE)
   if (documentsFeatureUsed(p.documents)) out.push(DOCUMENTS_FEATURE)
   if (a.markers?.length) out.push('markers')
+  if (a.sfxLinks?.length) out.push('sfx-spotting')
   if (a.lyrics?.length) out.push(LYRICS_FEATURE)
   if (projectUsesLyricWords(a.lyrics)) out.push(LYRIC_WORDS_FEATURE)
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
@@ -156,6 +162,9 @@ export function deriveRequires(p: {
   if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
   // R12b: an older build would play (and save) a surround-master project as stereo.
   if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
+  // IMM-objects: an older build would drop the objects when it resaves (and play the bus without them).
+  const oa = (p.music as { objectAudio?: { objects?: unknown; beds?: unknown } } | null | undefined)?.objectAudio
+  if (oa && ((Array.isArray(oa.objects) && oa.objects.length > 0) || (Array.isArray(oa.beds) && oa.beds.length > 0))) out.push('immersive-objects')
   // FIX-REVIEW-1.6.16 L11: an older build would render the picture unmodulated / the Fit crossfade linear, and save that.
   const vm = (p.music as { visualModulation?: unknown } | null | undefined)?.visualModulation
   if (Array.isArray(vm) && vm.length) out.push(VISUAL_MODULATION_FEATURE)
@@ -163,6 +172,8 @@ export function deriveRequires(p: {
   if (equalPower(a) || (Array.isArray(p.sequences) && p.sequences.some((seq) => equalPower((seq as { arrangement?: Arrangement } | null)?.arrangement)))) {
     out.push(CROSSFADE_SHAPE_FEATURE)
   }
+  // NOTES-contract: an older build would drop track notes v2 / timeline notes on save.
+  if (musicUsesProjectNotes(p.music)) out.push(PROJECT_NOTES_FEATURE)
   return out
 }
 
@@ -330,6 +341,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     arrangement = { ...arrangement }
     if (markers) arrangement.markers = markers
     else delete arrangement.markers
+  }
+  if (arrangement.sfxLinks !== undefined) {
+    const links = cleanSfxLinks(arrangement.sfxLinks)
+    arrangement = { ...arrangement }
+    if (links.length) arrangement.sfxLinks = links
+    else delete arrangement.sfxLinks
   }
   if (arrangement.lyrics !== undefined) {
     const lyrics = cleanLyricEvents(arrangement.lyrics)

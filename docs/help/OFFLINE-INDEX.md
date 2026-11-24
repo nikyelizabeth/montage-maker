@@ -50,6 +50,8 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | capture-parity | Platform parity | [capture/parity.md](capture/parity.md) | ScreenCaptureKit, PipeWire, Windows | Deferred platforms labelled |
 | documents-index | Documents help index | [documents/README.md](documents/README.md) | documents, markdown, PDF, script | Hub for Documents Studio pages |
 | documents-workspace | Documents workspace | [documents/workspace.md](documents/workspace.md) | draft, recover, outline, lyric, wiki | DOC-workspace |
+| documents-project-notes | Project notes | [documents/project-notes.md](documents/project-notes.md) | Notes panel, All notes, track badges, NOTES lane, clip notes | NOTES-help; stays in project; no AI/network by default |
+| music-lyrics-while-working | Lyrics while working | [music/lyrics-while-working.md](music/lyrics-while-working.md) | lyrics, playhead, Insert current time, LRC | NOTES-lyrics-follow |
 | documents-pdf | PDF annotate and visual stamps | [documents/pdf-annotate.md](documents/pdf-annotate.md) | PDF, annotate, stamp, form fill | Visual stamp is not a legal signature |
 | documents-script | Script, mind maps and math | [documents/script-mind-math.md](documents/script-mind-math.md) | screenplay, mind map, LaTeX, KaTeX | DOC-script-math-maps |
 | documents-storyboard | Storyboard boards | [documents/storyboard-boards.md](documents/storyboard-boards.md) | storyboard, shot strip, New storyboard, brainstorm | CA-boards; no script-to-rough-cut |

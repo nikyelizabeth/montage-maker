@@ -2,6 +2,27 @@
 
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
+## 2026-11-23 Music — Owner lower-panel tab fixes (OWNER-ui-fixes-music-lower-panel)
+- Task: OWNER-ui-fixes-music-lower-panel (owner feedback 2026-11-23 screenshots 9–14)
+- Decision (Clip vs Song): Clip and Song are separate lower-panel tab bodies. Clip shows the selected audio clip (or MIDI notes) or a shared EmptyState (“Select a clip”); Song shows SongBody only. The InspectorShell General overview that only linked to Song is not used on either tab.
+- Decision (padding): one `LowerPanelBody` wrapper (`padding: var(--space-3) var(--space-4)`, min 12px type) wraps every lower-panel tab so content never sits flush on the left edge.
+- Decision (empty states): Session / Drum (no pattern) / Clip (no selection) / MIDI Editor (no notes) use the shared `EmptyState` component with title + one line (+ primary action where it maps to an existing control).
+- Decision (MIDI Editor): long help and controller explanations move into (i) Popovers; note list and controller `<details>` stay closed by default so the piano roll keeps height.
+- Decision (Keyboard): Keys/Pads/Chords and related mode groups use SegmentedControl with small labels; Hold / Computer keys / Latch use Switch (tool vs toggle).
+- Decision (Drum Rack): step rows are a width-filling CSS grid (`--drum-steps`); keyboard help in an (i) popover; pattern playback is a neutral Notice (not clickable unfinished UI).
+- Evidence: test/ownerUiFixesMusicLowerPanel.test.tsx; harness paused (NO-APP-HARNESS).
+
+## 2026-11-23 Music — Owner Mixer / Music Video UI fixes (OWNER-ui-fixes-mixer-studio)
+- Task: OWNER-ui-fixes-mixer-studio (owner feedback 2026-11-23 Mixer + Music Video screenshots)
+- Decision (View overflow): replace the bare `⋯` next to Narrow/wide with a labelled **View ▾** DetailsMenu summary (≥12px type, ≥24px hit, marker hidden). Items stay fader height / fader top / strip width or channel list — not folded into More (More already holds Customize / clipboard).
+- Decision (Snapshots / More): keep labelled menu buttons; hide the native `<details>` marker so only one caret shows (owner shot had triangle + ▾ stacked). Stereo field with no reading reads **Field: none** (not the placeholder-looking "Field —").
+- Decision (CONSOLE): Mixing / Recording / Mastering / Live use shared **SegmentedControl** (borders + selected state); Vocal and later consoles stay under More ▾ (later ones disabled with reason).
+- Decision (Advanced tools): Advanced Music Video mounts the same **HeaderToolRow** (Save / Import / Text / Effects / Mixer…) as Quick on the studio bar; tools that do not fit go into the bar’s More (same overflow path as Quick). Same place, shared component — no alternate spot.
+- Decision (Tools layout, shot 8): Monitoring / Mastering tools cards use `grid-column: 1 / -1` so they start at the left and never float mid-row with empty space; Loudness history and Master chain get honest empty-state copy. Reference comparison vs Reference match stay separate (merge = DESIGN 2170b31).
+- Decision (status colour): Music studio `Audio: ready…` uses `--ok` instead of `--accent-2` so ready does not read as a warning.
+- Not done here (manager follow-ups): Tools module undock/resize redesign (2170b31); FPS/GPU/CPU/LAT OSD is external (not in-app); timeline control-row 12px grouping and track group header size (Music Video timeline, larger than this patch); preview GIF letterbox confirm.
+- Evidence: test/ownerUiFixesMixerStudio.test.tsx; planning/reports/OWNER-ui-fixes-mixer-studio.md (harness paused)
+
 ## 2026-11-23 Music — Mixer V3 reference comparison + sidechain entry (MIX-v3-ref-sidechain)
 - Task: MIX-v3-ref-sidechain (MixerV3-mastering.png REFERENCE COMPARISON card, MixerV3-inspector.png ROUTING "Sidechain…"; Top-30 items 23, 29)
 - Decision: REFERENCE COMPARISON card on the Mastering console after LOUDNESS HISTORY: Ref A pill + Match LUFS / Width / Tone, from what Reference match really measured (profiles lifted to a memory-only store tied to the open document, shared with the Tools panel). Buttons are disabled with the missing step until reference AND mix are measured; enabled ones open Reference match (moves apply there as one undo step). The board's spec line "layout only in concept" is not built (help text rule); a short measured readout line replaces it.
@@ -484,3 +505,12 @@ Format:
 - Why better: Node view cannot bypass a locked layer; creators are not misled that a node-only draft is what they will export.
 - Tier: Flexible
 - Evidence: planning/reports/UIREVIEW-NODE-comp-fix.md; planning/app/shots/nodecomp-{locked,actions,unmapped,*}-*-1366x768.png
+
+## NOTES-suite-docs: Documents writing chrome (SuiteUI-documents)
+- Task: NOTES-suite-docs · Commit: see report
+- Board said: tab bar with active tab, uppercase metadata line (DOCUMENT · LYRICS · … · PAGE WIDTH MEDIUM) above the text, right Inspector with collapse button (Backlinks / Outline / Stats cards), "Writing mode" button that collapses chrome.
+- We did: metadata line + rule above the editor; active tab gets an accent underline + aria-current; page width Narrow/Medium/Wide/Full as a labelled SegmentedControl in the Documents bar (remembered locally); right Inspector (stats card + the existing Tools details for outline/lyrics/links/tasks/versions/chords) with an icon collapse and an "Inspector" reopen button; Writing mode toggle (aria-pressed, Esc leaves) hides list, create buttons, rename row, inspector and an unused find row; compact stats line under the text. Two Ctrl K commands (held, Ctrl K only).
+- Kept, not board: the left document list (board has none; hiding it would remove a feature — writing mode hides it instead); the editor stays a plain text area (board's rich lyric rendering with chord colouring, playhead line highlight and empty-section card belongs to the ProjectNotes lyrics surfaces, not this slice); the board's tempo field is not added (tempo lives in the transport).
+- Why better: same chrome serves every text/script document; nothing new is clickable unless it works; inspector panes stay mounted when collapsed so their Ctrl K toggles keep working (a toggle reopens the inspector).
+- Tier: Flexible
+- Evidence: planning/reports/NOTES-suite-docs.md; test/documentsWritingMode.test.tsx (harness paused: no app shots)

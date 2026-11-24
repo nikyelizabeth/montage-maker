@@ -432,21 +432,133 @@
       "File"
     ]
   },
-  "variation.manage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.create": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.duplicate": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.switch": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.delete": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.resolveConflict": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Variations"] },
-  "variation.resetClip": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "branch.manage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Branches"] },
-  "branch.create": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Branches"] },
-  "branch.switch": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Branches"] },
-  "branch.rename": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "branch.delete": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "branch.compare": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Branches"] },
-  "branch.merge": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["File > Branches"] },
-  "branch.resolveConflict": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "variation.manage": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.create": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.duplicate": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.switch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.delete": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.resolveConflict": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Variations"
+    ]
+  },
+  "variation.resetClip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "branch.manage": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Branches"
+    ]
+  },
+  "branch.create": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Branches"
+    ]
+  },
+  "branch.switch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Branches"
+    ]
+  },
+  "branch.rename": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "branch.delete": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "branch.compare": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Branches"
+    ]
+  },
+  "branch.merge": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Branches"
+    ]
+  },
+  "branch.resolveConflict": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "file.saveUnencrypted": {
     "shortcut": null,
     "also": [],
@@ -638,19 +750,97 @@
       "Edit"
     ]
   },
-  "multicam.nextAngle": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.prevAngle": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleOne": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleTwo": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleThree": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleFour": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleFive": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleSix": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleSeven": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleEight": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.cutAngleNine": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.audioReference": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
-  "multicam.audioFollow": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "multicam.nextAngle": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.prevAngle": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleOne": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleTwo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleThree": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleFour": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleFive": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleSix": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleSeven": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleEight": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.cutAngleNine": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.audioReference": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "multicam.audioFollow": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "edit.matchFrame": {
     "shortcut": "F",
     "also": [],
@@ -940,6 +1130,20 @@
     "menu": []
   },
   "documents.toggleChordTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.writingMode": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "documents.toggleInspector": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -1375,6 +1579,13 @@
       "Tools"
     ]
   },
+  "music.adrCues": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.controllerMapping": {
     "shortcut": null,
     "also": [],
@@ -1486,14 +1697,14 @@
     "menu": []
   },
   "music.toStart": {
-    "shortcut": null,
+    "shortcut": "Home",
     "also": [],
     "scope": "music",
     "local": false,
     "menu": []
   },
   "music.record": {
-    "shortcut": null,
+    "shortcut": "R",
     "also": [],
     "scope": "music",
     "local": false,
@@ -2428,6 +2639,34 @@
       "File > Export"
     ]
   },
+  "music.sfxSpotting": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.dialogueConform": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.spectralRepair": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.postCueSheet": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.showKeyboard": {
     "shortcut": null,
     "also": [],
@@ -2843,6 +3082,85 @@
     "menu": [
       "Media"
     ]
+  },
+  "notes.togglePanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "notes.newNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.newLyrics": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.insertCurrentTime": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.trackNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.toggleBadges": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.toggleLane": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.addTimelineNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.nextTimelineNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.allNotes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "notes.clipNote": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
   },
   "ai.openAssistant": {
     "shortcut": null,

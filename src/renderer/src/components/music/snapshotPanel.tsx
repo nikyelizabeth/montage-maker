@@ -215,7 +215,7 @@ export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<s
   }
 
   return (
-    <DetailsMenu className="mx-menu mixsnap-menu" data-testid="mixer-snapshots" summaryClassName="ui-btn ui-btn-secondary mixsnap-sum" summary={<>Snapshots <span aria-hidden="true">▾</span></>} summaryLabel="Mix snapshots" summaryTitle="Mix A/B, saved mixes and mix templates" onClose={() => { setMsg(null); setRenaming(null); setReplaceAsk(false) }}>
+    <DetailsMenu className="mx-menu mixsnap-menu" data-testid="mixer-snapshots" summaryClassName="ui-btn ui-btn-secondary mixsnap-sum mx-more-sum" summary={<>Snapshots <span aria-hidden="true">▾</span></>} summaryLabel="Mix snapshots" summaryTitle="Mix A/B, saved mixes and mix templates" onClose={() => { setMsg(null); setRenaming(null); setReplaceAsk(false) }}>
       <div className="mixsnap" ref={panelRef} onFocus={tpl.reload} onMouseEnter={tpl.reload}>
         <div className="mixsnap-row" role="group" aria-label="Mix A/B">
           <span className="ui-label">Mix</span>

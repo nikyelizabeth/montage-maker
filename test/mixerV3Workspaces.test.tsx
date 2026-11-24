@@ -109,18 +109,26 @@ test('model: parse, pick keeps the previous workspace, leave focus, banks of 8, 
   assert.deepEqual(model.MORE_CONSOLES, ['vocal'])
 })
 
+const consoleSelected = (id: string): boolean => {
+  const el = q(`mixer-console-${id}`)
+  if (!el) return false
+  // Primary consoles use SegmentedControl (aria-selected); Vocal under More still uses Button selected (aria-pressed).
+  return el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-pressed') === 'true'
+}
+
 test('switcher: Mixing by default; switching is layout only (project and undo history unchanged) and remembered', async () => {
   setMixerConsole('mixing')
   await load()
   assert.equal(q('mixer')!.dataset.console, 'mixing')
-  assert.equal(q('mixer-console-mixing')!.getAttribute('aria-pressed'), 'true')
+  assert.ok(consoleSelected('mixing'))
+  assert.equal(q('mixer-console')!.querySelector('.ui-tabs-segmented'), q('mixer-console-mixing')!.closest('.ui-tabs-segmented'), 'primary consoles are a shared SegmentedControl')
   assert.equal(q('mixer-console-panel'), null, 'Mixing adds no panel')
   const before = JSON.stringify(music())
   const undo = store.getHistory().undo.length
   for (const id of ['recording', 'mastering', 'live', 'vocal', 'mixing']) {
     await pick(id)
     assert.equal(q('mixer')!.dataset.console, id)
-    assert.equal(q(`mixer-console-${id}`)!.getAttribute('aria-pressed'), 'true')
+    assert.ok(consoleSelected(id), id)
     assert.equal(localStorage.getItem('mm.mixerConsole'), JSON.stringify(id))
   }
   assert.equal(JSON.stringify(music()), before, 'no project change')

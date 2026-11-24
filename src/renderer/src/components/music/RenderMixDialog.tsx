@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
+import { planDmeDelivery } from '../../../../shared/music/dmeDelivery'
 import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_VARIANTS, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, normalizeRenderTags, planStems, renderTagProblem, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
@@ -110,6 +111,9 @@ export function RenderMixDialog({
   const caps = useMemo(() => goalCapabilities([], false, { audioRender: !refusal }), [refusal])
   // Same plan main uses for the stem files (read-only): tracks or groups, + 1 for the full mix when ticked.
   const stemCount = music && stems !== 'mix' ? planStems(music, 'Mix', 'wav', { mode: stems, includeMaster: withMaster }).length * (1 + also.length) : null
+
+  // POST-delivery-wiring: a DME delivery names what is missing before the job starts (the manifest is written by main after the stems).
+  const dme = music && stems === 'dme' ? planDmeDelivery(music, 'Mix', 'wav', { includeMaster: withMaster }) : null
 
   const start = async (): Promise<void> => {
     if (!music) return setError('This project has no music to render.')
@@ -224,6 +228,13 @@ export function RenderMixDialog({
                       </span>
                     )}
                   </div>
+                  {dme && (dme.problems.length > 0 || dme.notes.length > 0) && (
+                    <ul className="render-mix-dme" aria-label="Delivery checks" data-testid="render-dme-notes">
+                      {dme.problems.map((p) => <li key={p} className="warn" role="alert">{p}</li>)}
+                      {dme.notes.map((n) => <li key={n} className="muted">{n}</li>)}
+                    </ul>
+                  )}
+                  {dme && dme.problems.length === 0 && <p className="muted" data-testid="render-dme-manifest">A manifest ({dme.manifestFile}) with each file's size and checksum is saved next to the stems.</p>}
                   <Select label="Format" value={`${container}${bits}`} onChange={pick} testId="render-bits" options={FORMATS} />
                   <fieldset className="render-mix-also" data-testid="render-also">
                     <legend className="ui-label">Also save as (up to {MAX_RENDER_VARIANTS})</legend>

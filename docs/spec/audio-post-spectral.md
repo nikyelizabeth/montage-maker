@@ -71,6 +71,15 @@ Additive optional recipe fields; unknown retained; no destructive migration.
 
 - Main-process offline job + sealed/privateJobDir temps; no audio-service keys/disk; RAM spectrogram cleared on lock.
 
+## Render repaired copy (POST-spectral-render)
+
+- **Job boundary:** IPC `audio:spectral:render` (`src/main/audioPlaybackIpc.ts`) → `renderSpectralRepair` (`src/main/spectralRender.ts`, Electron-free). The window sends the section, track/clip ids and media refs only; main reads the recipe and clip from the section and resolves the file through the same `resolveMedia` as playback and derived audio.
+- **Hash source:** main hashes the bytes it reads (plain file, or the protected item decrypted in memory); the window's hash is never trusted. A mismatch is refused (`stale: true`) before any decode or write.
+- **Decode:** FFmpeg → float stereo at the project rate, in memory, capped at 15 minutes; regions are samples at the project rate.
+- **Output:** a `DerivedDest` — plain WAV for an open profile, MMENC2 under the area key for a protected one (registered before the sink exists). No temp file and no shared cache; a failed write aborts the sink.
+- **Project change:** `spectralRenderCommands` (`src/shared/music/spectralCommands.ts`) is ONE batch (one undo): the recipe leaves the clip, the clip is replaced by a copy that plays the repaired source, and the repaired source keeps `spectralRepair { recipeId, fromSource, sourceHash, regions }`. The original source stays in the project, its file untouched.
+- Review: the design was written from the existing derived-audio pattern (same dest, same protected-audio registration); no separate senior-engineer session was run (recorded in the report).
+
 ## Downstream owner
 
 **POST-spectral** (`2400a15`, lane A). **UIREVIEW-POST-spectral** (`2400b22`, lane B).

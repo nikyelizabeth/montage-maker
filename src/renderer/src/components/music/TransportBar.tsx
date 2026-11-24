@@ -280,6 +280,12 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   const punchInCmd = cmdState('music.punchIn')
   const punchOutCmd = cmdState('music.punchOut')
   const punchToggleCmd = cmdState('music.punchToggle')
+  // Registry shortcuts for tooltips (A11Y-music-transport-shortcuts); Punch toggle has none yet.
+  const sc = (id: string): string | undefined => commandById(id)?.shortcut
+  const playStopSc = sc('music.playStop')
+  const loopSc = sc('music.loopToggle')
+  const toStartSc = sc('music.toStart')
+  const recordSc = sc('music.record')
   // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
   const rulerRef = useRef<HTMLDivElement>(null)
   const scrub = usePlayheadScrub({
@@ -306,14 +312,20 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     <div className="music-transport" data-testid="transport" data-playing={playing ? 'true' : 'false'} data-position={position}>
       <div className="transport-buttons">
         <span className="transport-keys">
-          <IconButton label="Back to the start" data-testid="transport-start" disabled={toStartCmd.disabled}onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
-          <IconButton label="Stop" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
-          <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
-          <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} className="transport-rec" data-testid="transport-record-midi"
-            selected={recording} tone="danger" disabled={recordCmd.disabled}onClick={() => void runCommand('music.record')}>●</IconButton>
+          <IconButton label="Back to the start" shortcut={toStartSc} data-testid="transport-start" disabled={toStartCmd.disabled} onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
+          <IconButton label="Stop" shortcut={playStopSc} data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
+          <IconButton label="Play" shortcut={playStopSc} className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
+          <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} shortcut={recordSc} className="transport-rec" data-testid="transport-record-midi"
+            selected={recording} tone="danger" disabled={recordCmd.disabled} onClick={() => void runCommand('music.record')}>●</IconButton>
           <RetrospectiveMidiCapture engineReady={engineReady} playhead={position} disabledWhy={captureCmd.disabled ? captureCmd.why : undefined} onResult={setError} />
-          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
+          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} shortcut={loopSc} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label={punchOn ? 'Punch on (click to turn off)' : 'Punch off (click to turn on)'} className="transport-punch-btn" data-testid="punch-toggle" selected={punchOn} disabled={punchToggleCmd.disabled} onClick={() => void runCommand('music.punchToggle')}>⌖</IconButton>
+          <span className="transport-loop-controls" data-testid="transport-loop-punch-set">
+            <Button data-testid="loop-in" disabled={loopInCmd.disabled} onClick={() => void runCommand('music.loopIn')} title={loopInCmd.why ?? 'Set the loop start at the playhead'}>Loop in</Button>
+            <Button data-testid="loop-out" disabled={loopOutCmd.disabled} onClick={() => void runCommand('music.loopOut')} title={loopOutCmd.why ?? 'Set the loop end at the playhead'}>Loop out</Button>
+            <Button data-testid="punch-in" disabled={punchInCmd.disabled} onClick={() => void runCommand('music.punchIn')} title={punchInCmd.why ?? 'Set punch-in at the playhead'}>Punch in</Button>
+            <Button data-testid="punch-out" disabled={punchOutCmd.disabled} onClick={() => void runCommand('music.punchOut')} title={punchOutCmd.why ?? 'Set punch-out at the playhead'}>Punch out</Button>
+          </span>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
         </span>
         {/* One LCD panel (MainV3): BARS | BEATS, TIME, START/END/LENGTH and tempo. Bar positions only with a tempo map, never invented. */}
@@ -339,14 +351,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
             </span>
           )}
         </span>
-        <Popover label="Loop, punch and fold options" trigger="More ▾">
+        <Popover label="Fold and other transport options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">
-            <span className="transport-loop-controls">
-              <Button data-testid="loop-in" disabled={loopInCmd.disabled} onClick={() => void runCommand('music.loopIn')} title={loopInCmd.why ?? 'Set the loop start at the playhead'}>Loop in</Button>
-              <Button data-testid="loop-out" disabled={loopOutCmd.disabled} onClick={() => void runCommand('music.loopOut')} title={loopOutCmd.why ?? 'Set the loop end at the playhead'}>Loop out</Button>
-              <Button data-testid="punch-in" disabled={punchInCmd.disabled} onClick={() => void runCommand('music.punchIn')} title={punchInCmd.why ?? 'Set punch-in at the playhead'}>Punch in</Button>
-              <Button data-testid="punch-out" disabled={punchOutCmd.disabled} onClick={() => void runCommand('music.punchOut')} title={punchOutCmd.why ?? 'Set punch-out at the playhead'}>Punch out</Button>
-            </span>
             <span className="transport-fold" data-testid="midi-fold">
               <Switch
                 label="Fold to scale"

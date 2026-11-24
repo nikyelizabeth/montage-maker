@@ -177,6 +177,17 @@ export function setDocumentText(id: string, text: string, format?: TextFormat): 
   void runDocumentOp({ type: 'documents.setText', id, text, format })
 }
 
+/**
+ * Same text op as `setDocumentText`, but its own undo step under `label` (never merged with typing), e.g. the Notes panel's
+ * "Insert current time" (NOTES-lyrics-follow). The label is fixed UI text, never document text.
+ */
+export function setDocumentTextStep(id: string, text: string, format: TextFormat | undefined, label: string): boolean {
+  const r = applyDocumentOp(documentsOf(), { type: 'documents.setText', id, text, format })
+  if ('refused' in r) return false
+  writeBlock(label, r.block)
+  return true
+}
+
 export function setMathLatex(id: string, latex: string, displayMode?: boolean): void {
   void runDocumentOp({ type: 'documents.setMath', id, latex, displayMode })
 }

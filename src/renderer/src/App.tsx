@@ -197,6 +197,11 @@ import { registerSendTo } from './store/sendToRegister'
 import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
+import { NotesPanel, createNotesDocument, insertCurrentTimeInNotes } from './components/notes/NotesPanel'
+import { getTrackNotesView, openTrackNotesForSelection, toggleTrackNoteBadges } from './store/trackNotes'
+import { getTimelineNotesView, jumpToNextTimelineNote, notesLaneShown, requestAddTimelineNote, timelineNoteCount, toggleNotesLane } from './store/timelineNotes'
+import { musicSelection } from './store/musicSelection'
+import { getNotesPanel, notesDockAttr, showAllNotes, toggleNotesPanel, useNotesPanel } from './store/notesPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
@@ -341,6 +346,16 @@ function sectionIsOpen(section: { on: boolean; open: boolean } | undefined): boo
   return section?.on !== true || section.open
 }
 
+/** Unlocked: no lock configured, or the lock is open and needs no new secret. */
+function isSessionUnlocked(security: { mode: string; locked: boolean; needsNewSecret: boolean } | null | undefined): boolean {
+  return !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+}
+
+/** A fresh install (not a guest) that has not been asked yet is offered the setup. */
+function willAskSetup(settings: { setup?: Parameters<typeof startupPrompt>[0] } | null | undefined, guest: boolean | null | undefined, alreadyPrompted: boolean): boolean {
+  return !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !alreadyPrompted
+}
+
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const doc = store.useProjectState()
@@ -414,6 +429,7 @@ export default function App(): React.JSX.Element {
   const [helpOfflinePage, setHelpOfflinePage] = useState<string | null>(null)
   const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
+  const notesPanel = useNotesPanel()
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
   const refreshAssistant = useCallback(() => {
     void window.api.assistant
@@ -614,7 +630,7 @@ export default function App(): React.JSX.Element {
     })
   }, [])
 
-  const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  const unlocked = isSessionUnlocked(security)
   // Post failed-unlock alert to the notification centre once per alert (never in a decoy session).
   const postedUnlockAlert = useRef<string | null>(null)
   useEffect(() => {
@@ -1033,7 +1049,7 @@ export default function App(): React.JSX.Element {
   // A new install opens the setup once; an existing one gets a short introduction instead.
   const prompted = useRef(false)
   const hasLock = !!security && security.mode !== 'off'
-  const setupWillAsk = !!settings && guest === false && startupPrompt(settings.setup) === 'setup' && !prompted.current
+  const setupWillAsk = willAskSetup(settings, guest, prompted.current)
   // "What should we call you?" comes before anything else (the setup asks it on its first page instead).
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
@@ -1087,10 +1103,23 @@ export default function App(): React.JSX.Element {
   // Theme and accent: the open profile's choice; before unlock (or with no settings) the neutral default, never the profile's own.
   useAppearance(settings?.ui.appearance, unlocked && !!settings)
   const motion = settings?.ui.motion
+  const a11yReduce = settings?.ui.appearance?.reduceMotion
   useEffect(() => {
-    if (motion === 'reduce' || motion === 'full') document.documentElement.dataset.motion = motion
-    else delete document.documentElement.dataset.motion
-  }, [motion])
+    const root = document.documentElement
+    // Accessibility Always/Never owns data-motion when set; otherwise App ui.motion (or OS via CSS).
+    if (a11yReduce === true) {
+      root.dataset.motion = 'reduce'
+      root.dataset.reduceMotion = 'true'
+      return
+    }
+    if (a11yReduce === false) {
+      root.dataset.motion = 'full'
+      root.dataset.reduceMotion = 'false'
+      return
+    }
+    if (motion === 'reduce' || motion === 'full') root.dataset.motion = motion
+    else delete root.dataset.motion
+  }, [motion, a11yReduce])
   const hoverPref = settings?.ui.hoverPreview
   useEffect(() => {
     const apply = (): void => setHoverAutoplay(hoverPref !== 'off' && !reducedMotion())
@@ -2677,6 +2706,20 @@ export default function App(): React.JSX.Element {
       }
     },
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
+    // NOTES-panel: the panel state is its own small store; the document is created through the project's Documents edits.
+    'notes.togglePanel': { run: () => toggleNotesPanel(), checked: () => getNotesPanel().open },
+    'notes.newNotes': { run: () => void createNotesDocument('Notes') },
+    'notes.newLyrics': { run: () => void createNotesDocument('Lyrics') },
+    'notes.insertCurrentTime': { run: () => void insertCurrentTimeInNotes(musicShown) },
+    // NOTES-track-v2: same popover as the header / mixer / inspector badges (store/trackNotes.ts).
+    'notes.trackNotes': { run: () => void openTrackNotesForSelection(musicShown, musicSelection().track) },
+    'notes.toggleBadges': { run: () => toggleTrackNoteBadges(), checked: () => getTrackNotesView().badges },
+    // NOTES-timeline: the NOTES lane of the Music arrangement (store/timelineNotes.ts). No arguments: never note text.
+    'notes.toggleLane': { run: () => toggleNotesLane(timelineNoteCount()), checked: () => notesLaneShown(getTimelineNotesView().lane, timelineNoteCount()) },
+    'notes.addTimelineNote': { run: () => { if (musicShown) requestAddTimelineNote() } },
+    'notes.nextTimelineNote': { run: () => void jumpToNextTimelineNote() },
+    // NOTES-all-view: the All notes tab of the Notes panel (filters, done ticks and Jump live in the panel).
+    'notes.allNotes': { run: () => showAllNotes() },
     'notifications.open': {
       run: () => {
         toggleNotificationsOpen()
@@ -3691,6 +3734,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {whatsThisCard}
+        {notesPanel.open && unlocked && view === 'montage' && !projectLock && <NotesPanel besideAssistant={showAssistant && !!assistantStatus} music={musicShown} />}
         {showAssistant && assistantStatus && <AssistantPanel
             status={assistantStatus}
             autoApply={readySettings?.ai?.autoApply === true}
@@ -3825,6 +3869,8 @@ export default function App(): React.JSX.Element {
       inert={gate !== null}
       aria-hidden={gate !== null}
       data-notifications-open={notifUi.open ? '1' : undefined}
+      // FIX-NOTES-panel-review #5: the docked Notes panel gets its own grid column (same condition as where it is drawn).
+      data-notes-docked={notesDockAttr(notesPanel, unlocked && view === 'montage' && !projectLock, showAssistant && !!assistantStatus)}
     >
       <MenuBarBindings resolve={resolveHeaderMenus}>
       {(headerMenus) => (

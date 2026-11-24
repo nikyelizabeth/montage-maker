@@ -210,6 +210,7 @@ export function LoudnessHistoryCard(): React.JSX.Element {
     ['Short', bridgeNumber(b.bars.shortTerm), 'Short-term loudness (3 s), LUFS', 'short'],
     ['TP', bridgeNumber(b.bars.truePeak), 'True peak of the louder channel, dBTP', 'truepeak'],
   ]
+  const empty = h.points.length === 0 && !b.live
   return (
     <section className="mx-loud-history" data-testid="mixer-loudness-history" data-live={b.live} aria-label="Loudness history">
       <h4 className="mx-console-head">
@@ -219,7 +220,13 @@ export function LoudnessHistoryCard(): React.JSX.Element {
           Mixer › Tools › Scopes. Measuring never changes the sound or an export.
         </InfoTip>
       </h4>
-      <LoudnessSparkline />
+      {empty ? (
+        <p className="small muted" role="status" data-testid="mixer-loudness-history-empty">
+          No loudness history yet. Turn on Measure (or Tools › Scopes) while the mix plays to draw the last two minutes.
+        </p>
+      ) : (
+        <LoudnessSparkline />
+      )}
       <div className="mx-loud-fields">
         {fields.map(([k, v, title, id]) => (
           <span key={id} className={`mx-loud-field${id === 'truepeak' && b.truePeakOver ? ' is-over' : ''}`} title={title} data-testid={`mixer-loudness-history-${id}`}>

@@ -7,6 +7,9 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { TrackNotesButton } from '../notes/TrackNotesButton'
+import { NotesLane } from '../notes/NotesLane'
+import { NotesToggles } from '../notes/NotesToggles'
 import { modulationOverlays } from '../../../../shared/music/modulation'
 import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
 import { AutomationVcaLanes } from './AutomationVcaLanes'
@@ -151,10 +154,27 @@ function Playhead({ sr, pps, scrub, headerW }: { sr: number; pps: number; scrub:
   )
 }
 
+const FOLLOW_PLAYHEAD_KEY = 'mm.musicFollowPlayhead'
+
+function readFollowPlayheadPref(): boolean {
+  try {
+    return localStorage.getItem(FOLLOW_PLAYHEAD_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function persistFollowPlayheadPref(on: boolean): void {
+  try {
+    localStorage.setItem(FOLLOW_PLAYHEAD_KEY, on ? '1' : '0')
+  } catch {
+    /* view prefs only */
+  }
+}
+
 /** Whole-edit overview above the arrangement; its own component so only it re-renders with the 60 Hz playhead. */
-function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onScrollTo, onZoom }: { section: MusicSection; sr: number; pps: number; scrollPx: number; viewW: number; endSample: number; onScrollTo: (px: number) => void; onZoom: (dir: 'in' | 'out') => void }): React.JSX.Element {
+function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onScrollTo, onZoom, follow }: { section: MusicSection; sr: number; pps: number; scrollPx: number; viewW: number; endSample: number; onScrollTo: (px: number) => void; onZoom: (dir: 'in' | 'out') => void; follow: boolean }): React.JSX.Element {
   const pos = useMusicPlayhead()
-  const [follow, setFollow] = useState(false)
   // Follow: when the playhead leaves the visible range, bring it back to a quarter of the way in.
   useEffect(() => {
     if (!follow) return
@@ -165,6 +185,7 @@ function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onS
     () => section.tracks.flatMap((t, row) => (t.clips ?? []).map((c) => ({ start: c.start / sr, end: (c.start + c.length) / sr, row }))),
     [section.tracks, sr]
   )
+  // Follow chrome lives on the arrange toolbar (A11Y-music-transport-shortcuts); overview keeps zoom only.
   return (
     <OverviewStrip
       blocks={blocks}
@@ -175,8 +196,6 @@ function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onS
       playheadSec={pos / sr}
       onScrollTo={(sec) => onScrollTo(sec * pps)}
       label="Whole arrangement overview"
-      follow={follow}
-      onFollowChange={setFollow}
       onZoom={onZoom}
     />
   )
@@ -309,6 +328,14 @@ function computeVisualLanes(
   return out
 }
 
+/** Zoom (pixels per second): the shared Combined axis when linked to the video timeline, else this view's own. */
+function useArrangementPps(linked: boolean, axisPps: number | null | undefined): { pps: number; setPps: (v: number) => void } {
+  const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
+  const pps = linked ? (axisPps as number) : ppsLocal
+  const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  return { pps, setPps }
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
   const installedPlugins = useInstalledPlugins()
@@ -341,9 +368,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   useEffect(() => setLinkSampleRate(sr), [sr])
   const tvLabelW = useTimelineView().labelW
   const HEADER_W = linked ? combinedLabelW(tvLabelW) : HEADER_W_DEFAULT
-  const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
-  const pps = linked ? (axis.pps as number) : ppsLocal
-  const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  const { pps, setPps } = useArrangementPps(linked, axis.pps)
   useEffect(() => { publishArrangementPps(pps) }, [pps])
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
@@ -416,6 +441,11 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     last: { ok: boolean; refused: string | null; points: number | null } | null
   }>({ last: null })
   const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
+  const [followPlayhead, setFollowPlayhead] = useState(readFollowPlayheadPref)
+  const setFollowPlayheadPersist = (on: boolean): void => {
+    setFollowPlayhead(on)
+    persistFollowPlayheadPref(on)
+  }
   const openAddTrackContext = (e: ReactMouseEvent, afterTrackId?: string | null): void => {
     if (inView) return
     e.preventDefault()
@@ -996,9 +1026,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const showPunch = !!punch && punch.end > punch.start
   // The toolbar controls: a row of their own in the Music Studio; in Combined they sit in the ruler's header corner so the
   // timeline has one toolbar (the video one) and one overview (the video OverviewStrip).
-  const toolbarControls = (
-    <ArrangementToolbarControls heights={heights} ids={ids} editHeights={editHeights} mode={mode} setMode={setMode} grid={grid} setGrid={setGrid} pps={pps} zoomBy={zoomBy} />
+  const followToggle = (
+    <Button
+      kind="ghost"
+      className="arr-follow"
+      data-testid="arr-follow"
+      selected={followPlayhead}
+      title="Follow the playhead: keep it in view while playing"
+      aria-label="Follow the playhead"
+      onClick={() => setFollowPlayheadPersist(!followPlayhead)}
+    >
+      Follow
+    </Button>
   )
+  const toolbarControls = (
+    <>
+      {followToggle}
+      <ArrangementToolbarControls heights={heights} ids={ids} editHeights={editHeights} mode={mode} setMode={setMode} grid={grid} setGrid={setGrid} pps={pps} zoomBy={zoomBy} />
+    </>
+  )
+  // FIX-NOTES-timeline-review: "Notes lane" / "Badges" chips at the right end of the toolbar (Advanced or Notes panel open).
+  const notesToggles = <NotesToggles noteCount={(section.timelineNotes ?? []).length} />
   // Combined: Height and Zoom dock in the mixer summary bar (CombinedV5); the ruler corner keeps them only until that bar exists.
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
   const [rulerSlot, setRulerSlot] = useState<HTMLElement | null>(null)
@@ -1022,6 +1070,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           +
         </Button>
       </div>
+      {notesToggles}
     </div>
   )
   const overviewRow = (
@@ -1036,6 +1085,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           scrollPx={scrollPx}
           viewW={viewW}
           endSample={endSample}
+          follow={followPlayhead}
           onScrollTo={(px) => {
             if (scroller.current) scroller.current.scrollLeft = Math.max(0, px)
           }}
@@ -1079,6 +1129,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           <h3 className="music-section-title">Tracks</h3>
           <AddTrackButton section={section} />
           {toolbarControls}
+          {notesToggles}
         </div>
       )}
       {linked ? null : overviewRow}
@@ -1107,6 +1158,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               openAddTrackContext(e, null)
             }}
           >
+            {/* NOTES-timeline: thin NOTES lane (point / region notes; click jumps). Hidden by default until the song has notes. */}
+            <NotesLane section={section} sr={sr} pps={pps} width={width} headerW={HEADER_W} onJump={(at) => { void locateMusic(at); if (linked) musicSeekedLinked(at) }} />
             <MusicSectionRow
               musicSectionOpen={musicSectionOpen}
               tracks={section.tracks}
@@ -1197,6 +1250,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <Button kind="ghost" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} selected={selectedTrack === t.id} data-testid="arr-track-select" style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
                   </Button>
+                  {/* NOTES-track-v2: open-note badge (hidden at 0 or when badges are off); opens the shared track note popover */}
+                  <TrackNotesButton track={t} surface="header" />
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
                   <TrackInstrumentButton track={t} section={section} testId="arr-track-instrument" />

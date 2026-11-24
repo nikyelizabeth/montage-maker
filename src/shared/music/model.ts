@@ -32,6 +32,7 @@ import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from '.
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem, type MusicOutput, type MusicSend } from './mixerSnapshotModel'
+import { cleanTimelineNotes, cleanTrackNotes, type TimelineNote, type TrackNote } from './projectNotes'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 import { rackProblem } from './rack'
@@ -41,6 +42,11 @@ import { launcherProblem } from './clipLauncher'
 import { visualModulationProblem } from './visualModulationModel'
 import { exprBindingsProblem } from '../expressions/bindingsModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
+import { AdrError, isEmptyAdr, parseAdr, type AdrSection } from './adrCues'
+import { parsePostCueSheet, PostCueError, type PostCueSheet } from './postCueSheet'
+import { applyDialogueConform, DialogueConformError, isEmptyPictureChangeMap, parsePictureChangeMap, type ConformMove, type PictureChangeMap } from './dialogueConform'
+import { isEmptySpectral, parseSpectral, SpectralRepairError, type SpectralSection } from './spectralRepair'
+import { isEmptyObjectAudio, ObjectAudioError, parseObjectAudio, type ObjectAudioSection } from './objectAudio'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
@@ -129,6 +135,8 @@ export interface MusicTrack {
   locked?: boolean
   /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
   note?: string
+  /** NOTES-contract: several typed notes (see `projectNotes.ts`). Named `trackNotes`, not `notes`: reserved midi/drum tracks already keep opaque `notes` data. Additive; the legacy `note` above is kept as it is. Stamps `requires: ['project-notes']`. */
+  trackNotes?: TrackNote[]
   /** MX-1c: strip and header colour, `#rrggbb` (absent: the default). */
   color?: string
   /** MX-1c: strip and header icon id from `TRACK_ICONS` (absent: none). */
@@ -208,6 +216,18 @@ export interface MusicSection {
   takes?: MusicTake[]
   takeLanes?: TakeLane[]
   comps?: Comp[]
+  /** NOTES-contract, optional: notes pinned to a time or range (samples). Stamps `requires: ['project-notes']`. */
+  timelineNotes?: TimelineNote[]
+  /** IMM-objects, optional: objects and beds (see `objectAudio.ts`). Absent when empty, so older projects resave unchanged. */
+  objectAudio?: ObjectAudioSection
+  /** POST-ADR, optional: the ADR cue list (see `adrCues.ts`). Absent when empty, so older projects resave unchanged. */
+  adr?: AdrSection
+  /** POST-delivery, optional: the post-production cue sheet (see `postCueSheet.ts`). Absent when empty, so older projects resave unchanged. */
+  postCueSheet?: PostCueSheet
+  /** POST-conform, optional: the picture-change map for dialogue conform (see `dialogueConform.ts`). Absent when empty, so older projects resave unchanged. */
+  pictureChange?: PictureChangeMap
+  /** POST-spectral, optional: spectral repair recipes per clip (see `spectralRepair.ts`). Absent when empty, so older projects resave unchanged. */
+  spectral?: SpectralSection
   [unknown: string]: unknown
 }
 
@@ -462,6 +482,11 @@ function validateSection(s: Record<string, unknown>): MusicSection {
     ['midi', () => validateMidiData(s.midi, new Set((s.tracks as MusicTrack[]).filter((t) => ['midi', 'instrument', 'drum'].includes(t.type)).map((t) => t.id)))],
     ['sources', () => validateSources(s.sources)],
     ['drumPatterns', () => validateDrumPatternList(s.drumPatterns)],
+    ['objectAudio', () => parseObjectAudio(s.objectAudio)],
+    ['adr', () => parseAdr(s.adr)],
+    ['spectral', () => { if (s.spectral !== undefined) parseSpectral(s.spectral) }],
+    ['postCueSheet', () => { if (s.postCueSheet !== undefined) parsePostCueSheet(s.postCueSheet) }],
+    ['pictureChange', () => { if (s.pictureChange !== undefined) parsePictureChangeMap(s.pictureChange) }],
     ['drumSeed', () => { if (s.drumSeed !== undefined && (typeof s.drumSeed !== 'string' || s.drumSeed.length > 64)) throw new Error('drum seed must be text up to 64 characters') }]
   ]
   for (const [key, check] of optional) {
@@ -499,6 +524,10 @@ export function sanitiseNote(raw: unknown): string {
 
 /** A saved note that is not clean text (hand-edited file) is cleaned or dropped; the rest of the section still loads. Never reports the text. */
 function withCleanNotes(s: MusicSection): MusicSection {
+  return withCleanNotesV2(withCleanLegacyNotes(s))
+}
+
+function withCleanLegacyNotes(s: MusicSection): MusicSection {
   if (!s.tracks.some((t) => t.note !== undefined && t.note !== sanitiseNote(t.note))) return s
   return {
     ...s,
@@ -509,6 +538,30 @@ function withCleanNotes(s: MusicSection): MusicSection {
       return clean ? { ...rest, note: clean } : rest
     })
   }
+}
+
+/** NOTES-contract: v2 track notes and timeline notes that are present are cleaned (unusable entries dropped); absent stays absent. */
+function withCleanNotesV2(s: MusicSection): MusicSection {
+  const hasTrackNotes = s.tracks.some((t) => t.trackNotes !== undefined)
+  if (!hasTrackNotes && s.timelineNotes === undefined) return s
+  let out: MusicSection = s
+  if (hasTrackNotes) {
+    out = {
+      ...out,
+      tracks: out.tracks.map((t) => {
+        if (t.trackNotes === undefined) return t
+        const { trackNotes: _n, ...rest } = t
+        const clean = cleanTrackNotes(t.trackNotes)
+        return clean ? { ...rest, trackNotes: clean } : rest
+      })
+    }
+  }
+  if (s.timelineNotes !== undefined) {
+    const { timelineNotes: _t, ...rest } = out
+    const clean = cleanTimelineNotes(s.timelineNotes)
+    out = clean ? { ...rest, timelineNotes: clean } : (rest as MusicSection)
+  }
+  return out
 }
 
 export function readMusic(raw: unknown): MusicRead {
@@ -660,6 +713,17 @@ export type MusicCommand =
   | { op: 'setMasterFormat'; format: SurroundPanFormat | null }
   /** R12b: merges `pan` into the track's surround panner settings (missing fields keep their value or the default). */
   | { op: 'setSurroundPan'; id: string; pan: Partial<SurroundPan> }
+  | { op: 'setObjectAudio'; objectAudio: unknown | null }
+  /** POST-ADR: replaces the whole ADR cue list (one undo step). null or an empty list removes the key. */
+  | { op: 'setAdr'; adr: unknown | null }
+  /** POST-delivery: replaces the whole post cue sheet (one undo step). null or a sheet with no cues and no title removes the key. */
+  | { op: 'setPostCueSheet'; postCueSheet: unknown | null }
+  /** POST-conform: replaces the picture-change map (null or an empty list removes the key). */
+  | { op: 'setPictureChange'; pictureChange: unknown | null }
+  /** POST-spectral: replaces the spectral repair recipes (one undo step). null or an empty list removes the key. Sources are never modified. */
+  | { op: 'setSpectral'; spectral: unknown | null }
+  /** POST-conform: applies a previewed dialogue conform (moves/trims of existing clips) and consumes the map, as one undo step. Sources are never modified. */
+  | { op: 'conformDialogue'; moves: ConformMove[] }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -696,7 +760,8 @@ export type MusicCommand =
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
   | { op: 'trimClip'; id: string; sourceStart: number; length: number; start: number }
   | { op: 'removeClip'; id: string }
-  | { op: 'setTempo'; tick: number; bpm: number }
+  /** `ramp` (MX-tempo-ramps): true = bpm moves linearly to the next event; false clears it; omitted keeps the event's current flag. */
+  | { op: 'setTempo'; tick: number; bpm: number; ramp?: boolean }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
   | { op: 'addMarker'; id: string; sample: number; name: string; kind?: MarkerKind }
   /** Rename a marker or memory location (one undo step). */
@@ -812,6 +877,12 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setPanLaw: 'Change pan law',
   setMasterFormat: 'Change master format',
   setSurroundPan: 'Change surround pan',
+  setObjectAudio: 'Change objects',
+  setAdr: 'Change ADR cues',
+  setPostCueSheet: 'Change cue sheet',
+  setPictureChange: 'Change picture changes',
+  setSpectral: 'Change spectral repair',
+  conformDialogue: 'Conform dialogue',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -1307,6 +1378,44 @@ function newKeyProblem(s: MusicSection, target: string, inserts: readonly MusicI
   return null
 }
 
+function runSetInserts(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setInserts' }>): MusicSection | Refusal {
+  const p = chainProblem(cmd.inserts)
+  if (p) return no(p)
+  const k = newKeyProblem(s, cmd.target, cmd.inserts)
+  if (k) return no(k)
+  const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
+  const known = s.sources ?? []
+  const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+  const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+  if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
+  const t = findTrack(base, cmd.target)
+  if (!t) return no('no such track')
+  if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
+  return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
+}
+
+function runSetTempo(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setTempo' }>): MusicSection | Refusal {
+  if (cmd.ramp !== undefined && typeof cmd.ramp !== 'boolean') return no('tempo ramp must be true or false')
+  const ramp = cmd.ramp ?? s.tempoMap.find((e) => e.tick === cmd.tick)?.ramp ?? false
+  const ev: TempoEvent = ramp ? { tick: cmd.tick, bpm: cmd.bpm, ramp: true } : { tick: cmd.tick, bpm: cmd.bpm }
+  const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat(ev).sort((a, b) => a.tick - b.tick)
+  // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
+  // One snapshot-producing command, so a single undo restores tempo and clip positions together.
+  let before: TempoMap
+  let after: TempoMap
+  try {
+    before = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+    after = new TempoMap({ tempo: tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  } catch (e) {
+    return no(`tempo: ${(e as Error).message}`)
+  }
+  const tracks = s.tracks.map((t) => {
+    if (!t.clips?.some((c) => c.anchor === 'musical')) return t
+    return { ...t, clips: t.clips.map((c) => (c.anchor === 'musical' ? { ...c, start: locateAfterTempoChange(before, after, c.start, 'musical').sample } : c)) }
+  })
+  return { ...s, tempoMap, tracks }
+}
+
 type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
@@ -1323,21 +1432,7 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     }
     return { ...s, punch: { ...cmd.range } }
   }
-  if (cmd.op === 'setInserts') {
-    const p = chainProblem(cmd.inserts)
-    if (p) return no(p)
-    const k = newKeyProblem(s, cmd.target, cmd.inserts)
-    if (k) return no(k)
-    const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
-    const known = s.sources ?? []
-    const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
-    const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
-    if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
-    const t = findTrack(base, cmd.target)
-    if (!t) return no('no such track')
-    if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-    return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
-  }
+  if (cmd.op === 'setInserts') return runSetInserts(s, cmd)
   if (cmd.op === 'setMaster') {
     if (!isDb(cmd.gainDb)) return no('master gain out of range')
     return { ...s, master: { ...s.master, gainDb: cmd.gainDb } }
@@ -1347,24 +1442,7 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const { panLawDb: _old, ...master } = s.master
     return { ...s, master: cmd.panLawDb === DEFAULT_PAN_LAW_DB ? master : { ...master, panLawDb: cmd.panLawDb } }
   }
-  if (cmd.op === 'setTempo') {
-    const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
-    // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
-    // One snapshot-producing command, so a single undo restores tempo and clip positions together.
-    let before: TempoMap
-    let after: TempoMap
-    try {
-      before = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
-      after = new TempoMap({ tempo: tempoMap, sig: s.timeSigMap }, s.sampleRate)
-    } catch (e) {
-      return no(`tempo: ${(e as Error).message}`)
-    }
-    const tracks = s.tracks.map((t) => {
-      if (!t.clips?.some((c) => c.anchor === 'musical')) return t
-      return { ...t, clips: t.clips.map((c) => (c.anchor === 'musical' ? { ...c, start: locateAfterTempoChange(before, after, c.start, 'musical').sample } : c)) }
-    })
-    return { ...s, tempoMap, tracks }
-  }
+  if (cmd.op === 'setTempo') return runSetTempo(s, cmd)
   if (cmd.op === 'setTimeSig') {
     const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
     return { ...s, timeSigMap }
@@ -1791,9 +1869,77 @@ function runSurround(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMaste
   return mapTrack(s, t.id, (x) => ({ ...x, surroundPan: pan }))
 }
 
+/** IMM-objects: replaces the whole object/bed section (one undo step). null or an empty section removes the key. */
+function runSetObjectAudio(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setObjectAudio' }>): MusicSection | Refusal {
+  const { objectAudio: _old, ...rest } = s
+  if (cmd.objectAudio === null) return s.objectAudio === undefined ? s : (rest as MusicSection)
+  let next: ObjectAudioSection
+  try { next = parseObjectAudio(cmd.objectAudio) } catch (e) { return no(e instanceof ObjectAudioError ? e.message : 'object audio is invalid') }
+  const ids = new Set(s.tracks.map((t) => t.id))
+  for (const x of [...next.objects, ...next.beds]) if (!ids.has(x.trackId)) return no(`${x.name}: no such track`)
+  return isEmptyObjectAudio(next) ? (rest as MusicSection) : { ...s, objectAudio: next }
+}
+
+/** POST-ADR: replaces the whole ADR cue list. Cues may only reference takes the section holds. */
+function runSetAdr(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setAdr' }>): MusicSection | Refusal {
+  const { adr: _old, ...rest } = s
+  if (cmd.adr === null) return s.adr === undefined ? s : (rest as MusicSection)
+  let next: AdrSection
+  try { next = parseAdr(cmd.adr) } catch (e) { return no(e instanceof AdrError ? e.message : 'ADR cues are invalid') }
+  const takeIds = new Set((s.takes ?? []).map((t) => t.id))
+  for (const c of next.cues) for (const t of c.takeIds ?? []) if (!takeIds.has(t)) return no(`cue ${c.id}: no such take`)
+  return isEmptyAdr(next) ? (rest as MusicSection) : { ...s, adr: next }
+}
+
+/** POST-delivery: replaces the post cue sheet. */
+function runSetPostCueSheet(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPostCueSheet' }>): MusicSection | Refusal {
+  const { postCueSheet: _old, ...rest } = s
+  if (cmd.postCueSheet === null) return s.postCueSheet === undefined ? s : (rest as MusicSection)
+  let next: PostCueSheet
+  try { next = parsePostCueSheet(cmd.postCueSheet) } catch (e) { return no(e instanceof PostCueError ? e.message : 'The cue sheet is invalid') }
+  return next.cues.length === 0 && !next.title ? (rest as MusicSection) : { ...s, postCueSheet: next }
+}
+
+/** POST-conform: replaces the picture-change map. */
+function runSetPictureChange(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPictureChange' }>): MusicSection | Refusal {
+  const { pictureChange: _old, ...rest } = s
+  if (cmd.pictureChange === null) return s.pictureChange === undefined ? s : (rest as MusicSection)
+  let next: PictureChangeMap
+  try { next = parsePictureChangeMap(cmd.pictureChange) } catch (e) { return no(e instanceof DialogueConformError ? e.message : 'The picture changes are invalid') }
+  return isEmptyPictureChangeMap(next) ? (rest as MusicSection) : { ...s, pictureChange: next }
+}
+
+/** POST-spectral: replaces the spectral repair recipes; recipes must point at existing clips. */
+function runSetSpectral(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setSpectral' }>): MusicSection | Refusal {
+  const { spectral: _old, ...rest } = s
+  if (cmd.spectral === null) return s.spectral === undefined ? s : (rest as MusicSection)
+  let next: SpectralSection
+  try { next = parseSpectral(cmd.spectral) } catch (e) { return no(e instanceof SpectralRepairError ? e.message : 'The spectral repair is invalid') }
+  for (const r of next.recipes) {
+    const track = s.tracks.find((t) => t.id === r.trackId)
+    if (!track || !(track.clips ?? []).some((c) => c.id === r.clipId)) return no('A spectral repair points at a clip that is not in the project.')
+  }
+  return isEmptySpectral(next) ? (rest as MusicSection) : { ...s, spectral: next }
+}
+
+/** POST-conform: moves/trims clips per a previewed plan and removes the map (so it cannot be applied twice); one undo restores both. */
+function runConformDialogue(s: MusicSection, cmd: Extract<MusicCommand, { op: 'conformDialogue' }>): MusicSection | Refusal {
+  if (!Array.isArray(cmd.moves) || cmd.moves.length === 0 || cmd.moves.length > MUSIC_CAPS.clips) return no('There is nothing to conform.')
+  let tracks: MusicTrack[]
+  try { tracks = applyDialogueConform(s.tracks, cmd.moves) } catch (e) { return no(e instanceof DialogueConformError ? e.message : 'The conform plan is invalid') }
+  const { pictureChange: _old, ...rest } = s
+  return { ...(rest as MusicSection), tracks }
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
+  if (cmd.op === 'setObjectAudio') return runSetObjectAudio(s, cmd)
+  if (cmd.op === 'setAdr') return runSetAdr(s, cmd)
+  if (cmd.op === 'setPostCueSheet') return runSetPostCueSheet(s, cmd)
+  if (cmd.op === 'setPictureChange') return runSetPictureChange(s, cmd)
+  if (cmd.op === 'setSpectral') return runSetSpectral(s, cmd)
+  if (cmd.op === 'conformDialogue') return runConformDialogue(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)

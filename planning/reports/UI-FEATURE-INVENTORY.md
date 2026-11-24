@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 561
-- menuEntries: 259
-- withShortcut: 138
-- localShortcuts: 158
-- commandSearchOnly: 310
+- commands: 589
+- menuEntries: 260
+- withShortcut: 140
+- localShortcuts: 159
+- commandSearchOnly: 337
 - dynamicMenus: 4
 - keyConflictsSameScope: 15
 
@@ -145,6 +145,11 @@ New features must be added to the registry (so they appear here, in menus and in
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| ADR cues… | music.adrCues | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › ADR cues… (Labs: ADR cues) |
+| Spot sound effects… | music.sfxSpotting | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Spot sound effects… (Labs: SFX spotting) |
+| Conform dialogue to picture change… | music.dialogueConform | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Conform dialogue to picture change… (Labs: Dialogue conform) |
+| Post cue sheet… | music.postCueSheet | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Post cue sheet… (Labs: Post cue sheet) |
+| Spectral repair… | music.spectralRepair | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | A | Ctrl K › Spectral repair… (Labs: Spectral repair) |
 | Console: Mixing | music.consoleMixing | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Recording | music.consoleRecording | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Console: Mastering | music.consoleMastering | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -154,6 +159,16 @@ New features must be added to the registry (so they appear here, in menus and in
 | Copy mixer strip settings | music.mixerCopySettings | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Paste mixer strip settings | music.mixerPasteSettings | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Paste special to mixer strips… | music.mixerPasteSpecial | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Reset clip indicators | music.mixerResetClips | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clear loudness history | music.loudnessHistoryClear | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Show routing overview | music.routingOverview | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clear bus highlight | music.routingHighlightClear | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Folder from selected mixer strips | music.mixerFolderFromSelection | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Ungroup mixer folder | music.mixerUngroupFolder | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Show groups overview | music.mixerGroupOverview | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Fullscreen mixer | music.mixerFullscreen | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Reference comparison | music.mixerReferenceCompare | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Sidechain key… | music.mixerSidechain | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Move effect earlier | music.fxMoveEarlier | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Move effect later | music.fxMoveLater | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save mix snapshot | music.mixSnapshotSave | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
@@ -161,6 +176,17 @@ New features must be added to the registry (so they appear here, in menus and in
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
+| Notes | notes.togglePanel | Tools > Notes |  | global | unlocked, workspace:montage, project-writable | shared | P | Menu: Tools > Notes |
+| New Notes document | notes.newNotes | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| New Lyrics document | notes.newLyrics | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Lyrics: Insert current time | notes.insertCurrentTime | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Track notes… | notes.trackNotes | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Track note badges | notes.toggleBadges | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Notes lane | notes.toggleLane | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Add timeline note | notes.addTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage, project-writable | shared | A | Ctrl K only |
+| Jump to next timeline note | notes.nextTimelineNote | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| All notes | notes.allNotes | Ctrl K only |  | global | unlocked, workspace:montage | shared | A | Ctrl K only |
+| Note on clip… | notes.clipNote | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | shared | A | Timeline (keyboard) |
 | Preset browser… | fx.openPresetBrowser | Tools > Preset browser… |  | global | unlocked, workspace:montage | shared | A | Menu: Tools > Preset browser… |
 
 ### Edit
@@ -330,6 +356,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Toggle document chord track | documents.toggleChordTrack | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Insert document section link | documents.insertSectionLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Insert document chord link | documents.insertChordLink | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
+| Documents writing mode | documents.writingMode | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Toggle document inspector | documents.toggleInspector | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Sync document chords to arrangement | documents.syncChordMarkers | Ctrl K only |  | global | unlocked, project-writable | shared | A | Ctrl K only |
 | Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked | shared | P | Studio bar page pill |
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
@@ -404,8 +432,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music loop on/off | music.loopToggle | Ctrl K only | `L` | music | unlocked, studio:music+combined | music | P | Music transport |
 | Music playhead back one beat | music.locateBack | Ctrl K only | `Left` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Music playhead forward one beat | music.locateForward | Ctrl K only | `Right` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
-| Music playhead to start | music.toStart | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
-| Record MIDI on the selected track | music.record | Edit > Playback > Record MIDI on the selected track |  | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
+| Music playhead to start | music.toStart | Ctrl K only | `Home` | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
+| Record MIDI on the selected track | music.record | Edit > Playback > Record MIDI on the selected track | `R` | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
 | Set punch-in at playhead | music.punchIn | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Set punch-out at playhead | music.punchOut | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Punch on/off | music.punchToggle | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
@@ -641,7 +669,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 310 of 561 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 337 of 589 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.conform (Library: Conform to originals...)
   - library.favorite (Library: Favourite selection)
@@ -712,6 +740,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - documents.toggleChordTrack (Toggle document chord track)
   - documents.insertSectionLink (Insert document section link)
   - documents.insertChordLink (Insert document chord link)
+  - documents.writingMode (Documents writing mode)
+  - documents.toggleInspector (Toggle document inspector)
   - documents.syncChordMarkers (Sync document chords to arrangement)
   - image.editIn (Edit in Image Studio)
   - workspace.image (Image)
@@ -747,6 +777,11 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.lowLatencyRecord (Low-latency recording)
   - music.recordSource (Record source…)
   - music.controllerMapping (Controller mapping…)
+  - music.adrCues (ADR cues…)
+  - music.sfxSpotting (Spot sound effects…)
+  - music.dialogueConform (Conform dialogue to picture change…)
+  - music.postCueSheet (Post cue sheet…)
+  - music.spectralRepair (Spectral repair…)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
@@ -784,6 +819,16 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.mixerCopySettings (Copy mixer strip settings)
   - music.mixerPasteSettings (Paste mixer strip settings)
   - music.mixerPasteSpecial (Paste special to mixer strips…)
+  - music.mixerResetClips (Reset clip indicators)
+  - music.loudnessHistoryClear (Clear loudness history)
+  - music.routingOverview (Show routing overview)
+  - music.routingHighlightClear (Clear bus highlight)
+  - music.mixerFolderFromSelection (Folder from selected mixer strips)
+  - music.mixerUngroupFolder (Ungroup mixer folder)
+  - music.mixerGroupOverview (Show groups overview)
+  - music.mixerFullscreen (Fullscreen mixer)
+  - music.mixerReferenceCompare (Reference comparison)
+  - music.mixerSidechain (Sidechain key…)
   - music.modulation (Modulation…)
   - music.modulatePicture (Modulate picture…)
   - expr.edit (Edit expression…)
@@ -870,6 +915,16 @@ New features must be added to the registry (so they appear here, in menus and in
   - nodecomp.addMerge (Node view: Add merge node)
   - nodecomp.toggleSelected (Node view: Enable/disable selected node)
   - nodecomp.backToLayers (Node view: Back to layers)
+  - notes.newNotes (New Notes document)
+  - notes.newLyrics (New Lyrics document)
+  - notes.insertCurrentTime (Lyrics: Insert current time)
+  - notes.trackNotes (Track notes…)
+  - notes.toggleBadges (Track note badges)
+  - notes.toggleLane (Notes lane)
+  - notes.addTimelineNote (Add timeline note)
+  - notes.nextTimelineNote (Jump to next timeline note)
+  - notes.allNotes (All notes)
+  - notes.clipNote (Note on clip…)
   - search.everything (Search everything…)
   - podcast.open (Podcast interview...)
   - text.cutTranscriptSelection (Cut selected words)
@@ -977,4 +1032,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Music Studio lower-panel Session tab (clip launcher; no command id yet; ClipLauncherPanel: scenes × tracks, Launch timing, follow, scene rename; live launch deferred; help docs/help/music/clip-launcher.md), Music inspector Expression map section (articulations, keyswitch/CC, layered output notes; help docs/help/music/expression-maps.md), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

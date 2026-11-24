@@ -613,9 +613,59 @@ h3:first-child {
 .music-workspace > * { flex-shrink: 0; min-width: 0; }
 .music-status { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--surface-transport); }
 .music-status .music-status-text { font-weight: 600; }
-.music-status[data-state='ready'] .music-status-text { color: var(--accent-2); }
+/* Ready is healthy (not a warning): use --ok; --accent-2 (Mirage coral) read as a warning on owner shot 8. */
+.music-status[data-state='ready'] .music-status-text { color: var(--ok, var(--accent)); }
 .music-status[data-state='unavailable'] .music-status-text { color: var(--muted); }
 .music-status .music-status-song { color: var(--muted); margin-left: auto; }
+/* POST-ADR cue list (Labs: ADR cues) */
+.adr-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.adr-toolbar, .adr-loop-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.adr-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.adr-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adr-row { display: grid; grid-template-columns: 110px 140px 1fr 160px; gap: 8px; align-items: center; min-height: 28px; padding: 4px 8px; font-size: 13px; cursor: pointer; }
+.adr-row.is-selected { background: var(--accent-soft); }
+.adr-tc, .adr-status { color: var(--muted); font-variant-numeric: tabular-nums; }
+.adr-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adr-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+.adr-rec { font-weight: 600; }
+.dconf-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.dconf-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.dconf-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.dconf-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 6px 8px; }
+.dconf-kind { min-width: 70px; font-size: 13px; font-weight: 600; }
+.dconf-tracks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.dconf-tracks legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+.dconf-preview { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.dconf-h { margin: 4px 0 0; font-size: 13px; }
+.spectral-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.spectral-head { display: flex; justify-content: flex-end; }
+.spectral-toolbar, .spectral-fields, .spectral-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.spectral-canvas { width: 100%; max-width: 640px; height: auto; aspect-ratio: 8 / 3; border: 1px solid var(--border); border-radius: 6px; cursor: crosshair; background: #000; }
+.spectral-list { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.spectral-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; font-size: 13px; }
+.dconf-move { display: flex; flex-wrap: wrap; gap: 4px 12px; min-height: 24px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dconf-move.is-review { color: var(--muted); }
+.dconf-clip { font-weight: 600; }
+.pcue-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.pcue-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.pcue-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.pcue-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.pcue-row > :first-child { flex: 1 1 auto; justify-content: flex-start; text-align: left; font-variant-numeric: tabular-nums; }
+.pcue-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; }
+.pcue-edit legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+.pcue-export { display: flex; flex-wrap: wrap; gap: 8px; }
+.sfx-body { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.sfx-toolbar, .sfx-search, .sfx-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.sfx-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.sfx-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sfx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 28px; padding: 4px 8px; font-size: 13px; cursor: pointer; }
+.sfx-row.is-selected { background: var(--accent-soft); }
+.sfx-tc, .sfx-license { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sfx-name { flex: 1 1 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sfx-placed { display: inline-flex; gap: 8px; align-items: center; }
+.sfx-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+@media (prefers-reduced-motion: no-preference) { .adr-rec { animation: adr-pulse 1.2s ease-in-out infinite; } }
+@keyframes adr-pulse { 50% { opacity: 0.55; } }
 /* UX-music-layout-proportions: status is a slim bottom bar; arrangement + editor left, mixer docked right (Main.png). */
 .music-workspace { overflow: hidden; }
 .music-workspace > .music-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
@@ -2302,6 +2352,15 @@ button.primary {
 /* A wrong try shakes the entry (the PIN dots, or the password field), not the whole keypad. */
 .lock-box .shake .login-form {
   animation: shake 0.35s;
+}
+:root[data-motion='reduce'] .lock-box .shake .login-form,
+:root[data-reduce-motion='true'] .lock-box .shake .login-form {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']):not([data-reduce-motion='false']) .lock-box .shake .login-form {
+    animation: none;
+  }
 }
 .lock-box > div:not(.lock-icon):not(.brand) {
   width: 100%;
@@ -5562,9 +5621,10 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 }
 .tl-overview-toggle {
   flex: none;
-  font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
+  font-size: max(12px, var(--font-xs));
   padding: 0 6px;
-  min-height: 16px;
+  min-width: var(--hit-target-min);
+  min-height: var(--hit-target-min);
   color: var(--text-dim, inherit);
   background: transparent;
   border: 1px solid var(--border, transparent);
@@ -5753,7 +5813,9 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
   padding: 0 4px;
   font-size: var(--font-sm);
   line-height: 18px;
-  min-width: 18px;
+  min-width: var(--hit-target-min);
+  min-height: var(--hit-target-min);
+  box-sizing: border-box;
 }
 .splitter {
   background: var(--border);
@@ -6538,12 +6600,12 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
 }
 .nodecomp-kind {
   fill: var(--muted);
-  font-size: 9px;
+  font-size: 9px; /* design-check-allow: node graph SVG caption, fixed to the node box size */
   text-transform: uppercase;
 }
 .nodecomp-name {
   fill: var(--text);
-  font-size: 11px;
+  font-size: 11px; /* design-check-allow: node graph SVG label, fixed to the node box size */
 }
 .nodecomp-actions {
   display: flex;
@@ -9558,6 +9620,112 @@ html:has(.onb-screen) body {
   border-left: 1px solid var(--border);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35); /* design-check-allow: legacy literal with no token yet */
 }
+/* NOTES-panel: Notes beside the studio (Help/AI pattern). Undocked = fixed box (FloatingPanel sets left/top/size). */
+.notes-panel {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  z-index: 148;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 100vw);
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+}
+/*
+ * FIX-NOTES-panel-review #5/#6/#17: docked Notes is a column of the app grid, so the studio (timeline, preview, mixer strip)
+ * narrows by the panel width instead of being covered, and the panel starts right below the studio bar and ends above the
+ * status strip. Width scales on very wide windows (notesPanelWidth in store/notesPanel.ts: clamp 380–520 px, 10 vw).
+ * Beside an open AI panel (fixed, right) a third column keeps the room it covers.
+ */
+.app {
+  --notes-w: min(clamp(380px, 10vw, 520px), 100vw);
+  --notes-ai-w: min(380px, 100vw);
+}
+.app[data-notes-docked] {
+  grid-template-columns: minmax(0, 1fr) var(--notes-w);
+}
+.app[data-notes-docked='beside-assistant'] {
+  grid-template-columns: minmax(0, 1fr) var(--notes-w) var(--notes-ai-w);
+}
+.app[data-notes-docked] > .header,
+.app[data-notes-docked] > .status-strip {
+  grid-column: 1 / -1;
+}
+.notes-panel.notes-panel-docked {
+  position: relative;
+  inset: auto;
+  grid-row: 2;
+  grid-column: 2;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.notes-panel.notes-panel-float {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  z-index: 150;
+}
+.notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.notes-head h2 {
+  margin: 0;
+  font-size: var(--font-lg);
+}
+.notes-head .spacer {
+  flex: 1;
+}
+.notes-create {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 0;
+}
+.notes-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 12px;
+}
+.notes-doc-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.notes-editor textarea {
+  width: 100%;
+  min-height: 240px;
+  resize: vertical;
+}
+.notes-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.notes-doc-row {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.notes-doc-row-name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-empty {
+  color: var(--muted);
+}
 .assistant-chatbar {
   display: flex;
   align-items: center;
@@ -10235,19 +10403,22 @@ html:has(.onb-screen) body {
   flex: 1;
 }
 
-/* Reduced motion: chosen in setup, or Windows' "Animation effects" off unless set to full. */
+/* Reduced motion: Accessibility Always reduce (data-reduce-motion) and App ui.motion (data-motion) share this blanket. */
 :root[data-motion='reduce'] *,
 :root[data-motion='reduce'] *::before,
-:root[data-motion='reduce'] *::after {
+:root[data-motion='reduce'] *::after,
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion='full']) *,
-  :root:not([data-motion='full']) *::before,
-  :root:not([data-motion='full']) *::after {
+  :root:not([data-motion='full']):not([data-reduce-motion='false']) *,
+  :root:not([data-motion='full']):not([data-reduce-motion='false']) *::before,
+  :root:not([data-motion='full']):not([data-reduce-motion='false']) *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -12415,7 +12586,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .kf-handle { cursor: grab; }
 .kf-lane { flex: none; border-top: 1px solid var(--border); background: var(--panel); overflow: hidden; }
 .kf-head { display: flex; align-items: center; gap: 8px; padding-right: 8px; overflow: hidden; font-size: var(--font-xs); }
-.kf-head .icon-btn, .kf-head button { min-height: 0; height: 16px; padding: 0 4px; line-height: 1; }
+.kf-head .icon-btn, .kf-head button { min-width: var(--hit-target-min); min-height: var(--hit-target-min); height: auto; padding: 0 4px; line-height: 1; box-sizing: border-box; }
 .kf-head-label { display: flex; align-items: center; gap: 4px; flex: none; overflow: hidden; white-space: nowrap; }
 .kf-head-info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kf-note { color: var(--danger); }

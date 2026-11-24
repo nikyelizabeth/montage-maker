@@ -27,6 +27,7 @@ import { MonitorRecordIndicator } from './music/MonitorRecordIndicator'
 import { CaptureRecordIndicator } from './CaptureRecordIndicator'
 import { useWindowChrome } from '../store/windowChrome'
 import { usePlayerQueue } from '../store/player'
+import { useNotesPanel } from '../store/notesPanel'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
 import { projectSaveStatus, type SaveStatus } from './headerSaveStatus'
@@ -35,6 +36,7 @@ import { resolveHeaderTools } from './headerTools'
 import { buildHeaderOverflowMore } from './headerOverflow'
 import {
   HeaderAiButton,
+  HeaderNotesButton,
   HeaderModeSwitch,
   HeaderMontageStudioBar,
   HeaderMusicStudioBar,
@@ -320,8 +322,11 @@ export function Header(p: Props): React.JSX.Element {
     studio: musicBarOn ? 'music' : barStudio,
     assistant: !!p.assistantShown,
     nameWidth,
-    song
+    song,
+    // Notes is hidden while the project is locked (`canRename` is false exactly then).
+    notes: !!p.canRename
   })
+  const notesPanelState = useNotesPanel()
   const barMore: MenuItem[] = [
     ...(!barFit.mode && barStudio !== 'music'
       ? [
@@ -332,10 +337,22 @@ export function Header(p: Props): React.JSX.Element {
     // POLISH-B5: when the song-bar fit moves AI off the bar, keep it reachable from More.
     ...(barFit.overflow.includes('assistant') && p.assistantShown
       ? [{ label: 'AI', checked: !!p.assistantOpen, onSelect: () => p.onAssistant?.() } as MenuItem]
-      : [])
+      : []),
+    // FIX-NOTES-panel-review: the tight song-loaded Music Video bar moves Notes into More instead of dropping TIMECODE.
+    ...(barFit.overflow.includes('notes')
+      ? [{ label: 'Notes', checked: notesPanelState.open, onSelect: () => void runCommand('notes.togglePanel') } as MenuItem]
+      : []),
+    // OWNER-ui-fixes-mixer-studio: Save/Import/Text/Effects/Mixer that do not fit the Advanced bar stay in More.
+    ...buildHeaderOverflowMore([], p.mode, p.onMode, p.onEstimate, p.assistantOpen, p.onAssistant, layout.toolsOverflow, tools)
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
+  // FIX-NOTES-panel-review #1: the Notes button is Primary on the Video, Music and Music Video bars at every width (budgeted
+  // by studioBarLayout); it is also reachable from Tools > Notes and Ctrl K. Hidden while the project is locked.
+  const notesButton = barFit.notes ? <HeaderNotesButton open={notesPanelState.open} /> : null
   const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
+  const advancedToolRow = (
+    <HeaderToolRow row={2} layoutToolsRow={layout.toolsRow} tools={tools} layoutTools={layout.tools} layoutToolLabels={layout.toolLabels} />
+  )
   const studioBar = (
     <HeaderMontageStudioBar
       pagePill={pagePillNull}
@@ -355,8 +372,11 @@ export function Header(p: Props): React.JSX.Element {
       modeSwitch={modeSwitch}
       barMore={barMore}
       aiButton={aiButton}
+      notesButton={notesButton}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
+      toolRow={advancedToolRow}
+      layoutToolsLen={layout.tools.length}
     />
   )
   const playerQ = usePlayerQueue()
@@ -373,6 +393,7 @@ export function Header(p: Props): React.JSX.Element {
       project={p.project}
       width={width}
       aiButton={aiButton}
+      notesButton={notesButton}
       undoLabel={p.undoLabel}
       redoLabel={p.redoLabel}
     />

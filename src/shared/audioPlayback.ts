@@ -20,6 +20,7 @@ import { convIrState, sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 import { parseSurroundPan, planSpatialProcessing } from './music/surroundPan'
+import { planObjectRender } from './music/objectAudio'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -121,32 +122,21 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     const src = pos.get(e.from)
     if (src !== undefined && src < (pos.get(e.to) ?? -1)) keyAt.set(`${e.to}\u0000${e.pos}`, src)
   }
-  // EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track (any
-  // track for the master, which plays after all of them). Insert targets carry the chain position (and parameter + range).
-  const followOf = new Map<string, GraphFollow[]>()
-  for (const f of (section as { followers?: readonly EngineFollower[] }).followers ?? []) {
-    const src = pos.get(f.source)
-    if (src === undefined || (f.target !== 'master' && src >= (pos.get(f.target) ?? -1))) continue
-    const list = followOf.get(f.target) ?? []
-    if (list.length >= MAX_FOLLOW_PER_TRACK) continue
-    const prop = f.prop === 'pan' ? 1 : f.prop === 'insertMix' ? 2 : f.prop === 'insertParam' ? 3 : 0
-    if (prop >= 2 && (f.pos === undefined || f.pos < 0)) continue
-    if (prop === 3 && (f.param === undefined || f.param < 0 || f.min === undefined || f.max === undefined)) continue
-    list.push({
-      from: src, prop, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi,
-      ...(prop >= 2 ? { pos: f.pos } : {}),
-      ...(prop === 3 ? { param: f.param, min: f.min, max: f.max, log: f.log === true } : {})
-    })
-    followOf.set(f.target, list)
-  }
+  const followOf = graphFollowers(section, pos)
   // R12b: a surround master sends its format and every valid track panner; a stereo/mono/unset master reads no panner data,
   // so its graph text is exactly as before. Invalid stored panner data plays at the default (the engine's default too).
   const spatial = planSpatialProcessing(section.master.format, ordered.map((t) => ({ id: t.id, channels: 2, surroundPan: t.surroundPan })))
   const panOf = (t: MusicTrack): { surroundPan: ReturnType<typeof parseSurroundPan> } | Record<string, never> =>
     spatial.spatial && t.surroundPan !== undefined && OUTPUT_TRACK_TYPES.includes(t.type) && !spatial.invalid.includes(t.id) ? { surroundPan: parseSurroundPan(t.surroundPan) } : {}
+  // IMM-objects: only a wide master with at least one object fed by a graph output track loads the object stage; otherwise the
+  // graph text is exactly as before. Objects whose track is missing / not an output track are skipped (they play nothing).
+  const outputIds = new Set(ordered.filter((t) => OUTPUT_TRACK_TYPES.includes(t.type)).map((t) => t.id))
+  const objectPlan = planObjectRender(section.master.format, section.objectAudio, (id) => (outputIds.has(id) ? 2 : undefined))
+  const objects = spatial.spatial && objectPlan.active ? (section.objectAudio?.objects ?? []).filter((o) => objectPlan.matrices.has(o.id)).map((o) => ({ id: o.id, track: o.trackId, azimuth: o.azimuth, elevation: o.elevation, distance: o.distance, size: o.size, gainDb: o.gainDb })) : []
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(objects.length > 0 ? { objects } : {}),
     ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts, irOf) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
@@ -182,33 +172,61 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
       ...(followOf.has(t.id) ? { follow: followOf.get(t.id) } : {}),
       ...panOf(t),
-      clips: t.type !== 'audio'
-        ? []
-        : trackComp(section, t.id) !== undefined
-          // DAW-CARRY-3e: a track with a comp plays the comp (ordinary overlapping clips); its take sources are `music` sources.
-          ? compToClips((section.takes ?? []) as CompTakeInput[], trackComp(section, t.id) as CompInput, (sourceId) => handleOf(mediaKey({ kind: 'music', id: sourceId })))
-          : (t.clips ?? []).flatMap((c): MusicClipInput[] => {
-            const handle = handleOf(mediaKey(c.media))
-            if (handle === undefined) return []
-            return [{
-              id: c.id,
-              startSample: c.start,
-              lengthSamples: c.length,
-              source: {
-                kind: 'audio',
-                handle,
-                offset: c.sourceStart,
-                gain: dbToGain(c.gainDb),
-                // Labs crossfade shapes (equalPower) reach live/export via clipSourceFadeFields.
-                ...clipSourceFadeFields(c),
-                // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
-                ...envOf(c)
-              }
-            }]
-          })
+      clips: graphClipsOf(section, t, handleOf)
       }
     })
   })
+}
+
+/** The graph clips of one track: none for non-audio tracks, the comp for a comped track, else its loaded clips. */
+function graphClipsOf(section: MusicSection, t: MusicTrack, handleOf: (key: string) => number | undefined): MusicClipInput[] {
+  if (t.type !== 'audio') return []
+  const comp = trackComp(section, t.id)
+  // DAW-CARRY-3e: a track with a comp plays the comp (ordinary overlapping clips); its take sources are `music` sources.
+  if (comp !== undefined) return compToClips((section.takes ?? []) as CompTakeInput[], comp as CompInput, (sourceId) => handleOf(mediaKey({ kind: 'music', id: sourceId })))
+  return (t.clips ?? []).flatMap((c): MusicClipInput[] => {
+    const handle = handleOf(mediaKey(c.media))
+    if (handle === undefined) return []
+    return [{
+      id: c.id,
+      startSample: c.start,
+      lengthSamples: c.length,
+      source: {
+        kind: 'audio',
+        handle,
+        offset: c.sourceStart,
+        gain: dbToGain(c.gainDb),
+        // Labs crossfade shapes (equalPower) reach live/export via clipSourceFadeFields.
+        ...clipSourceFadeFields(c),
+        // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
+        ...envOf(c)
+      }
+    }]
+  })
+}
+
+/**
+ * EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track (any
+ * track for the master, which plays after all of them). Insert targets carry the chain position (and parameter + range).
+ */
+function graphFollowers(section: MusicSection, pos: Map<string, number>): Map<string, GraphFollow[]> {
+  const followOf = new Map<string, GraphFollow[]>()
+  for (const f of (section as { followers?: readonly EngineFollower[] }).followers ?? []) {
+    const src = pos.get(f.source)
+    if (src === undefined || (f.target !== 'master' && src >= (pos.get(f.target) ?? -1))) continue
+    const list = followOf.get(f.target) ?? []
+    if (list.length >= MAX_FOLLOW_PER_TRACK) continue
+    const prop = f.prop === 'pan' ? 1 : f.prop === 'insertMix' ? 2 : f.prop === 'insertParam' ? 3 : 0
+    if (prop >= 2 && (f.pos === undefined || f.pos < 0)) continue
+    if (prop === 3 && (f.param === undefined || f.param < 0 || f.min === undefined || f.max === undefined)) continue
+    list.push({
+      from: src, prop, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi,
+      ...(prop >= 2 ? { pos: f.pos } : {}),
+      ...(prop === 3 ? { param: f.param, min: f.min, max: f.max, log: f.log === true } : {})
+    })
+    followOf.set(f.target, list)
+  }
+  return followOf
 }
 
 /**

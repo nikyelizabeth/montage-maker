@@ -14,8 +14,19 @@ import {
   type DrumCursor,
 } from '../../../../shared/music/drumPattern'
 import { musicCommand } from '../../store/musicEdits'
-import { Button, Select } from '../../ui'
+import { Button, Notice, Popover, Select } from '../../ui'
+import { EmptyState } from '../EmptyState'
+import type { EmptyModel } from '../../../../shared/emptyStates'
 import './DrumEditor.css'
+
+const DRUM_EMPTY: EmptyModel = {
+  id: 'music-drum',
+  icon: '🥁',
+  title: 'No drum pattern yet',
+  text: 'Create a pattern, add kick / snare / hat rows, then switch steps on. Convert to a MIDI clip when you want it to play on the drum track.',
+  srText: 'No drum patterns yet. Create one, then add rows and switch on steps.',
+  actions: [{ id: 'new-pattern', label: 'New drum pattern', title: 'Create an empty 16-step drum pattern', primary: true }]
+}
 
 /** DAW-D12b cp3: drum rack step editor. Every edit is one command (one undo step, named by the command). Pure rules live in drumPattern.ts. */
 const uid = (): string => crypto.randomUUID()
@@ -92,7 +103,7 @@ export function DrumEditor({ section }: { section: MusicSection }): React.JSX.El
 
   return (
     <section className="drum-editor" data-testid="drum-editor" aria-label="Drum rack">
-      <div className="arr-toolbar">
+      <div className="arr-toolbar drum-editor-head">
         <h3 className="music-section-title">Drum rack</h3>
         {!drumTrack && <Button data-testid="drum-add-track" onClick={() => run({ op: 'addDrumTrack', id: uid(), name: 'Drums' })}>Add drum track</Button>}
         <Button data-testid="drum-new-pattern" onClick={newPattern}>New drum pattern</Button>
@@ -119,15 +130,29 @@ export function DrumEditor({ section }: { section: MusicSection }): React.JSX.El
         )}
         {pattern && <Button data-testid="drum-convert" disabled={!drumTrack || hits === 0} title={drumTrack ? `Places ${repeat} cycle${repeat === 1 ? '' : 's'} at the end of the drum track` : 'Add a drum track first'} onClick={convert}>Convert to MIDI clip</Button>}
         {drumTrack && <Button data-testid="drum-consolidate" title="Merge touching clips of the same pattern" onClick={() => run({ op: 'consolidateDrumClips', trackId: drumTrack.id })}>Consolidate clips</Button>}
+        <Popover label="Drum rack keyboard" trigger={<span aria-hidden="true">i</span>} testId="drum-keys-info">
+          <p data-testid="drum-keys">Arrows move the step. Space switches it on or off. Shift+Up or Shift+Down sets velocity. R cycles ratchet 1 to 4. P cycles probability 0, 25, 50, 75, 100 percent.</p>
+        </Popover>
       </div>
-      <p className="muted small">Pattern playback is not available yet. Convert a pattern to a MIDI clip on the drum track; the clip plays like any MIDI clip.</p>
+      <Notice tone="neutral" testId="drum-playback-unfinished">
+        Pattern playback is not available yet. Convert a pattern to a MIDI clip on the drum track; the clip plays like any MIDI clip. There is no Play pattern control until that lands.
+      </Notice>
       {problem && <p role="alert" data-testid="drum-error">{problem}</p>}
-      {!pattern && <p className="muted" data-testid="drum-empty">No drum patterns yet. Create one, then add rows and switch on steps.</p>}
+      {!pattern && (
+        <EmptyState model={DRUM_EMPTY} compact handlers={{ 'new-pattern': newPattern }} />
+      )}
       {pattern && rows.length === 0 && <p className="muted" data-testid="drum-no-rows">This pattern has no rows. Add a kick, snare or hat above.</p>}
       {pattern && rows.length > 0 && (
         <>
-          <p className="muted small" data-testid="drum-keys">Arrows move the step. Space switches it on or off. Shift+Up or Shift+Down sets velocity. R cycles ratchet 1 to 4. P cycles probability 0, 25, 50, 75, 100 percent.</p>
-          <div ref={grid} className="drum-grid" data-testid="drum-grid" role="grid" aria-label="Drum steps" onKeyDown={keyDown}>
+          <div
+            ref={grid}
+            className="drum-grid"
+            data-testid="drum-grid"
+            role="grid"
+            aria-label="Drum steps"
+            style={{ ['--drum-steps' as string]: String(pattern.length) }}
+            onKeyDown={keyDown}
+          >
             {rows.map((row, r) => (
               <div className="drum-row" role="row" key={row.id}>
                 <span className="drum-row-name" role="rowheader">{row.name}</span>

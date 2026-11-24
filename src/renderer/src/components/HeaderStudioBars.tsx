@@ -230,8 +230,24 @@ export function HeaderAiButton({ shown, open, onClick }: AiButtonProps): React.J
   )
 }
 
+/** NOTES-panel: the one beginner Notes button (Primary) on the Video, Music and Music Video bars; runs `notes.togglePanel`. */
+export function HeaderNotesButton({ open }: { open: boolean }): React.JSX.Element {
+  return (
+    <Button
+      kind="primary"
+      className="notes-btn"
+      selected={open}
+      data-testid="notes-btn"
+      title={open ? 'Close Notes' : 'Notes and lyrics for this project'}
+      onClick={() => void runCommand('notes.togglePanel')}
+    >
+      Notes
+    </Button>
+  )
+}
+
 /** U1: draw the action cluster in the one shared order (switch, estimate, Export, More, AI) on every studio bar. */
-function renderStudioBarActions(shown: Record<StudioBarAction, boolean>, nodes: Record<StudioBarAction, React.ReactNode>): React.JSX.Element {
+function renderStudioBarActions(shown: Partial<Record<StudioBarAction, boolean>>, nodes: Partial<Record<StudioBarAction, React.ReactNode>>): React.JSX.Element {
   return (
     <>
       {studioBarActions(shown).map((a) => (
@@ -287,8 +303,12 @@ export function HeaderMontageStudioBar(p: {
   modeSwitch: React.ReactNode
   barMore: MenuItem[]
   aiButton: React.ReactNode
+  notesButton?: React.ReactNode
   undoLabel?: string | null
   redoLabel?: string | null
+  /** OWNER-ui-fixes-mixer-studio: same Save/Import/Text/Effects/Mixer cluster as Quick (shared HeaderToolRow). */
+  toolRow?: React.ReactNode
+  layoutToolsLen?: number
 }): React.JSX.Element {
   // B2 (ADR-001): a studio with a registered descriptor (Music Video) declares its bar slots; Video has none yet (G2) and
   // keeps today's bar: spacer before the name, no centre transport, Export = file.export.
@@ -312,9 +332,12 @@ export function HeaderMontageStudioBar(p: {
       )}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
+      {p.toolRow && (p.layoutToolsLen ?? 0) > 0 ? <span className="header-divider" aria-hidden /> : null}
+      {p.toolRow}
       {renderStudioBarActions(
-        { mode: p.barFit.mode, estimate: p.barFit.estimate, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
+        { mode: p.barFit.mode, estimate: p.barFit.estimate, notes: !!p.notesButton, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
         {
+          notes: p.notesButton,
           mode: p.modeSwitch,
           estimate: (
             <span className="studio-estimate" data-testid="studio-estimate">
@@ -351,6 +374,7 @@ export function HeaderMusicStudioBar(p: {
   project: Project
   width: number
   aiButton: React.ReactNode
+  notesButton?: React.ReactNode
   undoLabel?: string | null
   redoLabel?: string | null
 }): React.JSX.Element {
@@ -387,6 +411,7 @@ export function HeaderMusicStudioBar(p: {
           </Button>
         ))}
       </nav>
+      {p.notesButton}
       {p.barFit.exportBtn && (
         <Button kind="primary" className="studio-export-btn" data-testid="export-mix-btn" title="Mix the arrangement to an audio file" onClick={() => void runCommand('music.exportWav')}>
           Export mix

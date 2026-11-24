@@ -23,6 +23,11 @@ import { TransportBar } from './TransportBar'
 import { useTrackCommands } from './useTrackCommands'
 import { PluginEditorsList } from './PluginEditorsList'
 import { LoopBrowserHost } from './LoopBrowserHost'
+import { AdrCueHost } from './AdrCuePanel'
+import { SfxSpottingHost } from './SfxSpottingPanel'
+import { DialogueConformHost } from './DialogueConformPanel'
+import { SpectralRepairHost } from './SpectralRepairPanel'
+import { PostCueSheetHost } from './PostCueSheetPanel'
 import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -399,6 +404,11 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         )}
       </div>
       <LoopBrowserHost />
+      <AdrCueHost />
+      <SfxSpottingHost />
+      <DialogueConformHost />
+      <SpectralRepairHost />
+      <PostCueSheetHost />
     </div>
   )
 }

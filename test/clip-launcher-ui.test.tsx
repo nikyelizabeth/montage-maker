@@ -68,7 +68,7 @@ const launcher = () => (music() as unknown as { launcher?: { scenes: { id: strin
 
 test('no clips: honest empty state, nothing to launch', () => {
   load(false)
-  assert.equal(q('[data-testid="launcher-empty"]').length, 1)
+  assert.equal(q('[data-testid="empty-music-session"]').length, 1)
   assert.equal(q('[data-testid="launcher-add-scene"]').length, 0)
 })
 

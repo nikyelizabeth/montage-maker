@@ -39,6 +39,7 @@
 #include "Pdc.h"
 #include "PluginHandoff.h"
 #include "SurroundPanner.h"
+#include "ObjectRenderer.h"
 #if MM_HAS_MXCSR
  #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
 #endif
@@ -340,6 +341,11 @@ struct Track
     bool routed = false;   // any of the above or sends or folderGain != 1: takes the routed path (plain graphs stay bit-exact)
     float folderGain = 1.0f; // product of the folder ancestors' gains, fixed for the life of the graph
     mmsurround::Pan surroundPan; // R12b base panner settings (sanitised); used only when Graph::masterFormat != 0
+    // IMM-objects (protocol 45): the objects this track feeds, as finished matrices (control side, Controller::setGraph; immutable
+    // with the graph, the audio thread only reads them). A track with objects reaches the wide master ONLY through them (its own
+    // surroundPan term is skipped, so the signal is never doubled). Empty = the track behaves exactly as before.
+    struct ObjectTerm { int dests = 0; double gains[mmsurround::kMaxGains] {}; };
+    std::vector<ObjectTerm> objects;
     std::vector<SendTap> sends;
     // DAW-MC2 pull list (control side, Controller::setGraph): every send/output that feeds THIS track, in the exact order the serial
     // push path adds them (sender ascending; per sender pre sends, post sends, main output), so a pulled bus sums bit-identically.
@@ -2198,6 +2204,17 @@ private:
         const int dests = mmsurround::channelCount (f);
         double* acc[mmsurround::kMaxCh];
         for (int d = 0; d < mmsurround::kMaxCh; ++d) acc[d] = accW.data() + (size_t) d * kMaxBlock;
+        if (! tr.objects.empty()) // IMM-objects: constant per-graph matrices (no ramp state to advance, so a fading graph is safe)
+        {
+            for (const auto& ob : tr.objects)
+            {
+                mmsurround::Ramp r;
+                r.snap (ob.gains, ob.dests, 2);
+                if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL, o.postR, acc, n);
+                if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL, o.dR, acc, n);
+            }
+            return;
+        }
         auto& r = st[(size_t) slot].sur;
         if (! hasSurroundLanes (g, tr))
         {
@@ -3128,6 +3145,13 @@ struct TrackSpec
     mmsurround::Pan surroundPan;
 };
 
+// IMM-objects (protocol 45): a point source fed by the post-fader pair of track `track` (an id in the same GraphSpec).
+struct ObjectSpec
+{
+    std::string id, track;
+    mmobject::Object object;
+};
+
 struct GraphSpec
 {
     float master = 1.0f;
@@ -3141,6 +3165,8 @@ struct GraphSpec
     // empty = none (synced inserts use their manual time/rate).
     std::vector<mmdsp::TempoSeg> tempo;
     std::vector<TrackSpec> tracks;
+    // IMM-objects: only with masterFormat != 0 (an object has nowhere to go in a stereo master); empty = none (graph unchanged).
+    std::vector<ObjectSpec> objects;
     // 3589a: true = this spec is authoritative for every built-in chain (each track's `inserts` and `masterInserts`, absent
     // positions empty), applied by setGraph. Graphs from the protocol set it (Main parseGraph); a GraphSpec built in C++
     // without it leaves the chains as they are (setInsert only).
@@ -3215,6 +3241,23 @@ public:
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
         if (spec.panLaw >= kPanLawCount) return "pan law out of range";
         if (spec.masterFormat > (uint8_t) mmsurround::Format::S714) return "unknown master format";
+        if (! spec.objects.empty())
+        {
+            if (spec.masterFormat == 0) return "objects need a master format";
+            if (spec.objects.size() > (size_t) mmobject::kMaxObjects) return "too many objects";
+            for (size_t i = 0; i < spec.objects.size(); ++i)
+            {
+                const auto& ob = spec.objects[i];
+                bool known = false;
+                for (const auto& t : spec.tracks) known = known || t.id == ob.track;
+                if (ob.id.empty() || ob.id.size() > 64 || ! known) return "object track is not in the graph";
+                for (size_t j = 0; j < i; ++j) if (spec.objects[j].id == ob.id) return "duplicate object id";
+                const auto& v = ob.object;
+                if (! (std::isfinite (v.azimuth) && v.azimuth >= -180.0 && v.azimuth <= 180.0 && std::isfinite (v.elevation) && v.elevation >= 0.0 && v.elevation <= 90.0
+                       && std::isfinite (v.distance) && v.distance >= 0.1 && v.distance <= 100.0 && std::isfinite (v.size) && v.size >= 0.0 && v.size <= 1.0
+                       && std::isfinite (v.gainDb) && v.gainDb >= -96.0 && v.gainDb <= 12.0)) return "object value out of range";
+            }
+        }
         if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
@@ -3470,6 +3513,13 @@ public:
             t.ringPre = rings[i].pre;
             t.ringPost = rings[i].post;
             t.surroundPan = mmsurround::sanitize (spec.tracks[i].surroundPan);
+            for (const auto& ob : spec.objects)
+                if (ob.track == spec.tracks[i].id)
+                {
+                    Track::ObjectTerm term;
+                    term.dests = mmobject::matrixOf ((mmsurround::Format) spec.masterFormat, ob.object, 2, term.gains);
+                    t.objects.push_back (term);
+                }
             if (keyed[i])
             {
                 size_t j = 0;

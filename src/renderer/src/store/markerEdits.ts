@@ -51,6 +51,46 @@ export const setMarker = (id: string, patch: Record<string, unknown>, label = 'C
 export const removeMarker = (id: string): string | null => markerRun('Remove marker', [{ op: 'marker.remove', args: { id } }])
 export const moveMarker = (id: string, t: number): string | null => setMarker(id, { t: round3(Math.max(0, t)) }, 'Move marker')
 
+/** NOTES-timeline: seeks the playhead to one marker's start (a clip-note tag's Jump); false when it no longer exists. */
+export function jumpToMarker(id: string): boolean {
+  const m = markersOf().find((x) => x.id === id)
+  if (!m) return false
+  activePreview()?.seek(m.t)
+  return true
+}
+
+/**
+ * NOTES-timeline: video clip notes are range markers over a clip (existing Marker model: t, end, name, note; no new project field).
+ * The tag sits on the row of the clip whose span the marker matches; otherwise on the first shown row.
+ */
+export function clipNoteRow(m: Pick<Marker, 't' | 'end'>, rows: ReadonlyArray<ReadonlyArray<{ ref: unknown; x0: number; x1: number }>>, tol = 0.01): number {
+  if (m.end === undefined) return -1
+  for (let p = 0; p < rows.length; p++) for (const b of rows[p]) if (b.ref !== null && Math.abs(b.x0 - m.t) < tol && Math.abs(b.x1 - m.end) < tol) return p
+  return -1
+}
+
+/** Is this marker shown as a clip-note tag (a range marker with a note, or one that spans a clip exactly)? */
+export const isClipNoteMarker = (m: Pick<Marker, 'end' | 'note'>, row: number): boolean => m.end !== undefined && (row >= 0 || (typeof m.note === 'string' && m.note.trim() !== ''))
+
+/** What a clip-note tag shows: the note's first line (shortened) when it has one, else the marker name. (UI only; never logged.) */
+export function clipNoteTagText(m: Pick<Marker, 'name' | 'note'>, max = 60): string {
+  const line = (m.note ?? '').split('\n')[0].trim()
+  if (!line) return m.name
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+/** `notes.clipNote`: one range marker named "Note" over [x0, x1] (one undo step). Returns its id, or the refusal text. */
+export function addClipNoteMarker(x0: number, x1: number): { id: string } | { error: string } {
+  const err = addMarkerAt(x0, { name: 'Note', end: round3(x1) })
+  if (err) return { error: err }
+  const at = round3(Math.max(0, x0))
+  const m = markersOf().find((x) => Math.abs(x.t - at) < 0.001)
+  return m ? { id: m.id } : { error: 'Could not add the note.' }
+}
+
+/** Typing in the clip-note editor: one coalesced undo step per marker ("Marker note", same as the Markers list). */
+export const setClipNoteText = (id: string, note: string): string | null => setMarker(id, { note }, 'Marker note', `mk-note-${id}`)
+
 /** Seeks the playhead to the next (1) or previous (-1) marker; false when there is none. */
 export function gotoMarker(dir: -1 | 1, now = playheadNow()): boolean {
   const m = dir === 1 ? nextMarker(markersOf(), now) : previousMarker(markersOf(), now)

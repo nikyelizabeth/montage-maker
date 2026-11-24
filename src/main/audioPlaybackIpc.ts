@@ -26,7 +26,7 @@ import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '
 import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
-import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
+import { MAX_REF_LENGTH, mediaKey, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
 import { applyVcas } from '../shared/music/vca'
 import { applyModulation } from '../shared/music/modulation'
 import { exportWavSizeProblem } from '../shared/channelMask'
@@ -38,6 +38,10 @@ import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
+import { writeDmeManifest } from './dmeManifest'
+import { renderSpectralRepair } from './spectralRender'
+import { cueSheetFileName } from '../shared/music/postCueSheet'
+import { planDmeDelivery } from '../shared/music/dmeDelivery'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState, type WireRack } from '../shared/audioProtocol'
@@ -491,8 +495,32 @@ async function startStemRender(c: StemRenderStart): Promise<unknown> {
     files.push(stemTarget)
     items.push(made.job)
   }
-  const batch = renderJobs(c.s.service).addBatch(items)
+  // POST-delivery-wiring: a DME delivery also gets its manifest (names, roles, sizes, SHA-256) once every stem is written. The first
+  // format's stems only (the extra formats are copies); the manifest never changes a render key.
+  const manifestHook = stemsAsk.mode === 'dme' ? dmeManifestHook(c, folder, plan.slice(0, plan.length / renderFormatRequests(c.request).length), files) : undefined
+  const batch = renderJobs(c.s.service).addBatch(items, manifestHook)
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
+/** POST-delivery-wiring: the after-batch step that writes the DME manifest (sealed for a protected project, plain otherwise). */
+function dmeManifestHook(c: StemRenderStart, folder: string, mainPlan: { stem: { file: string }; file: string }[], files: string[]): () => Promise<void> {
+  const { domain } = c
+  return async () => {
+    const delivery = planDmeDelivery(c.section, 'Mix', containerExtension(c.container), { includeMaster: c.request.stems?.master === true })
+    const written: Record<string, string> = {}
+    mainPlan.forEach((it, i) => { written[it.stem.file] = files[i]! })
+    await writeDmeManifest({
+      folder, plan: delivery, files: written, sealed: !!domain,
+      meta: { title: 'Mix', sampleRate: c.section.sampleRate, format: containerLabel(c.container) },
+      openSink: async (target) => {
+        if (!domain) return plainSink(target)
+        await registerProtectedAudioOutput(domain, target)
+        const key = protectedAudioKey(domain)
+        if (!key) throw new Error('Unlock this audio protection domain to write the manifest.')
+        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+      }
+    })
+  }
 }
 
 /**
@@ -671,6 +699,36 @@ async function applySoloTaps(s: PlaybackSession, taps: ReadonlyMap<string, 1 | 2
 }
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
+  // POST-delivery-wiring: the post cue sheet file. The window sends only the text and a title; the file comes from the save dialog.
+  // A protected project writes it sealed (`.mmenc` through the same encrypted sink as protected audio), never a plain copy.
+  handle('postCue:save', async (e, kindRaw: unknown, textRaw: unknown, baseRaw: unknown) => {
+    const csv = kindRaw === 'csv'
+    if (!csv && kindRaw !== 'txt') return { ok: false, error: 'Unknown file type.' }
+    if (typeof textRaw !== 'string' || textRaw.length > 2_000_000) return { ok: false, error: 'That cue sheet is too large.' }
+    const name = cueSheetFileName(typeof baseRaw === 'string' ? baseRaw : '', csv ? 'csv' : 'txt')
+    const domain = activeAudioProtectionDomain()
+    const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
+    const res = await dialog.showSaveDialog(win!, { title: domain ? 'Save the cue sheet (encrypted)' : 'Save the cue sheet', defaultPath: path.join(app.getPath('documents'), name), filters: csv ? [{ name: 'CSV list', extensions: ['csv'] }] : [{ name: 'Text list', extensions: ['txt'] }] })
+    if (res.canceled || !res.filePath) return { ok: false, cancelled: true }
+    const target = path.resolve(domain ? res.filePath + '.mmenc' : res.filePath)
+    let sink: RenderSink
+    if (!domain) sink = await plainSink(target)
+    else {
+      await registerProtectedAudioOutput(domain, target)
+      const key = protectedAudioKey(domain)
+      if (!key) return { ok: false, error: 'Unlock this project\'s protection to save the cue sheet.' }
+      sink = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+    }
+    try {
+      await sink.write(Buffer.from(textRaw, 'utf8'))
+      await sink.commit()
+    } catch (err) {
+      await sink.abort().catch(() => undefined)
+      return { ok: false, error: err instanceof Error ? err.message : 'The cue sheet could not be saved.' }
+    }
+    return { ok: true, file: target, sealed: !!domain }
+  })
+
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const read = readMusic(raw)
     if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
@@ -848,6 +906,36 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     return deriveFromPlan(planned.plan, refs, undefined, offlineTransform(planned.plan))
+  })
+
+  /**
+   * POST-spectral-render: renders a clip's saved spectral recipe from its real source into a NEW audio file (encrypted for a
+   * protected profile, no plaintext temp). The window sends the section, the track/clip and the media refs; the recipe, the clip and
+   * the source hash are all read or computed here. Reply `{ ok, made: { source, clipId }, bytes }` or `{ ok: false, error, stale? }`.
+   */
+  handle('audio:spectral:render', async (_e, raw: unknown, trackRaw: unknown, clipRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof trackRaw !== 'string' || typeof clipRaw !== 'string' || trackRaw.length > 200 || clipRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const recipe = m.section.spectral?.recipes.find((r) => r.trackId === trackRaw && r.clipId === clipRaw)
+    const clip = m.section.tracks.find((t) => t.id === trackRaw && t.type === 'audio')?.clips?.find((c) => c.id === clipRaw)
+    if (!recipe || !clip) return { ok: false, error: 'Save a spectral repair on this clip first.' }
+    const ref = refs[mediaKey(clip.media)]
+    if (!ref) return { ok: false, error: 'The clip\'s audio file is not available.' }
+    const domain = activeAudioProtectionDomain()
+    if (!domain && (isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
+    const media = await resolveMedia(ref, m.section.sampleRate)
+    if (!media.ok) return { ok: false, error: media.error }
+    const dir = path.join(app.getPath('userData'), 'derived-audio')
+    await mkdir(dir, { recursive: true })
+    const dest = domain
+      ? encryptedDest(dir, Buffer.from(domain, 'hex'), () => protectedAudioKey(domain), (f) => registerProtectedAudioOutput(domain, f))
+      : plainDest(dir)
+    const sourceName = (m.section.sources ?? []).find((s) => s.id === clip.media.id)?.name ?? 'clip'
+    const r = await renderSpectralRepair({ recipe, media: { input: media.input, sourceChannels: media.sourceChannels }, bin: FFMPEG, sampleRate: m.section.sampleRate, dest, newId: () => randomUUID(), name: `Repaired ${sourceName}`.slice(0, 200) })
+    return r.ok ? { ok: true, made: { source: r.source, clipId: randomUUID() }, bytes: r.bytes } : { ok: false, error: r.error, ...(r.stale ? { stale: true } : {}) }
   })
 
   async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {

@@ -1,0 +1,27 @@
+# Task
+
+Status: ready
+Id: POST-spectral-render
+Release: 1.8.9
+Lane: A
+Model: opus
+Agents: claude
+Size: medium
+Overlap-ok: yes
+Depends: POST-spectral
+Owns: src/main/ spectral render job (new file under src/main/, e.g. spectralRender.ts); src/shared/music/spectralRepair.ts; src/renderer/src/components/music/SpectralRepairPanel.tsx; test/spectralRender*.test.ts; docs/spec/audio-post-spectral.md; docs/MAP.md; planning/reports/POST-spectral-render.md
+Must-not-touch: native/audio-service keys/disk; ADR/Foley/SFX/conform/delivery UI; docs/automation/exposed-commands.json; stable checkout/data; runner scripts; GPL libraries
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/spectralRender*.test.ts test/spectralRepair.test.ts; test/ui/qaUi.test.ts; protected-media tests for any sealed write
+Patent: record in report; skim PATENT-CHECKLIST
+
+# Goal
+Finish spectral repair: apply a saved recipe as an offline main-process job that decodes the clip's real source (hash computed in main, never trusting the renderer), runs `applyRecipe`, and writes a repaired audio file (derived asset, source untouched). Protected projects: sealed write only (privateJobDir / .mmenc), no plaintext temp, no shared cache.
+
+# Checkpoints
+1. Written design (senior-engineer consult once: new main job + protected output). Done when the job boundary, hash source and sealed output path are named.
+2. Implement job + panel "Render repaired copy" + stale refusal. Done when a fixture hum clip renders with the hum reduced and a changed source is refused.
+3. Protected-project test (no plaintext temp), typecheck, qaUi, MAP, commit; note UIREVIEW.
+
+# Manager decisions
+- Render never replaces the source; the repaired copy is a new Library/music source with the recipe + source hash kept.
+- Region samples are at the project sample rate (as in cp1).

@@ -116,7 +116,7 @@ export function MixerMoreMenu({ section }: { section: MusicSection }): React.JSX
   const pasteWhy = !cs.clip ? 'Copy a strip’s settings first' : targets.length === 0 ? `Select the strips to paste ${cs.clip.fromName}’s settings onto` : null
   return (
     <span className="mx-more-wrap">
-      <DetailsMenu className="mx-menu mx-more" data-testid="mixer-more" summaryClassName="btn" summary="More ▾" summaryLabel="More mixer options" summaryTitle="Customize the mixer, copy and paste strip settings">
+      <DetailsMenu className="mx-menu mx-more" data-testid="mixer-more" summaryClassName="btn mx-more-sum" summary={<>More <span aria-hidden="true">▾</span></>} summaryLabel="More mixer options" summaryTitle="Customize the mixer, copy and paste strip settings">
         <div className="mx-tools" role="group" aria-label="More mixer options">
           <Button data-testid="mixer-customize-open" selected={cs.customizeOpen} title="Customize mixer: strip width, sections, meters, channel list and workspace (remembered for this profile)" onClick={() => setCustomizeOpen(!cs.customizeOpen)}>
             Customize…

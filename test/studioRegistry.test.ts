@@ -60,7 +60,8 @@ function preB2StudioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
     overflow.push('assistant')
   }
   if (width < ESTIMATE_MIN_WIDTH && estimate && used() > inner) estimate = false
-  return { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
+  // FIX-NOTES-panel-review: no `notes` input = no Notes button (parity unchanged).
+  return { mode, assistant, estimate, exportBtn: true, notes: false, transport, timecode, search, overflow }
 }
 
 test('parity: studioBarLayout equals the pre-B2 algorithm for every studio, width 0-2600, AI on/off, name widths', () => {

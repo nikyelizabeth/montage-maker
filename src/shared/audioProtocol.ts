@@ -63,7 +63,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 44
+export const PROTOCOL_VERSION = 46
+/**
+ * Version45 (IMM-objects) adds the graph `objects` list (audioGraph.ts GraphObject; native ObjectRenderer.h). Field-level: only a
+ * graph with objects needs 45 (an older service would refuse the unknown graph field). The `object*` automation lanes are not in
+ * the native engine yet: they stay TS-only until the follow-up checkpoint, so objects play at their base position.
+ */
+export const OBJECT_PROTOCOL = 45
 /**
  * Version44 (MX-effects-pack) adds the phaser (kind 20), auto-filter (21), transient shaper (22), stereo imager (23) and bitcrusher
  * (24) inserts. Field-level: only a chain holding a kind 20..24 needs 44 (an older service would refuse the unknown processor type).
@@ -125,6 +131,12 @@ export const RECORD_SOURCE_PROTOCOL = 39
  */
 export const HARDWARE_INSERT_PROTOCOL = 38
 const HARDWARE_INSERT_KIND = 17
+/**
+ * Version46 (IMM-calibration) adds `monitorCalibration`: trim, delay and output of every speaker of a non-stereo layout (N parallel
+ * arrays, speakerCalibration.ts) plus the capped test burst. New request only; stereo keeps `monitorSpeakers` (37). PROTOCOL_VERSION
+ * itself moves to 46 with the native handler (checkpoint 2); until then no service negotiates 46, so the request is never sent.
+ */
+export const MONITOR_CALIBRATION_PROTOCOL = 46
 /**
  * Version37 (R12b-monitoring) adds `monitorSpeakers`: the active speaker set of the monitor section (speaker map, trim, distance
  * delay, bass management) applied at the device write only (src/shared/monitorSpeakers.ts). Older services simply never get it.
@@ -647,6 +659,7 @@ function fieldLevelVersion(type: string, msg: Record<string, unknown>): number {
   if (anyInsert(type, msg, (x) => x['kind'] === AMP_KIND || x['kind'] === CABINET_KIND)) return AMP_CAB_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL
   if (type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
+  if (usesObjects(type, msg)) return OBJECT_PROTOCOL
   if (usesSurround(type, msg)) return SURROUND_PROTOCOL
   if (anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL
   if (usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL
@@ -673,6 +686,7 @@ function requestTypeVersion(type: string, msg?: Record<string, unknown>): number
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (type === 'monitorSpeakers') return MONITOR_SPEAKERS_PROTOCOL
+  if (type === 'monitorCalibration') return MONITOR_CALIBRATION_PROTOCOL
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
@@ -702,6 +716,11 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
   const chains: unknown[] = [g['masterInserts']]
   if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
   return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** IMM-objects: a `setGraph` with an `objects` list, or a `setAutomation` part with an `object*` lane. */
+function usesObjects(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setAutomation') return Array.isArray(msg['lanes']) && msg['lanes'].some((l) => isPlain(l) && typeof l['kind'] === 'string' && l['kind'].startsWith('object'))
+  return type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['objects'] !== undefined
 }
 /** A `setGraph` with a non-empty `follow` list on any track. */
 /** R12b: a `setGraph` with a `masterFormat` or a track `surroundPan`, or a `setAutomation` part with a surround lane. */

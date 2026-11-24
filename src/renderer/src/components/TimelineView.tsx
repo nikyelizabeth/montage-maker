@@ -88,9 +88,10 @@ import { KeyframeLane } from './KeyframeLane'
 import { addKeyForLastEdited } from '../store/keyframeEdits'
 import { PasteAttributesDialog } from './PasteAttributesDialog'
 import { copyAttributes, getCopied, openPasteDialog, usePasteDialog } from '../store/pasteAttributes'
-import { addMarkerAt, gotoMarker, moveMarker, removeMarker, setMarker } from '../store/markerEdits'
+import { addClipNoteMarker, addMarkerAt, clipNoteRow, clipNoteTagText, gotoMarker, isClipNoteMarker, jumpToMarker, moveMarker, removeMarker, setMarker } from '../store/markerEdits'
 import { markerSnapPoints, markerTime, MARKER_COLORS, snapTime as snapToPoints, type Marker } from '../../../shared/montage/markers'
 import { MarkersPanel } from './MarkersPanel'
+import { ClipNoteEditor } from './notes/ClipNoteEditor'
 import { applyDropScope, applySubclipDrop, resolveDragItems, resolveSubclipDrop } from '../store/panelDropScope'
 import { draggedNow, droppedEffect, droppedItems, droppedSubclip, endDrag, isEffectDrag } from '../store/dragPayload'
 import { useLibrary } from '../store/library'
@@ -714,6 +715,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [fitOpen, setFitOpen] = useState(false)
   const [markersOpen, setMarkersOpen] = useState(false)
+  // FIX-NOTES-timeline-review: id of the clip-note marker whose inline editor is open.
+  const [clipNoteEdit, setClipNoteEdit] = useState<string | null>(null)
   const pasteOpen = usePasteDialog()
   const [blade, setBlade] = useState(false)
   const panelMenu = usePanelMenu(editable)
@@ -3513,6 +3516,23 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.nextMarker': () => void gotoMarker(1, playhead.current),
     'timeline.prevMarker': () => void gotoMarker(-1, playhead.current),
     'timeline.markers': () => setMarkersOpen(true),
+    // NOTES-timeline: a note over the selected clip(s) = one range marker named "Note" (existing marker model); the inline
+    // clip-note editor opens on it so typing fills the tag (FIX-NOTES-timeline-review).
+    'notes.clipNote': () => {
+      if (!editable) return
+      const keys = selection.keys
+      let x0 = Infinity, x1 = -Infinity
+      for (const row of model.rows) for (const b of row) if (b.ref !== null && keys.has(b.key)) { x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1) }
+      if (!(x1 > x0)) {
+        setPanelNote('Select a clip to add a note to it.')
+        return
+      }
+      const r = addClipNoteMarker(x0, x1)
+      if ('error' in r) {
+        setPanelNote(r.error)
+        setMarkersOpen(true)
+      } else setClipNoteEdit(r.id)
+    },
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
     'timeline.zoomFit': () => setZoom(null),
@@ -4200,6 +4220,48 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
               {(a.markers ?? []).map((m) => (
                 <MarkerPin key={m.id} testId="timeline-marker-pin" left={px(m.t)} color={m.color} label={pps > 40 ? m.name : undefined} />
               ))}
+              {(() => {
+                // NOTES-timeline: clip notes (range markers with a note / over one clip) as a tag on the clip's row showing the note
+                // (else the marker name). Click jumps, double-click opens the inline clip-note editor (FIX-NOTES-timeline-review).
+                if (!rowList.length) return null
+                const shownRows = rowList.map((r) => model.rows[r])
+                const tagTop = (p: number): number => headerH + Math.max(0, p) * rowH - scrollY + 2 - secH
+                const editM = clipNoteEdit ? (a.markers ?? []).find((m) => m.id === clipNoteEdit) ?? null : null
+                return (
+                  <>
+                    {(a.markers ?? []).slice(0, 200).map((m) => {
+                      const p = clipNoteRow(m, shownRows)
+                      if (!isClipNoteMarker(m, p)) return null
+                      return (
+                        <Button
+                          key={`note-${m.id}`}
+                          kind="ghost"
+                          className="tl-note-tag"
+                          data-testid="timeline-clip-note"
+                          style={{ left: Math.max(0, px(m.t)), top: tagTop(p) }}
+                          aria-label={`Clip note ${m.name}. Click to jump, double-click to edit the note`}
+                          title="Click to jump the playhead here. Double-click to edit the note"
+                          onClick={() => void jumpToMarker(m.id)}
+                          onDoubleClick={() => setClipNoteEdit(m.id)}
+                        >
+                          {clipNoteTagText(m)}
+                        </Button>
+                      )
+                    })}
+                    {editM ? (
+                      <ClipNoteEditor
+                        key={`clip-note-edit-${editM.id}`}
+                        marker={editM}
+                        left={Math.max(0, px(editM.t))}
+                        top={tagTop(clipNoteRow(editM, shownRows))}
+                        editable={editable}
+                        onClose={() => setClipNoteEdit(null)}
+                        onOpenMarkers={() => setMarkersOpen(true)}
+                      />
+                    ) : null}
+                  </>
+                )
+              })()}
               {loopOn && (
                 <>
                   <LoopRange testId="timeline-loop" enabled={musicLoop.enabled} left={px(musicLoop.start! / sr)} width={(musicLoop.end! - musicLoop.start!) / sr * pps} />

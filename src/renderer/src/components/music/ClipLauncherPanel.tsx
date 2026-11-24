@@ -3,7 +3,18 @@ import type { MusicSection } from '../../../../shared/music/model'
 import { FOLLOW_KINDS, LAUNCHER_CAPS, emptyLauncher, launcherProblem, readLauncher, slotAt, type LaunchQuant, type LauncherData } from '../../../../shared/music/clipLauncher'
 import { setSessionLauncher } from '../../store/musicEdits'
 import { Button, Notice, Select, TextField } from '../../ui'
+import { EmptyState } from '../EmptyState'
+import type { EmptyModel } from '../../../../shared/emptyStates'
 import './clipLauncher.css'
+
+const SESSION_EMPTY: EmptyModel = {
+  id: 'music-session',
+  icon: '▦',
+  title: 'Arrange clips in scenes',
+  text: 'Scenes are rows of clips you can launch together. Put clips on a track in the arrangement, then return here to build the session grid.',
+  srText: 'Session is empty. Put clips on a track in the arrangement, then build scenes here.',
+  actions: []
+}
 
 const FOLLOW_LABEL: Record<string, string> = { stop: 'Stop', nextScene: 'Next scene', repeat: 'Repeat' }
 const QUANT_OPTIONS: { value: string; label: string }[] = [
@@ -46,7 +57,7 @@ export function ClipLauncherPanel({ section }: { section: MusicSection }): React
   if (tracks.length === 0) {
     return (
       <div className="clip-launcher" data-testid="launcher-panel">
-        <p className="muted" data-testid="launcher-empty">Put clips on a track to arrange them in scenes here.</p>
+        <EmptyState model={SESSION_EMPTY} compact />
       </div>
     )
   }

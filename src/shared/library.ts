@@ -13,6 +13,7 @@ import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
 import type { SmartCollection } from './smart'
 import type { GameMetadata } from './gameMetadata'
+import { SFX_CAPS, sfxMatchesFilter, type SfxFilter, type SfxProvenance } from './music/sfxSpotting'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -437,6 +438,8 @@ export interface Asset {
    * domain index like other asset fields (encrypted when the domain is). See `gameMetadata.ts`.
    */
   game?: GameMetadata
+  /** SFX provenance (POST-SFX): licence + attribution. Absent = unknown, so the sound cannot be spotted. Additive. */
+  sfx?: SfxProvenance
 }
 
 export interface MachineMeta {
@@ -752,6 +755,8 @@ export type LibraryOp =
   | { op: 'setColorLabel'; ids: string[]; colorLabel: AssetColorLabel }
   /** Edits (or, with an empty page, removes) where a download came from; the address is cleaned like any other source. */
   | { op: 'setSource'; ids: string[]; page: string; title: string }
+  /** POST-SFXb: records (or, with an empty licence, clears) the licence + attribution of a sound effect (`Asset.sfx`). */
+  | { op: 'setSfx'; ids: string[]; license: string; attribution?: string; sourceUrl?: string }
   | { op: 'addTags'; ids: string[]; tags: string[] }
   | { op: 'removeTags'; ids: string[]; tags: string[] }
   | { op: 'moveAssets'; ids: string[]; folderId: string | null }
@@ -890,28 +895,10 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
       }
       return res()
     }
-    case 'setTitle': {
-      const title = cleanName(op.title)
-      for (const { ix, a } of assetsById(op.ids)) {
-        if (title && title !== a.originalName) a.title = title
-        else delete a.title
-        changed.add(ix.domain)
-      }
-      return res()
-    }
-    case 'setSource': {
-      const found = assetsById(op.ids)
-      if (!found.length) return res({ error: 'That item is locked or no longer in the Library. Unlock its folder first.' })
-      const page = String(op.page ?? '').trim()
-      const next = page ? sourceFromPage(page, String(op.title ?? ''), now) : null
-      if (page && !next) return res({ error: 'Type a web address that starts with http:// or https://, or leave it empty to remove the source.' })
-      for (const { ix, a } of found) {
-        if (next) a.source = { ...next, at: a.source?.at ?? next.at }
-        else delete a.source
-        changed.add(ix.domain)
-      }
-      return res()
-    }
+    case 'setTitle':
+    case 'setSource':
+    case 'setSfx':
+      return applyMetaEdit(assetsById(op.ids), op, now, changed, res)
     case 'setFavorite':
     case 'setRating':
     case 'setFlag':
@@ -986,6 +973,46 @@ export function applyOp(indexes: DomainIndex[], op: LibraryOp, newId: () => stri
 
 type AssetEntry = { ix: DomainIndex; a: Asset }
 type FolderEntry = { ix: DomainIndex; f: Folder }
+
+type MetaEditOp = Extract<LibraryOp, { op: 'setTitle' | 'setSource' | 'setSfx' }>
+const NO_ITEM = 'That item is locked or no longer in the Library. Unlock its folder first.'
+const cleanLine = (s: unknown, max: number): string =>
+  String(s ?? '').replace(new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]', 'g'), ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+
+/** Sets, changes or clears the title, web source or sound-effect licence of the matching assets. */
+function applyMetaEdit(found: AssetEntry[], op: MetaEditOp, now: string, changed: Set<string | null>, res: (extra?: Partial<OpResult>) => OpResult): OpResult {
+  let write: (a: Asset) => void
+  if (op.op === 'setTitle') {
+    const title = cleanName(op.title)
+    write = (a) => {
+      if (title && title !== a.originalName) a.title = title
+      else delete a.title
+    }
+  } else if (op.op === 'setSource') {
+    if (!found.length) return res({ error: NO_ITEM })
+    const page = String(op.page ?? '').trim()
+    const next = page ? sourceFromPage(page, String(op.title ?? ''), now) : null
+    if (page && !next) return res({ error: 'Type a web address that starts with http:// or https://, or leave it empty to remove the source.' })
+    write = (a) => {
+      if (next) a.source = { ...next, at: a.source?.at ?? next.at }
+      else delete a.source
+    }
+  } else {
+    if (!found.length) return res({ error: NO_ITEM })
+    const license = cleanLine(op.license, 40).toLowerCase()
+    const attribution = cleanLine(op.attribution, SFX_CAPS.attribution)
+    const sourceUrl = cleanLine(op.sourceUrl, SFX_CAPS.url)
+    write = (a) => {
+      if (license) a.sfx = { license, ...(attribution ? { attribution } : {}), ...(sourceUrl ? { sourceUrl } : {}) }
+      else delete a.sfx
+    }
+  }
+  for (const { ix, a } of found) {
+    write(a)
+    changed.add(ix.domain)
+  }
+  return res()
+}
 
 /** Why a folder move is refused, or null when it may go ahead. */
 function moveFolderError(indexes: DomainIndex[], entries: FolderEntry[], id: string, parent: string | null, root: string | null): string | null {
@@ -1503,6 +1530,8 @@ export interface LibraryQuery {
   tag: string | null
   status: 'all' | 'pending' | 'attention' | 'missing' | 'duplicates'
   protection: 'all' | 'plain' | 'protected'
+  /** SFX licence filter (POST-SFX); absent = any. Additive, so DEFAULT_QUERY is unchanged. */
+  sfx?: SfxFilter
   sort: LibrarySort
   desc: boolean
 }
@@ -1581,6 +1610,7 @@ ${'terms' in a ? ((a as { terms?: string }).terms ?? '') : analysisTerms(a.analy
     const isProt = (a: Asset): boolean => (a.storage.type === 'object' && a.storage.encrypted) || ('domain' in a && !!(a as unknown as AssetView).domain)
     list = list.filter((a) => isProt(a) === (q.protection === 'protected'))
   }
+  if (q.sfx && q.sfx !== 'any') list = list.filter((a) => sfxMatchesFilter(a.sfx, q.sfx))
   if (p.type === 'recent') return list
   return sortAssets(list, q.sort, q.desc, view.recent)
 }

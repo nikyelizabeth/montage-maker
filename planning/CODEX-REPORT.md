@@ -1,22 +1,10 @@
-# CODEX-REPORT: UIREVIEW-MIX-v3-suite-gaps
-
-Agent: claude-opus
+# FIX-health-complexity-project-notes
+Agent: Claude
 Result: done
 
-Full report: planning/reports/UIREVIEW-MIX-v3-suite-gaps.md
+`npm run health:check` is green again with the baseline untouched: DocumentsWorkspace, library.applyOp, App, sectionToGraph, PianoRoll, Arrangement and runTransportOps are back under their limits, and the new src/shared cycle edge (sfxSpotting -> montage/credits) is removed. No behaviour change.
 
-Journey status: Music mix journey: no change (review only, no product code touched).
+Evidence: health:check OK; typecheck clean; targeted tests 4/4, 119/119, 86/86, 14/14; full npm test 7732 tests, 0 fail, 12 skipped. Build not run (not in the task's checks). Harness paused.
 
-Summary: The verdict is **PASS**, with 0 high, 0 medium and 6 low. I read the MixerV3, MixerV3-light and MixerV3-compact boards. There are no app shots because the harness is paused, so I judged from the code of d961489c7. Reset clip indicators sits in More ▾ (Advanced tier, shared Button, held registry command), which is fine. The ←N feeder tag is an addition that is not on the board.
-
-Lows:
-- L1: ←N can clip the badges and pin mark on narrow, badged bus strips (the meta row hides overflow).
-- L2: the meaning of ←N is only in a hover tooltip.
-- L3: stale `feederText` comment.
-- L4: themes, 1366 and scale are unverified.
-- L5: inventory row 543 wording: the monitor button is in Record inputs, not on the strip.
-- L6: queue-hold/2160a15b is missing rows 169 and 178.
-
-No fix task was written.
-
-Manager: SIGNOFF; consider adding rows 169/178 to 2160a15b.
+Full details: planning/reports/FIX-health-complexity-project-notes.md
+Follow-ups: none. Note: `nodeEdit.ts` (pre-existing change, not mine) is staged but uncommitted.

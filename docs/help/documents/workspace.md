@@ -55,3 +55,4 @@ There is no deep side-by-side version diff in this release, and no cross-profile
 - Section and chord links: see [Document sections and chord links](chord-sections.md).
 - PDF annotate / visual stamps: see [PDF annotate and visual stamps](pdf-annotate.md).
 - Project **Notes** in the Video inspector remain available; Documents can adopt the same text without a second store.
+- Studio-side Notes panel, track badges, NOTES lane and All notes: see [Project notes](project-notes.md). Lyrics that follow the playhead: [Lyrics while working](../music/lyrics-while-working.md).
